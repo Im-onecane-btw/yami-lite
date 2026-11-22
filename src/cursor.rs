@@ -160,10 +160,12 @@ fn apply(theme: &str, size: i32) {
         let _ = std::fs::create_dir_all(conf.parent().unwrap_or(Path::new(".")));
         crate::recolor::set_ini(&conf, "Settings", &[("gtk-cursor-theme-name", theme.to_string()), ("gtk-cursor-theme-size", size.to_string())]);
     }
-    // X11 и всё, что ищет тему «default»
-    let def = yami_px::paths::home().join(".icons/default");
-    if std::fs::create_dir_all(&def).is_ok() {
-        put(&def.join("index.theme"), &format!("[Icon Theme]\nName=Default\nComment=Default Cursor Theme\nInherits={theme}\n"));
+    // X11 и всё, что ищет тему «default». В обе папки: песочница Flatpak ищет в
+    // ~/.local/share/icons раньше, чем в ~/.icons, и чужой default оттуда перебивал наш
+    for def in [yami_px::paths::home().join(".icons/default"), yami_px::paths::data_dir().join("icons/default")] {
+        if std::fs::create_dir_all(&def).is_ok() {
+            put(&def.join("index.theme"), &format!("[Icon Theme]\nName=Default\nComment=Default Cursor Theme\nInherits={theme}\n"));
+        }
     }
     // Flatpak: в песочнице свои /usr — темы хоста видны в /run/host, свои — по доступу к ~/.icons
     if crate::proc::which("flatpak") {
