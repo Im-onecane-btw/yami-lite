@@ -84,6 +84,11 @@ impl crate::app::App {
         match cmd.trim() {
             "night" => self.night_toggle(),
             "power" => self.toggle_modal(Modal::Power),
+            "launcher" => self.launcher_toggle(),
+            // проверка без клавиатуры (nest.sh): запрос в открытый лаунчер, клавиша
+            "launcher center" => self.launcher_center(),
+            c if c.starts_with("launcher query ") => self.launcher_test_query(&c["launcher query ".len()..]),
+            c if c.starts_with("launcher key ") => self.launcher_test_key(&c["launcher key ".len()..]),
             "settings" => self.toggle_settings(),
             "walls" => self.walls_open(false, false),
             // калькулятор: под баром посередине экрана; открыт — закрыть
@@ -157,9 +162,10 @@ impl crate::app::App {
     /// щелчок в точку экрана (msg click): поверхность сверху (всплывашка, меню, бар), её зона
     fn test_click(&mut self, x: i32, y: i32, button: u32) {
         let out = self.focus_out();
-        let order = [SKind::Menu, SKind::Popup, SKind::Bar, SKind::Catcher];
+        // окно настроек (xdg) — последним: где оно на экране, шелл не знает, координаты — внутри окна
+        let order = [SKind::Menu, SKind::Popup, SKind::Bar, SKind::Catcher, SKind::Settings];
         let hit = order.iter().find_map(|k| {
-            self.surfs.iter().filter(|(_, s)| &s.kind == k && !s.closing && s.output == out).find_map(|(id, s)| {
+            self.surfs.iter().filter(|(_, s)| &s.kind == k && !s.closing && (s.output == out || s.kind == SKind::Settings)).find_map(|(id, s)| {
                 let (lx, ly) = ((x - s.margin.0) as f64, (y - s.margin.1) as f64);
                 (lx >= 0.0 && ly >= 0.0 && lx < s.w as f64 && ly < s.h as f64).then_some((*id, lx, ly))
             })

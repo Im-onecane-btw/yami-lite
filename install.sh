@@ -17,6 +17,8 @@ yami-lite installer
   --recolor     recolor folder icons to the accent (Papirus, Neuwaita)
   --privacy     hide app windows from screencasts (bar lock)
   --visualizer  pixel sound visualizer along the screen edges
+  --walldepth   find objects on the wallpaper with a neural net (needs onnxruntime)
+  --launcher    built-in launcher: apps, calculator, currency, translation (curl, wl-copy)
   --all         every module above
 
   --sway        build for sway instead of niri
@@ -43,6 +45,8 @@ while [ $# -gt 0 ]; do
         --recolor) add recolor ;;
         --privacy) add privacy ;;
         --visualizer) add visualizer ;;
+        --walldepth) add walldepth ;;
+        --launcher) add launcher ;;
         --all) add full ;;
         --sway | --hyprland)
             if [ -n "$wm" ] && [ "$wm" != "${1#--}" ]; then

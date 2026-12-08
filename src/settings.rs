@@ -42,6 +42,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
         &[
             tab("color", "цвет", "drop", tab_color),
             tab("wall", "обои", "image", crate::wall::tab),
+            tab("wallfx", "эффекты обоев", "snow", crate::wallfx::tab),
             tab("look", "вид", "eye", tab_look),
         ],
     ),
@@ -60,6 +61,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
             tab("system", "система", "gear", tab_system),
             tab("notif", "уведомления", "bell", tab_notif),
             tab("games", "игры", "play", crate::games::tab),
+            tab("launcher", "лаунчер", "search", crate::launchset::tab),
             tab("about", "о шелле", "about", tab_about),
         ],
     ),
@@ -72,7 +74,8 @@ pub fn tabs() -> impl Iterator<Item = &'static Tab> {
 
 /// вкладка модуля, что не собран (features.rs), — не показывать
 pub fn tab_on(id: &str) -> bool {
-    id != "desk" || crate::features::DESKTOP || crate::features::VISUALIZER
+    // «стол» — значки файлов и визуализатор у края; без обоих модулей пустой
+    (id != "desk" || crate::features::DESKTOP || crate::features::VISUALIZER) && (id != "launcher" || crate::features::LAUNCHER)
 }
 
 /// вкладка по ключу (из IPC)
@@ -299,6 +302,8 @@ impl App {
                 Keysym::Return | Keysym::KP_Enter => {
                     if f == "hex" {
                         self.apply_hex();
+                    } else if f == "fx_hex" {
+                        self.settings_click(&Act::SCycle("fx_hex_apply"));
                     } else if f == "game_apps" {
                         self.settings_click(&Act::SCycle("game_apply"));
                     } else if f == "night_geo" {
@@ -311,6 +316,8 @@ impl App {
                         self.settings_click(&Act::SCycle("wh_dir_apply"));
                     } else if f == "font_search" {
                         self.font_first();
+                    } else if f.starts_with("launcher.") {
+                        self.launch_field_apply(f);
                     } else if f == "launcher_cmd" {
                         self.settings_click(&Act::SCycle("launcher_apply"));
                     } else {
@@ -321,10 +328,12 @@ impl App {
                     let mods = self.mods;
                     let field = match f {
                         "hex" => &mut self.st.hex,
+                        "fx_hex" => &mut self.st.fx_hex,
                         "game_apps" => &mut self.st.game_field,
                         "night_geo" => &mut self.st.geo_field,
                         "weather_city" => &mut self.st.weather_field,
                         "launcher_cmd" => &mut self.st.launcher_field,
+                        f if f.starts_with("launcher.") => &mut self.st.lset.edit,
                         "font_search" => &mut self.st.font_search,
                         "wh_key" => &mut self.st.wh_key_field,
                         "wh_dir" => &mut self.st.wh_dir_field,

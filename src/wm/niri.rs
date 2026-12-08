@@ -138,6 +138,7 @@ pub fn exec(a: &Do) {
         Do::MonitorsOff => action(json!({"PowerOffMonitors": {}})),
         // niri будит мониторы сам, от любого ввода
         Do::MonitorsOn => {}
+        Do::CloseOverview => action(json!({"CloseOverview": {}})),
     }
 }
 

@@ -490,6 +490,23 @@ fn tile_rect(g: &Grid, cell: (i32, i32), size: i32, nlines: i32, expanded: bool)
     R::new(x + 4, y + 2, g.cw - 8, h)
 }
 
+/// значки стола (без раскрытых подписей): на них ложится снег (snow.rs)
+pub fn icon_rects(st: &State) -> Vec<R> {
+    let d = &st.desk;
+    if !d.loaded {
+        return vec![];
+    }
+    let size = icon_size(st);
+    d.items
+        .iter()
+        .filter_map(|it| d.placement.get(&it.name))
+        .map(|&c| {
+            let r = tile_rect(&d.grid, c, size, lines(st), false);
+            R::new(r.x + (r.w - size) / 2, r.y + 6, size, size)
+        })
+        .collect()
+}
+
 /// подпись на обоях: белая с тенью — читается на любой картинке
 fn shadowed(ui: &mut Ui, r: R, s: &str, c: C) {
     let sh = C::hex(0x000000);

@@ -32,10 +32,16 @@ impl App {
         self.write_palette();
         self.side_sync();
         self.sync_wall();
+        self.apply_cut(false);
         self.setup_idle();
         self.sync_bar_outputs();
         self.sync_edge();
         self.sync_widgets();
+        self.sync_wallclock();
+        self.sync_halo();
+        self.sync_atmo();
+        self.sync_snow();
+        self.smart_pause_sync();
         self.sync_desk();
         self.sync_dock();
         self.sync_bar();
@@ -66,6 +72,13 @@ impl App {
         }
         self.cursor_applied = Some(want.clone());
         crate::cursor::apply_bg(want.0, want.1);
+    }
+
+    /// умная пауза (smartpause.rs) — по настройкам: при старте и при каждой их правке
+    pub fn smart_pause_sync(&self) {
+        let s = &self.st.set;
+        let cfg = crate::smartpause::Cfg { on: s.smart_pause, delay: std::time::Duration::from_secs_f32(s.smart_pause_delay.clamp(0.0, 5.0)) };
+        crate::smartpause::sync(cfg, &self.tx);
     }
 
     /// записать настройки сейчас (перед перезапуском), даже посреди перетаскивания
@@ -174,6 +187,9 @@ impl App {
 
 /// ползунки настроек (SSlider): число в поле Settings по ключу и обратно
 pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
+    if crate::fxset::set_f32(s, key, v) {
+        return;
+    }
     match key {
         "tint" => s.tint = (v * 10.0).round() / 10.0,
         "glass" => s.glass = (v * 100.0).round() / 100.0,
@@ -182,10 +198,12 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         "dim" => s.dim = (v * 100.0).round() / 100.0,
         "anim_speed" => s.anim_speed = (v * 10.0).round() / 10.0,
         "dock_size" => s.dock_size = ((v / 4.0).round() * 4.0) as i32,
+        "ovm_gap" => s.ovm_gap = ((v / 2.0).round() * 2.0) as i32,
         "edge_viz_h" => s.edge_viz_h = ((v / 4.0).round() * 4.0) as i32,
         "edge_viz_alpha" => s.edge_viz_alpha = (v * 100.0).round() / 100.0,
         "edge_viz_smooth" => s.edge_viz_smooth = (v * 100.0).round() / 100.0,
         "lock_after" => s.lock_after = v.round() as u32,
+        "smart_pause_delay" => s.smart_pause_delay = (v * 10.0).round() / 10.0,
         "screen_off_after" => s.screen_off_after = v.round() as u32,
         "notif_timeout" => s.notif_timeout = v.round().max(2.0) as u32,
         "osd_time" => s.osd_time = (v * 2.0).round() / 2.0,
@@ -198,6 +216,9 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
 }
 
 pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
+    if let Some(v) = crate::fxset::get_f32(s, key) {
+        return v;
+    }
     match key {
         "tint" => s.tint,
         "glass" => s.glass,
@@ -206,10 +227,12 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "dim" => s.dim,
         "anim_speed" => s.anim_speed,
         "dock_size" => s.dock_size as f32,
+        "ovm_gap" => s.ovm_gap as f32,
         "edge_viz_h" => s.edge_viz_h as f32,
         "edge_viz_alpha" => s.edge_viz_alpha,
         "edge_viz_smooth" => s.edge_viz_smooth,
         "lock_after" => s.lock_after as f32,
+        "smart_pause_delay" => s.smart_pause_delay,
         "screen_off_after" => s.screen_off_after as f32,
         "notif_timeout" => s.notif_timeout as f32,
         "osd_time" => s.osd_time,

@@ -36,6 +36,11 @@ impl Shell {
             Shell::Layer(_) => None,
         }
     }
+    pub fn set_layer(&self, layer: smithay_client_toolkit::shell::wlr_layer::Layer) {
+        if let Shell::Layer(l) = self {
+            l.set_layer(layer);
+        }
+    }
     pub fn set_size(&self, w: u32, h: u32) {
         if let Shell::Layer(l) = self {
             l.set_size(w, h);

@@ -226,6 +226,7 @@ pub fn exec(a: &Do) {
         Do::Quit => run("exit"),
         Do::MonitorsOff => run("output * power off"),
         Do::MonitorsOn => run("output * power on"),
+        Do::CloseOverview => {}
     }
 }
 

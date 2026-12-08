@@ -217,9 +217,12 @@ pub fn fetch_art(url: String, net: bool, tx: Sender<Msg>) {
             None
         };
         let img = data.and_then(|d| crate::icons::decode(&d, crate::icons::MAX_DECODE)).map(|i| {
-            let small = image::imageops::resize(&i.to_rgba8(), 32, 32, image::imageops::FilterType::Triangle);
+            let rgba = i.to_rgba8();
+            let small = image::imageops::resize(&rgba, 32, 32, image::imageops::FilterType::Triangle);
             let big = image::imageops::resize(&small, 64, 64, image::imageops::FilterType::Nearest);
-            crate::icons::from_rgba(&big)
+            // гладкая — для плашки в обзоре (ovmedia.rs): там обложка не пикселизуется
+            let hd = image::imageops::resize(&rgba, crate::ovmedia::ART, crate::ovmedia::ART, image::imageops::FilterType::Lanczos3);
+            (crate::icons::from_rgba(&big), crate::icons::from_rgba(&hd))
         });
         let _ = tx.send(Msg::Art(url, img));
     });
@@ -297,6 +300,7 @@ impl App {
             if self.st.art.len() >= 8 {
                 let keep = self.st.media.art.clone();
                 self.st.art.retain(|k, _| *k == keep);
+                self.st.art_hd.retain(|k, _| *k == keep);
             }
             self.st.art.insert(cur.art.clone(), None);
             fetch_art(cur.art.clone(), self.st.set.media_art_net, self.tx.clone());
@@ -304,7 +308,8 @@ impl App {
         let old = std::mem::replace(&mut self.st.media, cur);
         self.island_track(&old.title);
         self.viz_sync();
-        self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup | SKind::Widget(_)));
+        self.ovmedia_sync();
+        self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup | SKind::Widget(_) | SKind::OvMedia));
     }
 
     /// эквалайзер где-то виден: захвату звука (parec) есть для кого работать
@@ -316,7 +321,9 @@ impl App {
     /// всегда, кроме окна на весь экран (она под ним не видна, пока не открыт обзор)
     pub fn viz_sync(&self) {
         let edge = crate::edge::on(&self.st) && (!self.st.game.fullscreen || self.st.wm.overview);
-        viz_wanted((self.media_visible() && self.st.media.playing()) || edge);
+        // ореол дышит с басом любого звука — как и кайма
+        let halo = crate::halo::breathing(&self.st) && !self.st.game.fullscreen;
+        viz_wanted((self.media_visible() && self.st.media.playing()) || edge || halo);
     }
 
     /// поправить показанный плеер и его запись в списке плееров
@@ -327,6 +334,7 @@ impl App {
             f(p);
         }
         self.dirty(&SKind::Popup);
+        self.dirty(&SKind::OvMedia);
     }
 
     /// эквалайзер поменялся: захват звука — если он виден

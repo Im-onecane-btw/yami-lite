@@ -38,6 +38,12 @@ pub struct Widget {
     pub text: String,
     /// таймер: громкость сигнала 0..1
     pub volume: f32,
+    /// часы за объектом: погода в верхней строке; место само — за объектом (пока не перетащили);
+    /// рамка, растянутая за уголок (0 — по размеру s | m | l)
+    pub weather: bool,
+    pub auto: bool,
+    pub w: i32,
+    pub h: i32,
 }
 
 impl Default for Widget {
@@ -59,6 +65,10 @@ impl Default for Widget {
             date: true,
             text: String::new(),
             volume: 0.7,
+            weather: true,
+            auto: true,
+            w: 0,
+            h: 0,
         }
     }
 }
@@ -68,6 +78,12 @@ impl Widget {
         let mut w = Widget { id, kind: kind.into(), ..Default::default() };
         if kind == "clock" {
             w.frame = false;
+        }
+        if kind == "wallclock" {
+            w.frame = false;
+            w.date = true;
+            w.weather = true;
+            w.seconds = false;
         }
         w
     }
@@ -127,6 +143,64 @@ pub struct Settings {
     pub edge_viz_steps: i32,
     pub edge_viz_alpha: f32,
     pub edge_viz_smooth: f32,
+    /// снегопад на столе (snow.rs): когда (off | winter | always), скин, плотность 0.1–1,
+    /// скорость 0.3–2, цвет (white | accent), над значками и виджетами, кадров в секунду (0 — как у монитора)
+    pub snow_mode: String,
+    pub snow_skin: String,
+    #[serde(skip_serializing)]
+    pub snow_density: f32,
+    #[serde(skip_serializing)]
+    pub snow_speed: f32,
+    #[serde(skip_serializing)]
+    pub snow_color: String,
+    #[serde(skip_serializing)]
+    pub snow_over: bool,
+    /// сугроб и шапки: без них снег проходит насквозь и уходит за низ экрана
+    #[serde(skip_serializing)]
+    pub snow_pile: bool,
+    pub snow_fps: u32,
+    /// снег прячется за объектами обоев (маска и глубина из cutout.rs)
+    #[serde(skip_serializing)]
+    pub snow_behind: bool,
+    /// шапки снега на верхнем контуре объекта обоев
+    #[serde(skip_serializing)]
+    pub snow_caps_obj: bool,
+    /// настройки каждой погоды (fxset.rs); прежние общие снежные поля выше — только прочитать
+    /// при переходе (fx_v)
+    pub fx_snow: crate::fxset::Precip,
+    pub fx_rain: crate::fxset::Precip,
+    pub fx_storm: crate::fxset::Precip,
+    pub fx_leaves: crate::fxset::Precip,
+    pub fx_sakura: crate::fxset::Precip,
+    /// туман и свет (atmo.rs)
+    pub fx_fog: crate::atmo::Fog,
+    pub fx_light: crate::atmo::Light,
+    /// нет в файле (старый) — 0, переходы будут; 1 — погоды по подвкладкам, 2 — часы-виджет
+    #[serde(default)]
+    pub fx_v: u32,
+    /// прежние настройки больших часов за объектом — только прочитать: теперь это виджет
+    /// «wallclock» (переход — fx_v 2, wallclock::migrate)
+    #[serde(skip_serializing)]
+    pub wclock: bool,
+    #[serde(skip_serializing)]
+    pub wclock_size: String,
+    #[serde(skip_serializing)]
+    pub wclock_date: bool,
+    #[serde(skip_serializing)]
+    pub wclock_weather: bool,
+    #[serde(skip_serializing)]
+    pub wclock_seconds: bool,
+    /// ореол вокруг объекта обоев (halo.rs): ширина s | m | l, дышит ли с басом
+    pub halo: bool,
+    pub halo_size: String,
+    pub halo_bass: bool,
+    /// вырезка объектов на обоях (cutout.rs): искать ли и каким уровнем моделей (potato | normal | quality)
+    pub cut_on: bool,
+    /// сам отключать неудачную вырезку (cutout::quality): узор, пусто, нейросеть не уверена
+    pub cut_auto: bool,
+    /// решение вручную по обоям: имя файла кэша → использовать объект или нет
+    pub cut_over: std::collections::BTreeMap<String, bool>,
+    pub cut_tier: String,
     /// значки программ пиксельными: чистая сетка 16–30 клеток (yami-px pixelate)
     pub icon_pixel: bool,
     /// пиксельные значки — в 4 тонах палитры, а не в своих цветах
@@ -293,10 +367,31 @@ pub struct Settings {
     pub dock_launcher: bool,
     /// кнопка лаунчера в баре и доке запускает эту команду (fuzzel, rofi -show drun…); "" — кнопки нет
     pub launcher_cmd: String,
+    /// встроенный лаунчер (launcher.rs, крейт launch/): секции провайдеров как в config.toml
+    /// dart — apps, shell, power, calc, convert, translate, launch — только в JSON
+    pub launcher: serde_json::Value,
     /// плитки панели управления (control::TILES), от 1 до 6
     pub control_tiles: Vec<String>,
     pub dock_trash: bool,
     pub dock_pins: Vec<String>,
+
+    // плашка плеера в обзоре niri (ovmedia.rs), настройки — во вкладке «док»
+    pub ovm: bool,
+    /// bar — у бара | top | bottom
+    pub ovm_side: String,
+    /// s | m | l
+    pub ovm_width: String,
+    pub ovm_art: bool,
+    pub ovm_seek: bool,
+    pub ovm_vol: bool,
+    /// переключатель плееров, когда их несколько
+    pub ovm_players: bool,
+    /// и на паузе; выключено — только пока играет
+    pub ovm_paused: bool,
+    /// и на пустом столе: на активном столе нет окон или только плавающие
+    pub ovm_desk: bool,
+    /// отступ от бара или края экрана, px
+    pub ovm_gap: i32,
 
     // шрифты (вкладка «шрифты»): семейства fontconfig, "" — по умолчанию
     /// шелл: "" — Tiny5 (пиксельный)
@@ -351,6 +446,10 @@ pub struct Settings {
     pub notif_images: bool,
     /// обложки музыки по ссылкам из сети (иначе — только локальные файлы)
     pub media_art_net: bool,
+    /// умная пауза (smartpause.rs): играет один плеер, замолк — продолжает поставленный на паузу
+    pub smart_pause: bool,
+    /// через сколько секунд после паузы продолжить прошлого (короткие паузы — не повод)
+    pub smart_pause_delay: f32,
     /// эквалайзер всплывашки музыки и модуля `media`: стиль виджета (bars, line…) или "off" (#13)
     pub media_viz: String,
     /// свои имена звуковых устройств: имя PipeWire (`pactl list sinks`) → как показывать
@@ -459,6 +558,37 @@ impl Default for Settings {
             edge_viz_steps: 5,
             edge_viz_alpha: 0.9,
             edge_viz_smooth: 0.5,
+            snow_mode: "season".into(),
+            snow_skin: "pixel".into(),
+            snow_density: 0.5,
+            snow_speed: 1.0,
+            snow_color: "white".into(),
+            snow_over: false,
+            snow_pile: true,
+            snow_behind: true,
+            snow_caps_obj: true,
+            fx_snow: Default::default(),
+            fx_rain: crate::fxset::Precip::rain(),
+            fx_storm: crate::fxset::Precip::storm(),
+            fx_leaves: Default::default(),
+            fx_sakura: Default::default(),
+            fx_fog: Default::default(),
+            fx_light: Default::default(),
+            // новые настройки — без перехода; прочитанные без fxV (старый файл) — с ним
+            fx_v: 2,
+            wclock: true,
+            wclock_size: "m".into(),
+            wclock_date: true,
+            wclock_weather: true,
+            wclock_seconds: false,
+            halo: false,
+            halo_size: "m".into(),
+            halo_bass: true,
+            cut_on: true,
+            cut_auto: true,
+            cut_over: Default::default(),
+            cut_tier: "normal".into(),
+            snow_fps: 30,
             icon_pixel: true,
             icon_tint: false,
             wallpaper: String::new(),
@@ -546,13 +676,25 @@ impl Default for Settings {
             dock_running: true,
             dock_launcher: true,
             launcher_cmd: String::new(),
+            launcher: serde_json::json!({}),
             control_tiles: ["wifi", "bt", "dnd", "night", "theme"].map(String::from).to_vec(),
             dock_trash: true,
+            ovm: true,
+            ovm_side: "bar".into(),
+            ovm_width: "m".into(),
+            ovm_art: true,
+            ovm_seek: true,
+            ovm_vol: true,
+            ovm_players: true,
+            ovm_paused: true,
+            ovm_desk: false,
+            ovm_gap: 10,
             font_shell: String::new(),
             font_widgets: String::new(),
             dock_pins: ["yami-files", "kitty", "librewolf", "firefox", "chromium", "org.telegram.desktop", "steam", "yami-view"].iter().map(|s| s.to_string()).collect(),
             widgets: vec![
                 Widget { id: 1, x: 48, y: 72, frame: false, ..Widget::new(1, "clock") },
+                Widget::new(2, "wallclock"),
             ],
             widget_contrast: true,
             game_dnd: true,
@@ -579,6 +721,8 @@ impl Default for Settings {
             notif_history: 50,
             notif_images: true,
             media_art_net: true,
+            smart_pause: false,
+            smart_pause_delay: 0.6,
             media_viz: "bars".into(),
             audio_names: Default::default(),
         }
@@ -666,6 +810,45 @@ impl Settings {
             self.wall_fade = "dither".into();
         }
         self.wall_fade_time = self.wall_fade_time.clamp(0.3, 4.0);
+        crate::fxset::migrate(self);
+        crate::wallclock::migrate(self);
+        crate::atmo::clamp(self);
+        for p in [&mut self.fx_snow, &mut self.fx_rain, &mut self.fx_storm, &mut self.fx_leaves, &mut self.fx_sakura] {
+            p.clamp();
+        }
+        if !crate::halo::SIZES.iter().any(|t| t.0 == self.halo_size) {
+            self.halo_size = "m".into();
+        }
+        if !crate::cutout::TIERS.iter().any(|t| t.id == self.cut_tier) {
+            self.cut_tier = "normal".into();
+        }
+        // прежние режимы снега: «зимой» — теперь «по сезону», «всегда» — просто снег
+        match self.snow_mode.as_str() {
+            "winter" => self.snow_mode = "season".into(),
+            "always" => self.snow_mode = "snow".into(),
+            _ => {}
+        }
+        if !crate::snow::MODES.iter().any(|m| m.0 == self.snow_mode) {
+            self.snow_mode = "off".into();
+        }
+        if !crate::snow::SKINS.iter().any(|m| m.0 == self.snow_skin) {
+            self.snow_skin = "pixel".into();
+        }
+        if self.snow_color != "accent" {
+            self.snow_color = "white".into();
+        }
+        if !["bar", "top", "bottom"].contains(&self.ovm_side.as_str()) {
+            self.ovm_side = "bar".into();
+        }
+        if !["s", "m", "l"].contains(&self.ovm_width.as_str()) {
+            self.ovm_width = "m".into();
+        }
+        self.ovm_gap = self.ovm_gap.clamp(0, 120);
+        if ![0, 15, 30, 60].contains(&self.snow_fps) {
+            self.snow_fps = 30;
+        }
+        self.snow_density = self.snow_density.clamp(0.1, 1.0);
+        self.snow_speed = self.snow_speed.clamp(0.3, 2.0);
         if self.ws_style != "dots" {
             self.ws_style = "boxes".into();
         }

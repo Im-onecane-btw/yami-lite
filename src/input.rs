@@ -173,7 +173,7 @@ impl App {
                         Some(SKind::Catcher) => {
                             self.close_popup();
                             self.close_menu();
-                            if self.st.walls_anchored {
+                            if self.st.walls_anchored || self.st.modal == Some(Modal::Launcher) {
                                 self.close_modal();
                             }
                         }
@@ -304,6 +304,12 @@ impl App {
                 }
                 return;
             }
+            Act::LaunchDrag => {
+                if p.moved {
+                    self.launcher_drag(sid, dx, dy);
+                }
+                return;
+            }
             Act::SModDrag(..) | Act::SModNew(_) => {
                 if p.moved {
                     let press = (p.x, p.y);
@@ -343,6 +349,19 @@ impl App {
                     }
                     // двигаем только эту поверхность, без перерисовки и без записи настроек
                     self.move_surface(sid, nx, ny);
+                    // часы за объектом: перетащили — место своё, заплатка объекта — под новое
+                    if self.surf_kind(sid) == Some(SKind::WallClock) {
+                        if let Some(w) = self.st.set.widget_mut(id) {
+                            w.auto = false;
+                        }
+                        self.sync_wallclock();
+                    }
+                }
+                return;
+            }
+            Act::WResize(id) => {
+                if p.moved {
+                    self.wallclock_resize(id, dx, dy);
                 }
                 return;
             }
@@ -370,6 +389,9 @@ impl App {
         if let Act::MDrag = p.act {
             self.mdrag = None;
         }
+        if p.act == Act::LaunchDrag {
+            self.launcher_drag_end();
+        }
         if matches!(p.act, Act::SModDrag(..) | Act::SModNew(_)) {
             self.bar_drop();
         }
@@ -391,11 +413,14 @@ impl App {
                 m.at = Instant::now();
                 crate::media::seek(&m.inst, m.pos);
             }
-            self.dirty_where(|k| matches!(k, SKind::Popup | SKind::Widget(_)));
+            self.dirty_where(|k| matches!(k, SKind::Popup | SKind::Widget(_) | SKind::OvMedia));
         }
         if let Act::SSlider(..) = p.act {
             // ползунок отпустили: теперь пересчитать обои (если это был их ползунок)
             self.sync_wall();
+        }
+        if let Act::WResize(_) = p.act {
+            self.st.wclock.resize_from = None;
         }
         if let Act::WDrag(_) = p.act {
             // виджет переставили: обои под ним другие; крест гаснет
@@ -410,6 +435,7 @@ impl App {
     pub(crate) fn on_hover(&mut self, a: &Act) {
         match a {
             Act::PowerDo(i) => self.st.power_cur = *i,
+            Act::LaunchRow(i) => self.launcher_hover(*i),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);
@@ -431,6 +457,7 @@ impl App {
                 Some(Modal::Power) => self.power_key(e),
                 Some(Modal::Reply) => self.reply_key(e),
                 Some(Modal::Walls) => self.walls_key(e),
+                Some(Modal::Launcher) => self.launcher_key(e),
                 None => {}
             },
             Some(SKind::Settings) => self.settings_key(e),

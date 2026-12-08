@@ -137,9 +137,9 @@ fn bounce(st: &State, id: &str) -> i32 {
     }
 }
 
-/// кнопка лаунчера: включена и есть своя команда (launcherCmd)
+/// кнопка лаунчера: включена и есть своя команда (launcherCmd) или встроенный лаунчер
 fn launcher(st: &State) -> bool {
-    st.set.dock_launcher && !st.set.launcher_cmd.trim().is_empty()
+    st.set.dock_launcher && (!st.set.launcher_cmd.trim().is_empty() || crate::features::LAUNCHER)
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {

@@ -20,7 +20,7 @@ const ROW: i32 = 26;
 
 /// всего два варианта: кнопка просто переключает, без списка
 pub fn pair(key: &str) -> bool {
-    matches!(key, "bar_center_align" | "bar_pos" | "ws_style" | "temp_style" | "wall_fit")
+    matches!(key, "bar_center_align" | "bar_pos" | "ws_style" | "temp_style" | "wall_fit" | "snow_color")
 }
 const SHOWN: usize = 10;
 
@@ -48,6 +48,8 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
         "reveal" => (list(&[("dither", "дизеринг"), ("scan", "развёртка"), ("noise", "шум"), ("wipe", "диагональ"), ("blocks", "блоки")]), s.reveal.clone()),
         "lang" => (vec![(String::new(), crate::i18n::tr("авто").to_string()), ("ru".into(), "Русский".into()), ("en".into(), "English".into())], s.lang.clone()), // i18n-ok: language names
         "dock_side" => (list(&[("bottom", "снизу"), ("left", "слева"), ("right", "справа"), ("top", "сверху")]), s.dock_side.clone()),
+        "ovm_side" => (list(crate::ovmedia::SIDES), s.ovm_side.clone()),
+        "ovm_width" => (list(crate::ovmedia::WIDTHS), s.ovm_width.clone()),
         "island_edge" => (list(crate::island::EDGES), s.island_edge.clone()),
         "bar_hide" => (list(&[("never", "никогда (занимает место)"), ("smart", "умно — виден на пустом столе"), ("always", "всегда — выезжает у края")]), s.bar_hide.clone()),
         "dock_hide" => (list(&[("smart", "умно — виден на пустом столе"), ("always", "всегда — выезжает у края"), ("never", "никогда (занимает место)")]), s.dock_hide.clone()),
@@ -57,6 +59,21 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
         "wall_fit" => (list(crate::wall::FITS), s.wall_fit.clone()),
         "wall_tone" => (list(crate::wall::TONES), s.wall_tone.clone()),
         "wall_fade" => (list(crate::wall::FADES), s.wall_fade.clone()),
+        "snow_mode" => (list(crate::snow::MODES), s.snow_mode.clone()),
+        k if k.starts_with("launcher.") => crate::launchset::drop_spec(st, k)?,
+        k if k.ends_with(".mode") => {
+            let (l, v) = crate::atmo::mode_opts(s, &k[..k.len() - 5])?;
+            (list(l), v)
+        }
+        k if k.ends_with(".color") => {
+            let id = &k[..k.len() - 6];
+            let c = crate::fxset::color(s, id);
+            (crate::fxset::color_opts(id), if c.starts_with('#') { "custom".into() } else { c.clone() })
+        }
+        "halo_size" => (list(crate::halo::SIZES), s.halo_size.clone()),
+        "cut_tier" => (crate::cutout::TIERS.iter().map(|t| (t.id.to_string(), crate::cutout::tier_label(t))).collect(), s.cut_tier.clone()),
+        "snow_skin" => (list(crate::snow::SKINS), s.snow_skin.clone()),
+        "snow_fps" => (list(crate::snow::FPS), s.snow_fps.to_string()),
         "cursor_theme" => {
             let cur = if s.cursor_theme.is_empty() { crate::cursor::current().0 } else { s.cursor_theme.clone() };
             (crate::cursor::themes().into_iter().map(|t| (t.clone(), t)).collect(), cur)
@@ -163,6 +180,8 @@ impl App {
             "reveal" => s.reveal = v,
             "lang" => s.lang = v,
             "dock_side" => s.dock_side = v,
+            "ovm_side" => s.ovm_side = v,
+            "ovm_width" => s.ovm_width = v,
             "dock_hide" => s.dock_hide = v,
             "bar_hide" => s.bar_hide = v,
             "island_edge" => s.island_edge = v,
@@ -172,6 +191,18 @@ impl App {
             "wall_fit" => s.wall_fit = v,
             "wall_tone" => s.wall_tone = v,
             "wall_fade" => s.wall_fade = v,
+            "snow_mode" => s.snow_mode = v,
+            k if k.starts_with("launcher.") => crate::launchset::drop_pick(s, k, &v),
+            k if k.ends_with(".color") => {
+                crate::fxset::set_color(s, k, &v);
+            }
+            k if k.ends_with(".mode") => {
+                crate::atmo::set_mode(s, k, &v);
+            }
+            "halo_size" => s.halo_size = v,
+            "cut_tier" => s.cut_tier = v,
+            "snow_skin" => s.snow_skin = v,
+            "snow_fps" => s.snow_fps = num,
             "cursor_theme" => s.cursor_theme = v,
             "ws_style" => s.ws_style = v,
             "cpu_style" => s.cpu_style = v,

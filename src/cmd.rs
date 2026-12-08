@@ -101,6 +101,7 @@ fn help_msg(y: &Sty) {
         ("hide", "скрыть окно из трансляции (прицел niri)", "hide a window from screencasts (niri picker)"),
         (&format!("popup {}", crate::popups::KINDS.join("|")), "всплывашка бара", "a bar popup"),
         ("calculator", "калькулятор поверх всего, цифры сразу с клавиатуры", "calculator on top of everything, type numbers right away"),
+        ("launcher [center]", "лаунчер: приложения, 2+2, курсы, перевод; center — окно в центр", "launcher: apps, 2+2, currency, translation; center moves it back"),
         ("bar | edit", "бар / правка виджетов", "bar / edit widgets"),
         ("island [calendar|music|load|notifs]", "раскрыть или свернуть островок; с плиткой — сразу её большой вид", "open or close the island; with a tile, open it full size"),
         ("wallpaper [path] | walls", "обои / выбор обоев из папки", "wallpaper / pick from the wallpaper folder"),
@@ -122,6 +123,14 @@ pub fn msg_ok(cmd: &str) -> bool {
     match head {
         "hide" => crate::features::PRIVACY && one(&mut w),
         "power" | "lock" | "bar" | "edit" | "reload" | "quit" | "ping" | "restart" | "night" | "walls" | "calculator" => one(&mut w),
+        // лаунчер; проверка без клавиатуры: launcher query ТЕКСТ, launcher key down|up|enter|shift-enter|esc
+        "launcher" => match w.next() {
+            None => true,
+            Some("query") => true,
+            Some("center") => w.next().is_none(),
+            Some("key") => w.next().is_some_and(|k| matches!(k, "down" | "up" | "enter" | "shift-enter" | "esc")),
+            _ => false,
+        },
         // проверка без мыши: click X Y [3 — правой]
         "click" => w.clone().count() >= 2,
         "peek" => one(&mut w),
@@ -225,6 +234,7 @@ pub fn run(args: &[String]) -> i32 {
             println!("yami-lite {} ({})", env!("CARGO_PKG_VERSION"), if m.is_empty() { "core".to_string() } else { m.join(", ") });
             0
         }
+        Some("cutout") => crate::cutout::cli(&a[1..]),
         Some("msg") => {
             let cmd = a[1..].join(" ");
             if cmd.is_empty() {
@@ -242,6 +252,15 @@ pub fn run(args: &[String]) -> i32 {
             rc
         }
         Some("restart") => restart(&y, a.contains(&"--force")),
+        // для хоткея: то же, что `msg launcher [center]`
+        Some("launcher") => {
+            let cmd = a.join(" ");
+            if !msg_ok(&cmd) {
+                eprintln!(" {} {}", y.bad("✕"), crate::tf!("шелл не знает такой команды: {} (yami-lite help msg)", "the shell has no such command: {} (yami-lite help msg)", cmd));
+                return 2;
+            }
+            send(&y, &cmd)
+        }
         Some("theme") => match a.get(1) {
             Some(&w @ ("save" | "list" | "apply" | "remove")) => crate::bundle::run(&y, w, &a[2..]),
             _ => crate::bundle::run(&y, "", &[]),
@@ -265,10 +284,10 @@ pub fn run(args: &[String]) -> i32 {
 mod tests {
     #[test]
     fn msg_commands() {
-        for ok in ["power", "popup cal", "popup media", "settings color", "wallpaper /a b.png", "wallpaper", "night"] {
+        for ok in ["power", "popup cal", "popup media", "settings color", "wallpaper /a b.png", "wallpaper", "night", "launcher", "launcher query 2+2", "launcher key down"] {
             assert!(super::msg_ok(ok), "{ok}");
         }
-        for bad in ["cal", "popup foo", "settings nope", "power now", "launcher", ""] {
+        for bad in ["cal", "popup foo", "settings nope", "power now", "launcher nope", "launcher key left", ""] {
             assert!(!super::msg_ok(bad), "{bad}");
         }
     }

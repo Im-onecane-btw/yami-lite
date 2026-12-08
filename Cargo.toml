@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 yami-px = { path = "px" }
+yami-launch = { path = "launch" }
 smithay-client-toolkit = "0.20"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
@@ -27,6 +28,8 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 # and reads peer credentials there); 1.6 lets them exit after 500 ms idle
 blocking = "=1.6.2"
 libc = "0.2"
+# вырезка объектов на обоях (--features walldepth): onnxruntime из системы, подгружается при запуске
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22", "cuda", "rocm", "openvino"], optional = true }
 
 # модули по выбору (install.sh --fan --wallhaven …); без фич — только ядро
 [features]
@@ -37,13 +40,15 @@ desktop = []
 recolor = []
 privacy = []
 visualizer = []
-full = ["fan", "wallhaven", "desktop", "recolor", "privacy", "visualizer"]
+walldepth = ["dep:ort"]
+launcher = []
+full = ["fan", "wallhaven", "desktop", "recolor", "privacy", "visualizer", "walldepth", "launcher"]
 # компоновщик (install.sh --sway / --hyprland); без них — niri. Вместе нельзя
 sway = []
 hyprland = []
 
 [workspace]
-members = ["px"]
+members = ["px", "launch"]
 
 [profile.release]
 opt-level = 3

@@ -1,0 +1,843 @@
+// Лаунчер: окно поиска поверх всего (`yami-lite launcher`, кнопка лаунчера в баре и доке).
+// Логика — из dart (крейт launch/): приложения, калькулятор, конвертер валют и единиц, перевод,
+// питание, «выполнить как команду», fuzzy-поиск nucleo и история запусков. Здесь — окно в
+// пиксельном виде шелла и клавиши как в dart:
+//   ↑/↓, Tab, Ctrl+J/K/N/P — выбор (по кругу), PgUp/PgDn — страница, Enter — запустить или
+//   скопировать, Shift+Enter — выполнить ввод как команду, Ctrl+Enter — в терминале,
+//   Alt+Enter — второе действие строки (перевод на сайте сервиса), Esc — закрыть;
+//   Ctrl+A/U/W/V/C/X, Ctrl+Backspace — правка запроса.
+// Всё, что выключает машину или завершает сеанс, — только вторым Enter (проверка здесь, а не
+// в провайдере). Поиск собирается при первом открытии и остаётся (список приложений — десятки КБ);
+// поверхность и буфер — только пока окно открыто.
+// i18n: inline pairs
+
+use crate::app::{App, Modal, SKind, State};
+use crate::font::{self, PX};
+use crate::gfx::{BoxStyle, R};
+use crate::ui::{Act, Cur, Ui};
+use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+use std::time::Duration;
+use yami_launch::base::exec;
+use yami_launch::editor::LineEditor;
+use yami_launch::matcher::{Engine, Row};
+use yami_launch::{Action, Icon, Item};
+
+/// высота поля запроса
+const HEAD: i32 = 52;
+/// высота строки (иконка 32 и две строки текста)
+const ROW: i32 = 46;
+/// строк текста у длинного перевода (Item::wrap), больше — многоточие
+const WRAP_LINES: usize = 4;
+/// вид окна из настроек (`launcher.view`): ширина с тенью, строк без прокрутки, место, анимации
+pub struct View {
+    pub width: i32,
+    pub rows: usize,
+    /// "free" — где оставил, "fifth" — на пятой части сверху, "center" — по центру экрана
+    pub place: String,
+    pub anim: bool,
+}
+
+pub fn view(st: &State) -> View {
+    let v = st.set.launcher.get("view");
+    let num = |k: &str, d: i64| v.and_then(|v| v.get(k)).and_then(serde_json::Value::as_i64).unwrap_or(d);
+    View {
+        width: num("width", 640).clamp(480, 1000) as i32,
+        rows: num("rows", 7).clamp(3, 12) as usize,
+        place: v.and_then(|v| v.get("place")).and_then(serde_json::Value::as_str).unwrap_or("free").to_string(),
+        anim: v.and_then(|v| v.get("animations")).and_then(serde_json::Value::as_bool).unwrap_or(true),
+    }
+}
+
+/// поверхность: под самый высокий список; лишнее прозрачно и пропускает щелчки
+pub fn size(st: &State) -> (i32, i32) {
+    let v = view(st);
+    (v.width, HEAD + 8 + v.rows as i32 * ROW + 12 + 6)
+}
+
+#[derive(Default)]
+pub struct Launcher {
+    engine: Option<Engine>,
+    /// настройки, из которых собран engine: сменились — собрать заново
+    built_from: Option<serde_json::Value>,
+    terminal: Vec<String>,
+    /// ошибки разбора секций настроек — первой строкой
+    errors: Vec<String>,
+    pub field: LineEditor,
+    /// запрос, по которому посчитаны rows
+    asked: String,
+    pub rows: Vec<Row>,
+    pub sel: usize,
+    pub scroll: usize,
+    /// строка ждёт второго Enter (перезагрузка, выключение)
+    pub armed: Option<String>,
+    /// «✓ скопировано» на строке до закрытия
+    pub copied: Option<String>,
+    /// окно уже закрывается (после запуска или копирования): ввод не принимается
+    pub leaving: bool,
+    /// где поверхность стояла, когда начали тащить
+    drag_from: Option<(i32, i32)>,
+    /// прошлый щелчок по шапке — для двойного
+    last_click: Option<std::time::Instant>,
+    /// своё место окна по имени монитора (~/.local/state/yami-lite/launcher.json)
+    places: Option<std::collections::HashMap<String, (i32, i32)>>,
+}
+
+impl Launcher {
+    pub fn engine(&self) -> Option<&Engine> {
+        self.engine.as_ref()
+    }
+    pub fn engine_mut(&mut self) -> Option<&mut Engine> {
+        self.engine.as_mut()
+    }
+    /// собрать поиск заново при следующем открытии (свежие курсы в кэше)
+    pub fn forget_engine(&mut self) {
+        self.built_from = None;
+    }
+}
+
+// ── рисование ───────────────────────────────────────────────────────────────
+
+/// рисует окно; возвращает прямоугольник рамки — ввод только над ним
+pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) -> R {
+    let t = ui.t;
+    let l = &st.launch;
+    let fw = w - 6;
+    let rows_n = view(st).rows;
+    // высота списка: сколько строк влезает по своим высотам
+    let heights: Vec<i32> = l.rows.iter().skip(l.scroll).take(rows_n).map(|r| row_h(ui, r, fw)).collect();
+    let mut list_h = 0;
+    let mut shown = 0;
+    for h in &heights {
+        if list_h + h > rows_n as i32 * ROW {
+            break;
+        }
+        list_h += h;
+        shown += 1;
+    }
+    let fh = HEAD + if shown > 0 { list_h + 12 } else { 0 };
+    let fr = R::new(0, 0, fw, fh);
+    ui.frame(fr, false);
+
+    // поле запроса: лупа, текст, мигающий курсор
+    ui.cv.icon("search", 16, (HEAD - 21) / 2, 3, if l.field.text().is_empty() { t.text_faint } else { t.red });
+    let face = font::PX24;
+    let tx = 50;
+    let inner = R::new(tx, 0, fw - tx - 16, HEAD);
+    let lh = ui.f.line(face);
+    let ty = (HEAD - lh) / 2;
+    ui.cv.push_clip(inner);
+    let text = l.field.text();
+    if text.is_empty() {
+        // пустое поле: курсор и «поиск», как в dart
+        if ui.blink && !l.leaving {
+            ui.cv.fill(R::new(tx, ty, 3, lh), t.ember);
+        }
+        ui.cv.text_in(ui.f, face, R::new(tx + 6, 0, inner.w - 6, HEAD), &crate::tf!("Поиск", "Search"), t.text_faint);
+    } else {
+        let bw = ui.f.width(face, &text[..l.field.cursor()]);
+        let shift = (bw - (inner.w - 8)).max(0);
+        if let Some(sel) = l.field.selection() {
+            let a = ui.f.width(face, &text[..sel.start]);
+            let b = ui.f.width(face, &text[..sel.end]);
+            ui.cv.fill(R::new(tx - shift + a - 1, ty - 1, b - a + 2, lh + 2), t.selection);
+        }
+        // набранное — как есть, без перевода интерфейса
+        ui.cv.text(ui.f, face, tx - shift, ty, text, t.text);
+        if ui.blink && !l.leaving {
+            ui.cv.fill(R::new(tx - shift + bw, ty, 3, lh), t.ember);
+        }
+    }
+    ui.cv.pop_clip();
+    // шапка — ручка окна: тащить, двойной щелчок — обратно в центр
+    ui.zone(R::new(0, 0, fw, HEAD), Act::LaunchDrag, Cur::Default);
+    if shown == 0 {
+        return fr;
+    }
+
+    // список
+    ui.cv.fill(R::new(8, HEAD - 1, fw - 16, 1), t.border);
+    let lr = R::new(4, HEAD + 6, fw - 8, list_h);
+    ui.cv.push_clip(lr);
+    let mut y = lr.y;
+    for (k, h) in heights.iter().take(shown).enumerate() {
+        let i = l.scroll + k;
+        let r = R::new(lr.x, y, lr.w, *h);
+        draw_row(ui, st, &l.rows[i], i, r);
+        y += h;
+    }
+    ui.cv.pop_clip();
+    ui.zone(lr, Act::LaunchList, Cur::Default);
+    for (k, h) in heights.iter().take(shown).enumerate() {
+        let i = l.scroll + k;
+        let yy = lr.y + heights[..k].iter().sum::<i32>();
+        ui.zone(R::new(lr.x, yy, lr.w, *h), Act::LaunchRow(i), Cur::Pointer);
+    }
+    // полоса прокрутки, если строк больше, чем видно
+    if l.rows.len() > shown {
+        let track = R::new(fw - 6, lr.y, 2, list_h);
+        let n = l.rows.len() as i32;
+        let th = (list_h * shown as i32 / n).max(10);
+        let ty = track.y + (list_h - th) * l.scroll as i32 / (n - shown as i32).max(1);
+        ui.cv.fill(R::new(track.x, ty, 2, th), t.text_faint);
+    }
+    fr
+}
+
+fn row_h(ui: &mut Ui, r: &Row, fw: i32) -> i32 {
+    if !r.item.wrap {
+        return ROW;
+    }
+    let lines = ui.f.wrap(PX, &r.item.title, fw - 8 - text_x() - 120, WRAP_LINES).len().max(1) as i32;
+    ROW + (lines - 1) * ui.f.line(PX)
+}
+
+const fn text_x() -> i32 {
+    54
+}
+
+fn draw_row(ui: &mut Ui, st: &State, row: &Row, i: usize, r: R) {
+    let t = ui.t;
+    let l = &st.launch;
+    let it = &row.item;
+    let sel = i == l.sel;
+    let armed = l.armed.as_deref() == Some(it.id.as_str());
+    if sel {
+        // подтверждение — тревожным цветом: следующий Enter перезагрузит или выключит
+        ui.cv.pxbox(R::new(r.x + 2, r.y + 1, r.w - 4, r.h - 2), &BoxStyle::new(if armed { t.blood } else { t.surface_hi }, if armed { t.warn } else { t.border }));
+        ui.cv.fill(R::new(r.x + 2, r.y + 6, 3, r.h - 12), if armed { t.warn } else { t.red });
+    }
+    // иконка
+    let ic = R::new(r.x + 12, r.y + (ROW - 32) / 2, 32, 32);
+    draw_icon(ui, &it.icon, &it.title, ic, sel);
+    // текст: название (с подсветкой совпавших букв) и подпись
+    let x = r.x + text_x();
+    let hint_w = if sel { 118 } else { 0 };
+    let tw = r.right() - x - 10 - hint_w;
+    let lh = ui.f.line(PX);
+    let title_c = if sel { t.text_hi } else { t.text };
+    let mut y = r.y + 6;
+    if it.wrap {
+        let lines = ui.f.wrap(PX, &it.title, tw, WRAP_LINES);
+        for ln in &lines {
+            ui.cv.text(ui.f, PX, x, y, ln, title_c);
+            y += lh;
+        }
+    } else {
+        let title = if it.busy { format!("{}{}", it.title.trim_end_matches('…'), dots(st)) } else { it.title.clone() };
+        let shown = ui.f.elide(PX, &title, tw);
+        ui.cv.text(ui.f, PX, x, y, &shown, title_c);
+        // совпавшие буквы — поверх тем же знаком цветом акцента
+        if !row.highlight.is_empty() {
+            let chars: Vec<char> = shown.chars().collect();
+            let full = shown == title;
+            for &h in &row.highlight {
+                let h = h as usize;
+                if h >= chars.len() || (!full && h + 1 >= chars.len()) {
+                    continue;
+                }
+                let pre: String = chars[..h].iter().collect();
+                let px = x + ui.f.width(PX, &pre);
+                ui.cv.text(ui.f, PX, px, y, &chars[h].to_string(), if sel { t.ember } else { t.red });
+            }
+        }
+        y += lh;
+    }
+    // подпись: «Нажмите Enter ещё раз…», «✓ скопировано» или от провайдера
+    let sub_c = if armed { t.warn } else if sel { t.text_dim } else { t.text_faint };
+    let sub = if l.copied.as_deref() == Some(it.id.as_str()) { crate::tf!("✓ скопировано", "✓ copied") } else { it.subtitle.clone() };
+    let sub = ui.f.elide(PX, &sub, tw);
+    ui.cv.text(ui.f, PX, x, y + 1, &sub, sub_c);
+    // подсказка у выбранной строки: что сделает Enter
+    if sel {
+        let hint = match &it.action {
+            _ if armed => crate::tf!("↵ ещё раз", "↵ again"),
+            Action::Spawn(_) => crate::tf!("↵ запуск", "↵ open"),
+            Action::Copy(_) => crate::tf!("↵ копировать", "↵ copy"),
+            Action::Open(_) => crate::tf!("↵ открыть", "↵ open"),
+            Action::None => String::new(),
+        };
+        ui.cv.text_right(ui.f, PX, R::new(r.x, r.y, r.w - 14, ROW), &hint, if armed { t.warn } else { t.text_faint });
+    }
+}
+
+/// «…» ожидания сети: точки по одной, по полсекунды
+fn dots(st: &State) -> &'static str {
+    match (st.started.elapsed().as_millis() / 400) % 3 {
+        0 => ".",
+        1 => "..",
+        _ => "...",
+    }
+}
+
+fn draw_icon(ui: &mut Ui, icon: &Icon, title: &str, r: R, sel: bool) {
+    let t = ui.t;
+    let img = match icon {
+        Icon::Name(n) => ui.ic.app(n, r.w),
+        Icon::Path(p) => ui.ic.file(p, r.w),
+        _ => None,
+    };
+    if let Some(img) = img {
+        ui.cv.image(&img, r.x + (r.w - img.w) / 2, r.y + (r.h - img.h) / 2, 1.0);
+        return;
+    }
+    // плитка: значок шелла, знак (=, валюта, Aa) или первая буква названия
+    ui.cv.pxbox(r, &BoxStyle::new(if sel { t.surface } else { t.code_bg }, t.border));
+    match icon {
+        Icon::Builtin(b) => {
+            let name = match *b {
+                "lock" => "lock",
+                "sleep" => "moon",
+                "reboot" => "reboot",
+                "power" => "power",
+                "logout" => "exit",
+                "run" => "term",
+                "swap" => "repeat",
+                "error" => "close",
+                _ => "dots",
+            };
+            ui.cv.icon_in(name, r, 2, if *b == "error" { t.warn } else { t.red });
+        }
+        Icon::Glyph(g) => {
+            ui.cv.text_center(ui.f, if g.chars().count() > 1 { PX } else { font::PX24 }, r, g, t.red);
+        }
+        _ => {
+            let c: String = title.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+            ui.cv.text_center(ui.f, font::PX24, r, &c, t.text_dim);
+        }
+    }
+}
+
+// ── место окна ──────────────────────────────────────────────────────────────
+
+/// магнит к центру, px
+const SNAP: i32 = 10;
+
+fn places_path() -> std::path::PathBuf {
+    yami_px::paths::state_dir().join("launcher.json")
+}
+
+impl App {
+    fn launcher_places(&mut self) -> &mut std::collections::HashMap<String, (i32, i32)> {
+        self.st.launch.places.get_or_insert_with(|| std::fs::read_to_string(places_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+    }
+
+    /// место по умолчанию: посередине; на пятой части высоты сверху или по центру экрана
+    fn launcher_home(&self, out: &str) -> (i32, i32) {
+        let (ow, oh) = self.output_size(out);
+        let (w, h) = size(&self.st);
+        let y = if view(&self.st).place == "center" { ((oh - h) / 2).max(0) } else { oh / 5 };
+        ((ow - w) / 2, y)
+    }
+
+    /// где открыть на этом мониторе: (x, y, своё ли место). Своё — только при «где оставил»
+    /// и в пределах экрана
+    pub fn launcher_place(&mut self, out: &str) -> (i32, i32, bool) {
+        let (ow, oh) = self.output_size(out);
+        let home = self.launcher_home(out);
+        let w = size(&self.st).0;
+        let free = view(&self.st).place == "free";
+        match self.launcher_places().get(out).copied().filter(|_| free) {
+            Some((x, y)) => (x.clamp(0, (ow - w).max(0)), y.clamp(0, (oh - HEAD - 18).max(0)), true),
+            None => (home.0, home.1, false),
+        }
+    }
+
+    pub fn launcher_drag(&mut self, sid: u32, dx: f64, dy: f64) {
+        let Some((m, out, side)) = self.surfs.get(&sid).map(|s| (s.margin, s.output.clone(), s.anchor_side.clone())) else { return };
+        let start = *self.st.launch.drag_from.get_or_insert(m);
+        if side != "launcher-free" {
+            if let Some(s) = self.surfs.get_mut(&sid) {
+                s.layer.set_anchor(smithay_client_toolkit::shell::wlr_layer::Anchor::TOP | smithay_client_toolkit::shell::wlr_layer::Anchor::LEFT);
+                s.anchor_side = "launcher-free".into();
+            }
+        }
+        let (ow, oh) = self.output_size(&out);
+        let home = self.launcher_home(&out);
+        let mut x = (start.0 + dx.round() as i32).clamp(0, (ow - size(&self.st).0).max(0));
+        let mut y = (start.1 + dy.round() as i32).clamp(0, (oh - HEAD - 18).max(0));
+        if (x - home.0).abs() <= SNAP {
+            x = home.0;
+        }
+        if (y - home.1).abs() <= SNAP {
+            y = home.1;
+        }
+        self.move_surface(sid, x, y);
+    }
+
+    pub fn launcher_drag_end(&mut self) {
+        if self.st.launch.drag_from.take().is_none() {
+            return;
+        }
+        let Some((m, out)) = self.find(&SKind::Modal).first().and_then(|id| self.surfs.get(id)).map(|s| (s.margin, s.output.clone())) else { return };
+        let home = self.launcher_home(&out);
+        // «по центру» и «на пятой сверху»: сдвиг — только до закрытия
+        if view(&self.st).place != "free" {
+            return;
+        }
+        let places = self.launcher_places();
+        if m == home {
+            places.remove(&out);
+        } else {
+            places.insert(out, m);
+        }
+        let text = serde_json::to_string(&*places).unwrap_or_default();
+        let _ = crate::config::write_atomic(&places_path(), &text);
+    }
+
+    /// щелчок по шапке без сдвига: второй подряд — в центр
+    pub fn launcher_header_click(&mut self) {
+        let now = std::time::Instant::now();
+        if self.st.launch.last_click.is_some_and(|t| now.duration_since(t) < Duration::from_millis(400)) {
+            self.st.launch.last_click = None;
+            self.launcher_center();
+        } else {
+            self.st.launch.last_click = Some(now);
+        }
+    }
+
+    /// `yami-lite launcher center`, двойной щелчок: плавно (200 мс) в центр, своё место забыто
+    pub fn launcher_center(&mut self) {
+        let Some(sid) = self.find(&SKind::Modal).first().copied().filter(|_| self.st.modal == Some(Modal::Launcher)) else {
+            // закрыт — просто забыть места
+            self.st.launch.places = Some(Default::default());
+            let _ = crate::config::write_atomic(&places_path(), "{}");
+            return;
+        };
+        let Some((from, out)) = self.surfs.get(&sid).map(|s| (s.margin, s.output.clone())) else { return };
+        let to = self.launcher_home(&out);
+        self.launcher_places().remove(&out);
+        let text = serde_json::to_string(&*self.launcher_places()).unwrap_or_default();
+        let _ = crate::config::write_atomic(&places_path(), &text);
+        if from == to {
+            return;
+        }
+        if let Some(s) = self.surfs.get_mut(&sid) {
+            if s.anchor_side != "launcher-free" {
+                return;
+            }
+        }
+        let t0 = std::time::Instant::now();
+        let anim = self.st.set.anim();
+        let _ = self.handle.insert_source(calloop::timer::Timer::immediate(), move |_, _, app: &mut App| {
+            if !app.surfs.contains_key(&sid) {
+                return calloop::timer::TimeoutAction::Drop;
+            }
+            let k = if anim { (t0.elapsed().as_secs_f32() / 0.2).min(1.0) } else { 1.0 };
+            let e = 1.0 - (1.0 - k).powi(3);
+            let x = from.0 + ((to.0 - from.0) as f32 * e).round() as i32;
+            let y = from.1 + ((to.1 - from.1) as f32 * e).round() as i32;
+            app.move_surface(sid, x, y);
+            let _ = app.conn.flush();
+            if k >= 1.0 {
+                calloop::timer::TimeoutAction::Drop
+            } else {
+                calloop::timer::TimeoutAction::ToDuration(Duration::from_millis(16))
+            }
+        });
+    }
+}
+
+// ── поведение ───────────────────────────────────────────────────────────────
+
+/// умолчания питания под шелл, если в настройках своих нет: блокирует сам шелл (logind-сигнал
+/// Lock он не слушает, `loginctl lock-session` не сделал бы ничего), выход — командой своего
+/// компоновщика
+fn with_defaults(cfg: &serde_json::Value) -> serde_json::Value {
+    let mut cfg = if cfg.is_object() { cfg.clone() } else { serde_json::json!({}) };
+    let exe = yami_px::paths::self_exe().to_string_lossy().into_owned();
+    let logout: &[&str] = if crate::features::SWAY {
+        &["swaymsg", "exit"]
+    } else if crate::features::HYPRLAND {
+        &["hyprctl", "dispatch", "exit"]
+    } else {
+        &["niri", "msg", "action", "quit", "--skip-confirmation"]
+    };
+    if let Some(root) = cfg.as_object_mut() {
+        let p = root.entry("power").or_insert_with(|| serde_json::json!({}));
+        if let Some(p) = p.as_object_mut() {
+            p.entry("lock").or_insert_with(|| serde_json::json!([exe, "lock"]));
+            p.entry("logout").or_insert_with(|| serde_json::json!(logout));
+        }
+    }
+    cfg
+}
+
+impl App {
+    /// `yami-lite launcher`: открыть; открыт — закрыть
+    pub fn launcher_toggle(&mut self) {
+        if !crate::features::LAUNCHER {
+            return;
+        }
+        if self.st.modal == Some(Modal::Launcher) {
+            self.close_modal();
+            return;
+        }
+        self.launcher_prepare();
+        self.toggle_modal(Modal::Launcher);
+    }
+
+    /// перед показом: поиск по нынешним настройкам, пустой запрос, свежий список приложений
+    fn launcher_prepare(&mut self) {
+        self.launcher_engine();
+        let l = &mut self.st.launch;
+        l.field = LineEditor::default();
+        l.asked.clear();
+        l.armed = None;
+        l.copied = None;
+        l.leaving = false;
+        self.launcher_update();
+    }
+
+    /// поиск по нынешним настройкам: собрать, если его нет или настройки сменились, иначе —
+    /// освежить (новые программы, правка истории на диске)
+    pub fn launcher_engine(&mut self) {
+        let cfg = with_defaults(&self.st.set.launcher);
+        let l = &mut self.st.launch;
+        if l.engine.is_none() || l.built_from.as_ref() != Some(&cfg) {
+            let (providers, errors, terminal) = match yami_launch::Config::from_json(&cfg) {
+                Ok(c) => {
+                    let (p, e) = yami_launch::providers(&c);
+                    (p, e, c.launch.terminal.clone().filter(|t| !t.is_empty()).unwrap_or_else(exec::default_terminal))
+                }
+                Err(e) => {
+                    // сломанная секция launch — остальное по умолчанию
+                    let c = yami_launch::Config::default();
+                    let (p, mut es) = yami_launch::providers(&c);
+                    es.insert(0, e);
+                    (p, es, exec::default_terminal())
+                }
+            };
+            let mut engine = Engine::new(providers, 50);
+            engine.set_history(yami_launch::base::history::History::open());
+            let tx = std::sync::Mutex::new(self.tx.clone());
+            engine.set_waker(std::sync::Arc::new(move || {
+                if let Ok(tx) = tx.lock() {
+                    let _ = tx.send(crate::app::Msg::LaunchWake);
+                }
+            }));
+            l.engine = Some(engine);
+            l.built_from = Some(cfg);
+            l.errors = errors;
+            l.terminal = terminal;
+        } else if l.engine.as_mut().is_some_and(|e| e.refresh()) {
+            // список программ сменился: значки, которых раньше не было, — искать заново
+            self.res.icons.forget_missing();
+        }
+    }
+
+    /// окно закрылось: строки и запрос — из памяти (поиск остаётся)
+    pub fn launcher_closed(&mut self) {
+        let l = &mut self.st.launch;
+        l.rows = Vec::new();
+        l.field = LineEditor::default();
+        l.asked.clear();
+        l.armed = None;
+        l.copied = None;
+        l.leaving = false;
+    }
+
+    /// пересчитать строки по запросу
+    fn launcher_update(&mut self) {
+        let l = &mut self.st.launch;
+        let q = l.field.text().to_owned();
+        l.armed = None;
+        l.asked = q.clone();
+        l.rows = l.engine.as_mut().map(|e| e.query(&q)).unwrap_or_default();
+        l.sel = 0;
+        l.scroll = 0;
+        if !l.errors.is_empty() {
+            let item = Item::new("launcher:config-error", crate::tf!("Ошибка в настройках лаунчера", "Launcher settings error"), l.errors.join("; "), Icon::Builtin("error"), Action::None);
+            l.rows.insert(0, Row { item, highlight: Vec::new() });
+            l.sel = usize::from(l.rows.len() > 1);
+        }
+    }
+
+    /// то же, но выбор остаётся на месте (пришли курсы или перевод)
+    fn launcher_update_keep(&mut self) {
+        let (sel, scroll) = (self.st.launch.sel, self.st.launch.scroll);
+        self.launcher_update();
+        let l = &mut self.st.launch;
+        l.sel = sel.min(l.rows.len().saturating_sub(1));
+        l.scroll = scroll.min(l.sel);
+    }
+
+    /// провайдер получил данные из сети: спросить заново
+    pub fn launcher_woke(&mut self) {
+        if self.st.modal != Some(Modal::Launcher) || self.st.launch.field.text().trim().is_empty() || self.st.launch.leaving {
+            return;
+        }
+        self.launcher_update_keep();
+        self.dirty(&SKind::Modal);
+    }
+
+    fn launcher_move(&mut self, delta: isize) {
+        let rows_n = view(&self.st).rows;
+        let l = &mut self.st.launch;
+        if l.rows.is_empty() {
+            return;
+        }
+        let last = l.rows.len() as isize - 1;
+        // по одной — по кругу, как Spotlight; страницей — до края
+        let next = l.sel as isize + delta;
+        l.sel = if delta.abs() == 1 { next.rem_euclid(last + 1) } else { next.clamp(0, last) } as usize;
+        if l.sel < l.scroll {
+            l.scroll = l.sel;
+        } else if l.sel >= l.scroll + rows_n {
+            l.scroll = l.sel + 1 - rows_n;
+        }
+        self.launcher_disarm();
+    }
+
+    /// строка ждала подтверждения — вернуть ей настоящую подпись
+    fn launcher_disarm(&mut self) {
+        if self.st.launch.armed.take().is_some() {
+            self.launcher_update_keep();
+        }
+    }
+
+    /// колесо над списком
+    pub fn launcher_scroll(&mut self, up: bool) {
+        let rows_n = view(&self.st).rows;
+        let l = &mut self.st.launch;
+        let max = l.rows.len().saturating_sub(rows_n);
+        l.scroll = if up { l.scroll.saturating_sub(1) } else { (l.scroll + 1).min(max) };
+        self.dirty(&SKind::Modal);
+    }
+
+    pub fn launcher_hover(&mut self, i: usize) {
+        if self.st.launch.sel != i && !self.st.launch.leaving {
+            self.st.launch.sel = i;
+            self.launcher_disarm();
+        }
+    }
+
+    pub fn launcher_click(&mut self, i: usize) {
+        if self.st.launch.leaving {
+            return;
+        }
+        self.st.launch.sel = i;
+        self.launcher_activate(i, false);
+        self.dirty(&SKind::Modal);
+    }
+
+    /// Shift+Enter (или Enter, когда ничего не нашлось): ввод как команда
+    fn launcher_run_query(&mut self, in_terminal: bool) {
+        let l = &mut self.st.launch;
+        let Some(e) = l.engine.as_mut() else { return };
+        let q = l.field.text().to_owned();
+        let rows = e.fallback(&q);
+        if rows.is_empty() {
+            return;
+        }
+        l.rows = rows;
+        l.sel = 0;
+        l.scroll = 0;
+        self.launcher_activate(0, in_terminal);
+    }
+
+    /// Alt+Enter: второе действие строки
+    fn launcher_secondary(&mut self) {
+        let l = &self.st.launch;
+        let Some(Action::Open(url)) = l.rows.get(l.sel).and_then(|r| r.item.secondary.clone()) else { return };
+        if exec::spawn(&yami_launch::Spawn::new(vec!["xdg-open".into(), url]), &l.terminal).is_ok() {
+            self.launcher_leave(0);
+        }
+    }
+
+    fn launcher_activate(&mut self, i: usize, in_terminal: bool) {
+        let l = &mut self.st.launch;
+        let Some(row) = l.rows.get_mut(i) else { return };
+        let id = row.item.id.clone();
+        match &row.item.action {
+            // последняя линия защиты: что бы ни сказал провайдер, команда, что выключит машину
+            // или завершит сеанс, ждёт второго Enter
+            Action::Spawn(s) if (s.confirm || exec::is_power_action(&s.argv)) && l.armed.as_deref() != Some(id.as_str()) => {
+                row.item.subtitle = crate::tf!("Нажмите Enter ещё раз, чтобы подтвердить", "Press Enter again to confirm");
+                l.armed = Some(id);
+                l.sel = i;
+                return;
+            }
+            Action::Spawn(s) => {
+                let mut s = s.clone();
+                s.terminal |= in_terminal;
+                if exec::spawn(&s, &l.terminal).is_err() {
+                    return;
+                }
+            }
+            Action::Copy(text) => {
+                if !copy_text(text) {
+                    return;
+                }
+            }
+            Action::Open(url) => {
+                if exec::spawn(&yami_launch::Spawn::new(vec!["xdg-open".into(), url.clone()]), &l.terminal).is_err() {
+                    return;
+                }
+            }
+            Action::None => return,
+        }
+        let copy = matches!(row.item.action, Action::Copy(_));
+        if let Some(e) = l.engine.as_mut() {
+            e.record(&id);
+        }
+        // копирование миг показывает «✓ скопировано», запуск — закрывает сразу
+        if copy {
+            l.copied = Some(id);
+            self.launcher_leave(600);
+        } else {
+            self.launcher_leave(0);
+        }
+    }
+
+    /// закрыть окно через ms (ввод уже не принимается)
+    fn launcher_leave(&mut self, ms: u64) {
+        self.st.launch.leaving = true;
+        if ms == 0 {
+            self.close_modal();
+            return;
+        }
+        self.dirty(&SKind::Modal);
+        let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(Duration::from_millis(ms)), |_, _, app: &mut App| {
+            if app.st.modal == Some(Modal::Launcher) && app.st.launch.leaving {
+                app.close_modal();
+            }
+            calloop::timer::TimeoutAction::Drop
+        });
+    }
+
+    pub fn launcher_key(&mut self, e: &KeyEvent) {
+        if self.st.launch.leaving {
+            return;
+        }
+        let m = self.mods;
+        let ctrl_letter = if m.ctrl { crate::keys::latin_letter(e) } else { None };
+        let step: Option<isize> = match e.keysym {
+            Keysym::Up | Keysym::ISO_Left_Tab => Some(-1),
+            Keysym::Down | Keysym::Tab => Some(1),
+            Keysym::Page_Up => Some(-(view(&self.st).rows as isize)),
+            Keysym::Page_Down => Some(view(&self.st).rows as isize),
+            _ => match ctrl_letter {
+                Some('K' | 'P') => Some(-1),
+                Some('J' | 'N') => Some(1),
+                _ => None,
+            },
+        };
+        if let Some(d) = step {
+            self.launcher_move(d);
+            self.dirty(&SKind::Modal);
+            return;
+        }
+        let enter = matches!(e.keysym, Keysym::Return | Keysym::KP_Enter);
+        match e.keysym {
+            Keysym::Escape => {
+                self.close_modal();
+                return;
+            }
+            _ if enter && m.alt => self.launcher_secondary(),
+            _ if enter && m.shift => self.launcher_run_query(m.ctrl),
+            _ if enter && self.st.launch.rows.is_empty() => self.launcher_run_query(m.ctrl),
+            _ if enter => {
+                let i = self.st.launch.sel;
+                self.launcher_activate(i, m.ctrl);
+            }
+            _ => {
+                let (ctrl, shift) = (m.ctrl, m.shift);
+                let q = &mut self.st.launch.field;
+                match e.keysym {
+                    Keysym::BackSpace if ctrl => q.delete_word_back(),
+                    Keysym::BackSpace => q.backspace(),
+                    Keysym::Delete => q.delete(),
+                    Keysym::Left if ctrl => q.word_left(shift),
+                    Keysym::Left => q.left(shift),
+                    Keysym::Right if ctrl => q.word_right(shift),
+                    Keysym::Right => q.right(shift),
+                    Keysym::Home => q.home(shift),
+                    Keysym::End => q.end(shift),
+                    _ if ctrl => match ctrl_letter {
+                        Some('A') => q.select_all(),
+                        Some('E') => q.end(false),
+                        Some('U') => q.delete_to_start(),
+                        Some('W') => q.delete_word_back(),
+                        Some('C') => {
+                            if let Some(t) = q.selected_text() {
+                                copy_text(t);
+                            }
+                        }
+                        Some('X') => {
+                            if let Some(t) = q.selected_text().map(str::to_owned) {
+                                if copy_text(&t) {
+                                    q.delete_selection();
+                                }
+                            }
+                        }
+                        Some('V') => {
+                            if let Some(t) = yami_px::ui::paste() {
+                                q.insert(&t);
+                            }
+                        }
+                        _ => return,
+                    },
+                    _ => match e.utf8.as_deref() {
+                        Some(t) if !t.is_empty() && !t.chars().any(char::is_control) => q.insert(t),
+                        _ => return,
+                    },
+                }
+                if self.st.launch.field.text() != self.st.launch.asked {
+                    self.launcher_update();
+                }
+            }
+        }
+        self.dirty(&SKind::Modal);
+    }
+}
+
+impl App {
+    /// `launcher query ТЕКСТ` (nest.sh): как будто набрали
+    pub fn launcher_test_query(&mut self, q: &str) {
+        if self.st.modal != Some(Modal::Launcher) {
+            self.launcher_toggle();
+        }
+        let mut f = LineEditor::default();
+        f.insert(q);
+        self.st.launch.field = f;
+        self.launcher_update();
+        self.dirty(&SKind::Modal);
+    }
+
+    /// `launcher key down|up|enter|shift-enter|esc` (nest.sh)
+    pub fn launcher_test_key(&mut self, k: &str) {
+        match k {
+            "down" => self.launcher_move(1),
+            "up" => self.launcher_move(-1),
+            "enter" => {
+                let i = self.st.launch.sel;
+                self.launcher_activate(i, false);
+            }
+            "shift-enter" => self.launcher_run_query(false),
+            "esc" => self.close_modal(),
+            _ => {}
+        }
+        self.dirty(&SKind::Modal);
+    }
+}
+
+/// текст в буфер обмена через wl-copy (он сам остаётся служить буфером)
+pub fn copy_text(text: &str) -> bool {
+    use std::io::Write;
+    let Ok(mut ch) = std::process::Command::new("wl-copy")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let ok = ch.stdin.take().map(|mut si| si.write_all(text.as_bytes()).is_ok()).unwrap_or(false);
+    std::thread::spawn(move || ch.wait());
+    ok
+}
+
+/// открыт ли лаунчер — для тика (точки ожидания сети)
+pub fn busy(st: &State) -> bool {
+    st.modal == Some(Modal::Launcher) && st.launch.rows.iter().any(|r| r.item.busy)
+}

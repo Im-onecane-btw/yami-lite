@@ -13,7 +13,7 @@ use crate::ui::{Act, Cur, Tone, Ui};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 
-pub const KINDS: &[(&str, &str)] = &[("clock", "часы"), ("graph", "график"), ("net", "сеть"), ("media", "музыка"), ("cal", "календарь"), ("timer", "таймер"), ("notes", "заметки")];
+pub const KINDS: &[(&str, &str)] = &[("clock", "часы"), ("graph", "график"), ("net", "сеть"), ("media", "музыка"), ("cal", "календарь"), ("timer", "таймер"), ("notes", "заметки"), ("wallclock", "часы за объектом")];
 pub const SOURCES: &[(&str, &str)] = &[("cpu", "процессор"), ("ram", "память"), ("temp", "температура"), ("gpu", "видеокарта")];
 pub const STYLES: &[(&str, &str)] = &[("bars", "столбики"), ("line", "линия"), ("blocks", "клетки"), ("wave", "волна"), ("dots", "точки")];
 pub const ANIMS: &[(&str, &str)] = &[("scroll", "бегущий"), ("rise", "рост"), ("flicker", "мерцание"), ("none", "без анимации")];
@@ -25,6 +25,8 @@ pub const MEDIA_SIZES: &[(&str, &str)] = &[("s", "маленький"), ("m", "�
 pub fn sizes_of(kind: &str) -> &'static [(&'static str, &'static str)] {
     if kind == "media" {
         MEDIA_SIZES
+    } else if kind == "wallclock" {
+        crate::wallclock::SIZES
     } else {
         SIZES
     }
@@ -104,7 +106,13 @@ fn clock_lay(w: &Widget, f: &mut crate::font::Fonts) -> ClockLay {
     ClockLay { face, pad, time, date, w: cw + 2 * pad, h: h + 2 * pad }
 }
 
+/// виджет всплывает при появлении на столько px (render.rs): подложка — ниже этого поля
+pub const RISE: i32 = 16;
+
 pub fn size_of(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
+    if w.kind == "wallclock" {
+        return crate::wallclock::frame_size(w, f);
+    }
     if w.kind == "clock" {
         let l = clock_lay(w, f);
         return (l.w + 4, l.h + 4);
@@ -141,7 +149,19 @@ pub fn set_opt(w: &mut Widget, key: &str, val: &str) {
         "source" => w.source = val.into(),
         "style" => w.style = val.into(),
         "anim" => w.anim = val.into(),
-        "size" => w.size = val.into(),
+        "size" => {
+            w.size = val.into();
+            // размер из списка — рамка снова по нему, а не растянутая
+            w.w = 0;
+            w.h = 0;
+        }
+        "weather" => w.weather = !w.weather,
+        // «за объектом»: место само; выключили — остаются, где стоят (wallclock.rs)
+        "auto" => {
+            w.auto = !w.auto;
+            w.x = -1;
+            w.y = -1;
+        }
         "color" => w.color = val.into(),
         "frame" => w.frame = !w.frame,
         "label" => w.label = !w.label,
@@ -176,12 +196,20 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
             items.push(MItem::new("секунды", "", MAct::Widget(id, "seconds", String::new())).check(w.seconds));
             items.push(MItem::new("дата", "", MAct::Widget(id, "date", String::new())).check(w.date));
         }
+        "wallclock" => {
+            items.push(MItem::new("за объектом", "", MAct::Widget(id, "auto", String::new())).check(w.auto));
+            items.push(MItem::new("секунды", "", MAct::Widget(id, "seconds", String::new())).check(w.seconds));
+            items.push(MItem::new("дата", "", MAct::Widget(id, "date", String::new())).check(w.date));
+            items.push(MItem::new("погода", "", MAct::Widget(id, "weather", String::new())).check(w.weather));
+        }
         _ => {}
     }
     let sizes = sizes_of(&w.kind);
     items.push(MItem::sub(&crate::tf!("размер: {}", "size: {}", crate::i18n::tr(name_of(sizes, &w.size))), "max", pick("size", sizes, &w.size)));
     items.push(MItem::sub(&crate::tf!("цвет: {}", "color: {}", crate::i18n::tr(name_of(COLORS, &w.color))), "image", pick("color", COLORS, &w.color)));
-    items.push(MItem::new("подложка", "", MAct::Widget(id, "frame", String::new())).check(w.frame));
+    if w.kind != "wallclock" {
+        items.push(MItem::new("подложка", "", MAct::Widget(id, "frame", String::new())).check(w.frame));
+    }
     if matches!(w.kind.as_str(), "graph" | "net" | "media") {
         items.push(MItem::new("подпись", "", MAct::Widget(id, "label", String::new())).check(w.label));
     }
@@ -867,7 +895,9 @@ impl App {
             return;
         }
         let (ow, oh) = self.output_size(&out);
-        let want: Vec<Widget> = self.st.set.widgets.iter().filter(|w| w.on && !self.st.locked).cloned().collect();
+        // часы за объектом — своя поверхность на слое обоев (wallclock.rs)
+        self.sync_wallclock();
+        let want: Vec<Widget> = self.st.set.widgets.iter().filter(|w| w.on && !self.st.locked && w.kind != "wallclock").cloned().collect();
         // лишние — закрыть
         let have: Vec<(u32, u32)> = self.surfs.iter().filter_map(|(sid, s)| if let SKind::Widget(id) = s.kind { if s.closing { None } else { Some((*sid, id)) } } else { None }).collect();
         for (sid, id) in &have {
@@ -963,7 +993,7 @@ impl App {
 
     pub fn open_widget_menu(&mut self, id: u32) {
         let Some(w) = self.st.set.widgets.iter().find(|w| w.id == id).cloned() else { return };
-        let (x, y) = self.surfs.values().find(|s| s.kind == SKind::Widget(id)).map(|s| s.margin).unwrap_or((100, 100));
+        let (x, y) = self.surfs.values().find(|s| s.kind == SKind::Widget(id) || (w.kind == "wallclock" && s.kind == SKind::WallClock)).map(|s| s.margin).unwrap_or((100, 100));
         let (ww, _) = size_of(&w, &mut self.res.wfonts);
         let out = self.focus_out();
         let title = crate::tf!("виджет: {}", "widget: {}", crate::i18n::tr(name_of(KINDS, &w.kind)));

@@ -104,7 +104,11 @@ impl App {
                 self.walls_go(d);
             }
             // ── бар ─────────────────────────────────────────────────────────
+            // своя команда (fuzzel, rofi…) — она; без неё — встроенный лаунчер
+            Act::Launcher | Act::DockLauncher if self.st.set.launcher_cmd.trim().is_empty() => self.launcher_toggle(),
             Act::Launcher | Act::DockLauncher => App::sh(&self.st.set.launcher_cmd.clone()),
+            Act::LaunchRow(i) => self.launcher_click(i),
+            Act::LaunchDrag => self.launcher_header_click(),
             Act::NightToggle => self.night_toggle(),
             Act::BarWalls => self.walls_at(&out, ax),
             Act::CtlTile(k) => self.control_tile(&k),
@@ -251,6 +255,7 @@ impl App {
             Act::MediaNext => self.media_ctl("next"),
             Act::MediaPrev => self.media_ctl("previous"),
             // шапка всплывашки музыки: ЛКМ — следующий плеер, ПКМ — прошлый
+            Act::MediaFocus => self.ovmedia_focus(),
             Act::MediaPlayer => self.media_step(if button == RMB { -1 } else { 1 }),
             Act::Wifi(on) => net::wifi_cmd(vec!["radio".into(), "wifi".into(), if on { "on" } else { "off" }.into()], self.tx.clone(), self.st.net.clone()),
             Act::WifiNet(ssid) => self.wifi_connect(&ssid),
@@ -348,7 +353,7 @@ impl App {
                 self.open_sysmon();
             }
             // ── виджеты ─────────────────────────────────────────────────────
-            Act::WDrag(id) | Act::WMenu(id) => {
+            Act::WDrag(id) | Act::WMenu(id) | Act::WResize(id) => {
                 if button == RMB || matches!(a, Act::WMenu(_)) {
                     self.open_widget_menu(id);
                 }
@@ -398,6 +403,7 @@ impl App {
             Act::TimerWheel(id) => self.timer_wheel(id, up),
             Act::WatchTime => self.timer_wheel(crate::timer::TAB, up),
             Act::CalcList | Act::CalcHist(_) => self.calc_scroll(up),
+            Act::LaunchList | Act::LaunchRow(_) => self.launcher_scroll(up),
             // уведомления в календаре: колесо над списком или карточкой
             Act::NotifList | Act::NotifClick(_) | Act::NotifDel(_) if self.st.popup_is("cal") => {
                 let max = self.st.notif_scroll_max.get();

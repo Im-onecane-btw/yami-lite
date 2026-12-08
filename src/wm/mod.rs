@@ -118,6 +118,8 @@ pub enum Do {
     MonitorsOff,
     /// после простоя: niri будит мониторы сам, sway и Hyprland — нет
     MonitorsOn,
+    /// закрыть обзор (только niri)
+    CloseOverview,
 }
 
 #[derive(Default)]

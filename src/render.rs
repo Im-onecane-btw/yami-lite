@@ -13,6 +13,8 @@ use wayland_client::protocol::wl_shm;
 impl App {
     // ── рисование ───────────────────────────────────────────────────────────
     pub fn flush(&mut self) {
+        // всплывашки, меню и окна открываются отовсюду: плашка обзора сверяется с ними перед кадром
+        self.ovmedia_sync();
         // окно на весь экран (игра): что под ним, не рисуем — останется грязным до выхода из него
         let covered = if self.st.game.fullscreen { Some(self.focus_out()) } else { None };
         // в обзоре окно уже не на весь экран: кайма в его фоне видна
@@ -25,7 +27,7 @@ impl App {
         if self.surfs.values().any(|s| s.kind == SKind::Popup && s.dirty && !s.closing) {
             self.resize_popup();
         }
-        let mut ids: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.dirty && s.configured && !s.frame_pending && !under(s)).map(|(i, _)| *i).collect();
+        let mut ids: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.dirty && s.configured && !s.frame_pending && !under(s) && !matches!(s.kind, SKind::Snow | SKind::Atmo)).map(|(i, _)| *i).collect();
         // обои отложены в копии (wall_park): поверхность обоев ждёт полную картинку
         if self.st.wall_parked && ids.iter().any(|i| self.surfs[i].kind == SKind::Wall) {
             self.wall_need();
@@ -90,7 +92,7 @@ impl App {
             let mut ui = Ui {
                 cv: Canvas::new(buf, bw, bh),
                 // виджеты стола — своим шрифтом (fontWidgets)
-                f: if matches!(s.kind, SKind::Widget(_)) { &mut self.res.wfonts } else { &mut self.res.fonts },
+                f: if matches!(s.kind, SKind::Widget(_) | SKind::WallClock) { &mut self.res.wfonts } else { &mut self.res.fonts },
                 ic: &mut self.res.icons,
                 t: self.st.t,
                 zones: vec![],
@@ -113,13 +115,15 @@ impl App {
             // появление: пиксельное проявление по Байеру + плавное всплытие
             let (k, finished) = match s.kind {
                 // бар тоже проявляется и рассыпается: смена бар ↔ островок, автоскрытие
-                SKind::Modal | SKind::Popup | SKind::Menu | SKind::Dim | SKind::Catcher | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::Bar => {
+                SKind::Modal | SKind::Popup | SKind::Menu | SKind::Dim | SKind::Catcher | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::Bar | SKind::OvMedia => {
                     let dur = match s.kind {
                         SKind::Bar => 200.0,
                         SKind::Dock => 200.0,
                         SKind::Widget(_) => 320.0,
                         SKind::Menu => 140.0,
                         SKind::Popup | SKind::Osd => 190.0,
+                        // уходит быстрее анимации обзора niri: не заслоняет столы, пока они съезжаются
+                        SKind::OvMedia => crate::ovmedia::DUR,
                         _ => 230.0,
                     };
                     let (k, fin) = reveal_of(st, &s, dur);
@@ -127,6 +131,8 @@ impl App {
                 }
                 _ => (1.0, true),
             };
+            // лаунчер с выключенными анимациями (launcher.view.animations): сразу целиком
+            let (k, finished) = if s.anchor_side.starts_with("launcher") && !crate::launcher::view(st).anim { (if s.closing { 0.0 } else { 1.0 }, true) } else { (k, finished) };
             // островок свернулся сам (island::draw_panel): поверхность уходит без своего растворения
             let (k, finished) = if s.closing && s.kind == SKind::Popup && s.anchor_side == "island" { (0.0, true) } else { (k, finished) };
             if !finished {
@@ -141,7 +147,7 @@ impl App {
                 _ if island => 0,
                 SKind::Modal | SKind::Popup => 12,
                 SKind::Widget(_) => 16,
-                SKind::Osd | SKind::EditBar | SKind::Dock => 8,
+                SKind::Osd | SKind::EditBar | SKind::Dock | SKind::OvMedia => 8,
                 SKind::Menu => 4,
                 _ => 0,
             };
@@ -157,6 +163,9 @@ impl App {
                     }
                 }
                 SKind::Wall => crate::wall::draw(&mut ui, st, w, h),
+                SKind::WallClock => crate::wallclock::draw(&mut ui, st, w, h),
+                SKind::Halo => crate::halo::draw(&mut ui, st, w, h),
+                SKind::WallObj => crate::wallobj::draw(&mut ui, st, w, h),
                 SKind::Bar => s.input = crate::bar::draw(&mut ui, st, &s.output, w, h).map(|r| vec![r]),
                 SKind::Dim => {
                     // затемнение цветом фона темы, а не чёрным: стол остаётся виден
@@ -170,6 +179,11 @@ impl App {
                     Some(Modal::Power) => crate::power::draw(&mut ui, st, w, h),
                     Some(Modal::Reply) => crate::reply::draw(&mut ui, st, w, h),
                     Some(Modal::Walls) => crate::walls::draw(&mut ui, st, w, h),
+                    // ввод — только над рамкой: прозрачный низ пропускает щелчок к ловцу
+                    Some(Modal::Launcher) => {
+                        let r = crate::launcher::draw(&mut ui, st, w, h);
+                        s.input = Some(vec![R::new(r.x, r.y + ui.cv.oy, r.w + 6, r.h + 6)]);
+                    }
                     None => {}
                 },
                 SKind::Settings => crate::settings::draw(&mut ui, st, w, h),
@@ -187,11 +201,14 @@ impl App {
                 SKind::Dock => crate::dock::draw(&mut ui, st, w, h),
                 SKind::DockEdge | SKind::PeekEdge => {}
                 SKind::Edge => crate::edge::draw(&mut ui, st, w, h),
+                SKind::OvMedia => crate::ovmedia::draw(&mut ui, st, w, h),
+                // снег рисует себя сам (snow.rs)
+                SKind::Snow | SKind::Atmo => {}
             }
             // готовый кадр панели — для анимации закрытия (без проявления: оно наложится заново)
-            let keep = !s.closing && finished && matches!(s.kind, SKind::Modal | SKind::Popup | SKind::Menu | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::Bar);
+            let keep = !s.closing && finished && matches!(s.kind, SKind::Modal | SKind::Popup | SKind::Menu | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::Bar | SKind::OvMedia);
             // развёртка — только панели, не обои; у снимка она уже есть
-            if st.set.scanlines && snap.is_none() && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::DockEdge | SKind::PeekEdge | SKind::Edge) {
+            if st.set.scanlines && snap.is_none() && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::WallClock | SKind::Halo | SKind::WallObj | SKind::EditGrid | SKind::DockEdge | SKind::PeekEdge | SKind::Edge) {
                 ui.cv.scanlines(if st.t.light { 0.06 } else { 0.22 });
             }
             if keep {

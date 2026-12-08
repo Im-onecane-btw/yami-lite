@@ -62,6 +62,10 @@ impl App {
                 }
                 self.settings_changed();
             }
+            Act::LaunchOpt(..) | Act::LaunchTab(_) | Act::LaunchNum(..) | Act::LaunchCurDel(_) | Act::LaunchSvcOn(_) | Act::LaunchSvcMove(..) | Act::LaunchDo(_) => {
+                let a = a.clone();
+                self.launch_set_click(&a);
+            }
             Act::SOsd(k) => {
                 match s.osd_kinds.iter().position(|x| x == k) {
                     Some(i) => {
@@ -77,6 +81,10 @@ impl App {
                     "anim_close" => s.anim_close = !s.anim_close,
                     "scanlines" => s.scanlines = !s.scanlines,
                     "edge_viz" => s.edge_viz = !s.edge_viz,
+                    "halo" => s.halo = !s.halo,
+                    "halo_bass" => s.halo_bass = !s.halo_bass,
+                    "cut_on" => s.cut_on = !s.cut_on,
+                    "cut_auto" => s.cut_auto = !s.cut_auto,
                     "icon_pixel" => s.icon_pixel = !s.icon_pixel,
                     "icon_tint" => s.icon_tint = !s.icon_tint,
                     "bar_float" => s.bar_float = !s.bar_float,
@@ -98,6 +106,13 @@ impl App {
                     "dock_labels" => s.dock_labels = !s.dock_labels,
                     "dock_launcher" => s.dock_launcher = !s.dock_launcher,
                     "dock_trash" => s.dock_trash = !s.dock_trash,
+                    "ovm" => s.ovm = !s.ovm,
+                    "ovm_art" => s.ovm_art = !s.ovm_art,
+                    "ovm_seek" => s.ovm_seek = !s.ovm_seek,
+                    "ovm_vol" => s.ovm_vol = !s.ovm_vol,
+                    "ovm_players" => s.ovm_players = !s.ovm_players,
+                    "ovm_paused" => s.ovm_paused = !s.ovm_paused,
+                    "ovm_desk" => s.ovm_desk = !s.ovm_desk,
                     "game_dnd" => s.game_dnd = !s.game_dnd,
                     "desk" => s.desk = !s.desk,
                     "desk_thumbs" => s.desk_thumbs = !s.desk_thumbs,
@@ -110,12 +125,31 @@ impl App {
                     "agent_notif" => s.agent_notif = !s.agent_notif,
                     "agent_tray" => s.agent_tray = !s.agent_tray,
                     "media_art_net" => s.media_art_net = !s.media_art_net,
-                    _ => {}
+                    "smart_pause" => s.smart_pause = !s.smart_pause,
+                    k => {
+                        crate::fxset::toggle(s, k);
+                    }
                 }
                 self.settings_changed();
             }
             Act::SFontOpen(k) => self.font_toggle(k),
             Act::SFont(n) => self.font_pick(n.clone()),
+            Act::SCycle(k) if k.starts_with("fxtab_") => {
+                self.st.fx_tab = &k[6..];
+                self.st.field_focus = None;
+                self.st.fx_hex.wipe();
+            }
+            Act::SCycle("fx_hex_apply") => {
+                let (id, text) = (self.st.fx_tab, self.st.fx_hex.text.clone());
+                if crate::fxset::apply_hex(&mut self.st.set, id, &text) {
+                    self.st.field_focus = None;
+                    self.st.fx_hex.wipe();
+                    self.settings_changed();
+                }
+            }
+            Act::SCycle(k) if k.starts_with("cut_") => {
+                self.cut_click(k);
+            }
             Act::SCycle(k) => match *k {
                 "osd_test" => {
                     // первое включённое: выключенные OSD не показываются и для пробы
@@ -272,6 +306,15 @@ impl App {
             }
             Act::SWidgetSel(id) => self.st.sel_widget = *id,
             Act::SWidgetAdd(k) => {
+                // часы за объектом — одни: вторые не добавляются, выбираются первые (и включаются)
+                if *k == "wallclock" {
+                    if let Some(w) = s.widgets.iter_mut().find(|w| w.kind == "wallclock") {
+                        w.on = true;
+                        self.st.sel_widget = w.id;
+                        self.settings_changed();
+                        return true;
+                    }
+                }
                 let id = s.next_widget_id();
                 let mut w = Widget::new(id, k);
                 if *k == "net" {
@@ -312,6 +355,7 @@ impl App {
                 if let Some(w) = self.st.set.widget_mut(id) {
                     w.x = -1;
                     w.y = -1;
+                    w.auto = true;
                 }
                 self.settings_changed();
             }
@@ -325,6 +369,9 @@ impl App {
                 if *k == "wh_dir" && self.st.wh_dir_field.text.is_empty() {
                     let p = self.st.set.wallhaven_dir.clone();
                     self.st.wh_dir_field.set(&p);
+                }
+                if k.starts_with("launcher.") {
+                    self.launch_field_focus(k);
                 }
                 if *k == "launcher_cmd" && self.st.launcher_field.text.is_empty() {
                     let p = self.st.set.launcher_cmd.clone();
@@ -341,6 +388,10 @@ impl App {
                 if *k == "game_apps" && self.st.game_field.text.is_empty() {
                     let p = self.st.set.game_apps.clone();
                     self.st.game_field.set(&p);
+                }
+                if *k == "fx_hex" && self.st.fx_hex.text.is_empty() {
+                    let p = crate::fxset::color(&self.st.set, self.st.fx_tab).clone();
+                    self.st.fx_hex.set(&p);
                 }
                 if *k == "wall" && self.st.wall_field.text.is_empty() {
                     let p = self.st.set.wallpaper.clone();

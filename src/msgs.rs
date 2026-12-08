@@ -22,6 +22,8 @@ impl App {
                     // поверх игры кайма видна только в обзоре: захват звука — тоже
                     self.viz_sync();
                 }
+                // обзор, окна стола (пустой стол — тоже повод для плашки)
+                self.ovmedia_sync();
                 for e in evs {
                     match e {
                         wm::Ev::KbSwitched => self.show_osd("layout"),
@@ -55,9 +57,10 @@ impl App {
                         self.show_osd("mic");
                     }
                 }
-                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup | SKind::Osd));
+                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup | SKind::Osd | SKind::OvMedia));
             }
             Msg::Viz(v) => {
+                self.halo_viz(&v);
                 // ~30 раз в секунду: перерисовать только то, где эквалайзер (всплывашка с плеером,
                 // виджет музыки, бар с модулем media), а не все бары и виджеты на всех мониторах
                 // кайма по краям — от любого звука; эквалайзеры плеера — пока он играет
@@ -83,10 +86,18 @@ impl App {
             }
             Msg::Media(m) => self.media_got(m),
             Msg::Players(l) => self.media_players(l),
+            Msg::SmartPause(r) => {
+                self.st.spause = r;
+                self.dirty(&SKind::Settings);
+            }
             Msg::Themes(l, note, applied) => self.themes_listed(l, note, applied),
             Msg::Art(url, img) => {
-                self.st.art.insert(url, img.map(std::rc::Rc::new));
-                self.dirty_where(|k| matches!(k, SKind::Popup | SKind::Widget(_)));
+                let (px, hd) = img.map_or((None, None), |(a, b)| (Some(a), Some(b)));
+                if let Some(hd) = hd {
+                    self.st.art_hd.insert(url.clone(), std::rc::Rc::new(hd));
+                }
+                self.st.art.insert(url, px.map(std::rc::Rc::new));
+                self.dirty_where(|k| matches!(k, SKind::Popup | SKind::Widget(_) | SKind::OvMedia));
             }
             Msg::Notif(n) => self.on_notif(n),
             Msg::NotifClose(id) => {
@@ -152,7 +163,11 @@ impl App {
                 }
             }
             Msg::Wall(n, img, accent) => self.wall_ready(n, img, accent),
+            Msg::Cut(n, r) => self.cut_ready(n, r),
+            Msg::CutDl(g, r) => self.cut_dl(g, r),
             Msg::Weather(w) => self.weather_got(w),
+            Msg::LaunchWake => self.launcher_woke(),
+            Msg::LaunchRates(r) => self.launch_rates_done(r),
             Msg::Desk(dir, items) => self.desk_got(dir, items),
             Msg::DeskThumb(k, img) => self.desk_thumb(k, img),
             Msg::DeskDone(err) => self.desk_done(err),

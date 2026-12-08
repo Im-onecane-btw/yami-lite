@@ -197,7 +197,21 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     row(ui, &mut y, "размер", name_of(widgets::sizes_of(&w.kind), &w.size), "size");
     row(ui, &mut y, "цвет", name_of(COLORS, &w.color), "color");
     y += 4;
-    ui.toggle(R::new(px, y, pw / 2, 26), "подложка", "", w.frame, Act::SWidgetOpt(id, "frame"));
+    if w.kind == "wallclock" {
+        // часы за объектом: место само или своё, строка сверху, секунды
+        let sub = if w.auto { "место выбирается само — объект обоев заходит на цифры" } else { "стоят, куда перетащили; включи — встанут за объект" };
+        ui.toggle(R::new(px, y, pw, 40), "за объектом", sub, w.auto, Act::SWidgetOpt(id, "auto"));
+        y += 48;
+        ui.toggle(R::new(px, y, pw / 3, 26), "дата", "", w.date, Act::SWidgetOpt(id, "date"));
+        ui.toggle(R::new(px + pw / 3, y, pw / 3, 26), "погода", "", w.weather, Act::SWidgetOpt(id, "weather"));
+        ui.toggle(R::new(px + pw * 2 / 3, y, pw / 3, 26), "секунды", "", w.seconds, Act::SWidgetOpt(id, "seconds"));
+        y += 34;
+        let msg = if w.w > 0 { crate::tf!("рамка {}×{} — растянута за уголок; размер из списка вернёт обычную", "frame {}×{}: stretched by the corner; a size from the list resets it", w.w, w.h) } else { crate::i18n::tr("при расстановке тяни за правый нижний уголок: широкие — в строку, высокие — столбиком").to_string() };
+        ui.wrap(PX, R::new(px, y, pw, 40), &msg, t.text_faint, 2);
+        y += 6;
+    } else {
+        ui.toggle(R::new(px, y, pw / 2, 26), "подложка", "", w.frame, Act::SWidgetOpt(id, "frame"));
+    }
     if matches!(w.kind.as_str(), "graph" | "net" | "media") {
         ui.toggle(R::new(px + pw / 2, y, pw / 2, 26), "подпись", "", w.label, Act::SWidgetOpt(id, "label"));
     }
@@ -308,7 +322,7 @@ pub(crate) fn tab_system(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(lx, y, half, 26), "язык", lang, Act::Drop("lang"));
     y += 34;
     ui.toggle(R::new(lx, y, half, 40), "обложки из сети", "если плеер не дал свою", s.media_art_net, Act::SBool("media_art_net"));
-    y += 48;
+    y = smart_pause(ui, st, R::new(b.x, y, b.w, 0), half);
     y = title(ui, b.x, y, b.w, "быстро");
     let bw = (b.w - 18) / 4;
     for (i, (label, icon, act)) in [("заблокировать", "lock", Act::SCycle("do_lock")), ("микшер", "speaker", Act::Pavu), ("процессы", "cpu", Act::SysMon), ("перечитать", "reboot", Act::SCycle("reload"))].into_iter().enumerate() {
@@ -318,6 +332,28 @@ pub(crate) fn tab_system(ui: &mut Ui, st: &State, b: R) {
     // для тех, кто правит руками: файл открывается в редакторе, справка — yami-lite config
     ui.button(R::new(b.x, y, bw * 2 + 6, 28), "файл настроек", "pen", Tone::Plain, false, true, Act::SCycle("open_config"));
     ui.text_in(PX, R::new(b.x + bw * 2 + 18, y, b.w - bw * 2 - 18, 28), "или: yami-lite config list", ui.t.text_faint);
+}
+
+/// умная пауза (smartpause.rs): переключатель справа от обложек; включена — задержка. Возвращает y под блоком
+fn smart_pause(ui: &mut Ui, st: &State, b: R, half: i32) -> i32 {
+    use crate::smartpause::Run;
+    let s = &st.set;
+    let (lx, rx) = (b.x, b.x + half + 20);
+    let mut y = b.y;
+    let hint = match (s.smart_pause, st.spause) {
+        (true, Run::Busy) => "занята: работает другой шелл или демон",
+        (true, Run::NoBus) => "нет сессионной шины",
+        _ => "играет один плеер, остальные на паузе",
+    };
+    ui.toggle(R::new(rx, y, half, 40), "умная пауза", hint, s.smart_pause, Act::SBool("smart_pause"));
+    y += 48;
+    if !s.smart_pause {
+        return y;
+    }
+    let d = s.smart_pause_delay;
+    let dt = if d <= 0.0 { crate::tf!("сразу", "at once") } else { crate::tf!("{d:.1} с", "{d:.1} s") };
+    ui.slider(R::new(lx, y, half, 40), "продолжить прошлый через", d / 5.0, &dt, 50, Act::SSlider("smart_pause_delay", 0.0, 5.0, 50));
+    y + 52
 }
 
 /// уведомления: когда приходят, сколько висят и где; OSD — на что отвечает, где и сколько висит
@@ -424,6 +460,27 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
         x += 36;
     }
     ui.text_in(PX, R::new(b.x, y + 36, b.w, 18), "щелчок — убрать · порядок и закрепление — ПКМ по значку в доке", t.text_faint);
+    y += 66;
+    // плашка плеера в обзоре niri (ovmedia.rs)
+    y = title(ui, b.x, y, b.w, "плеер в обзоре");
+    let (lx, rx) = (b.x, b.x + half + 20);
+    ui.toggle(R::new(lx, y, half, 40), "показывать", "плашка плеера, пока открыт обзор", s.ovm, Act::SBool("ovm"));
+    ui.toggle(R::new(rx, y, half, 40), "и на паузе", "иначе — только пока играет", s.ovm_paused, Act::SBool("ovm_paused"));
+    y += 46;
+    ui.toggle(R::new(lx, y, half, 40), "обложка", "щелчок — окно плеера", s.ovm_art, Act::SBool("ovm_art"));
+    ui.toggle(R::new(rx, y, half, 40), "перемотка", "полоса и время трека", s.ovm_seek, Act::SBool("ovm_seek"));
+    y += 46;
+    ui.toggle(R::new(lx, y, half, 40), "громкость", "шкала справа", s.ovm_vol, Act::SBool("ovm_vol"));
+    ui.toggle(R::new(rx, y, half, 40), "выбор плеера", "кнопка «плеер 1/2», если их несколько", s.ovm_players, Act::SBool("ovm_players"));
+    y += 46;
+    ui.toggle(R::new(lx, y, half, 40), "на пустом рабочем столе", "окон нет или только плавающие", s.ovm_desk, Act::SBool("ovm_desk"));
+    y += 48;
+    let name = |l: &[(&str, &'static str)], v: &str| l.iter().find(|x| x.0 == v).map_or(l[0].1, |x| x.1);
+    opt_btn(ui, R::new(b.x, y, b.w, 26), "где", name(crate::ovmedia::SIDES, &s.ovm_side), Act::Drop("ovm_side"));
+    y += 32;
+    opt_btn(ui, R::new(b.x, y, b.w, 26), "ширина", name(crate::ovmedia::WIDTHS, &s.ovm_width), Act::Drop("ovm_width"));
+    y += 34;
+    ui.slider(R::new(b.x, y, b.w, 40), "отступ от бара или края", s.ovm_gap as f32 / 120.0, &format!("{} px", s.ovm_gap), 12, Act::SSlider("ovm_gap", 0.0, 120.0, 12));
 }
 
 

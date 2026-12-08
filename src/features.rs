@@ -18,6 +18,10 @@ pub const NIRI: bool = !SWAY && !HYPRLAND;
 pub const PRIVACY: bool = cfg!(feature = "privacy") && NIRI;
 /// визуализатор звука по краям экрана (edge.rs)
 pub const VISUALIZER: bool = cfg!(feature = "visualizer");
+/// вырезка объектов на обоях нейросетью (cutout.rs): onnxruntime из системы
+pub const WALLDEPTH: bool = cfg!(feature = "walldepth");
+/// встроенный лаунчер (launcher.rs): приложения, калькулятор, курсы, перевод
+pub const LAUNCHER: bool = cfg!(feature = "launcher");
 
 /// модуль бара собран
 pub fn module_on(id: &str) -> bool {
@@ -41,5 +45,5 @@ pub fn popup_on(kind: &str) -> bool {
 
 /// собранные модули — для «о шелле» и `yami-lite version`
 pub fn list() -> Vec<&'static str> {
-    [("sway", SWAY), ("hyprland", HYPRLAND), ("fan", FAN), ("wallhaven", WALLHAVEN), ("desktop", DESKTOP), ("recolor", RECOLOR), ("privacy", PRIVACY), ("visualizer", VISUALIZER)].into_iter().filter(|m| m.1).map(|m| m.0).collect()
+    [("sway", SWAY), ("hyprland", HYPRLAND), ("fan", FAN), ("wallhaven", WALLHAVEN), ("desktop", DESKTOP), ("recolor", RECOLOR), ("privacy", PRIVACY), ("visualizer", VISUALIZER), ("walldepth", WALLDEPTH), ("launcher", LAUNCHER)].into_iter().filter(|m| m.1).map(|m| m.0).collect()
 }

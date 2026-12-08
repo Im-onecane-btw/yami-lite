@@ -22,6 +22,21 @@ pub enum Act {
     Popup(&'static str),
     // питание
     PowerDo(usize),
+    /// лаунчер: строка списка и сам список (колесо)
+    LaunchRow(usize),
+    LaunchList,
+    /// шапка лаунчера: тащить окно, двойной щелчок — в центр
+    LaunchDrag,
+    /// вкладка «лаунчер»: переключатель в секции настроек launcher (секция, ключ; по умолчанию вкл.)
+    LaunchOpt(&'static str, &'static str),
+    /// вкладка «лаунчер»: подвкладка, число (путь, шаг), убрать валюту, сервис перевода вкл/выкл
+    /// и сдвиг в очереди, кнопка
+    LaunchTab(&'static str),
+    LaunchNum(&'static str, i32),
+    LaunchCurDel(usize),
+    LaunchSvcOn(usize),
+    LaunchSvcMove(usize, i32),
+    LaunchDo(&'static str),
     /// замок, сон из плитки островка (power.rs sys_action)
     ISys(&'static str),
     // островок (island.rs): режим бара и вид; редактор — плитки, фишки свёрнутого, события
@@ -203,6 +218,8 @@ pub enum Act {
     /// вид всплывашки музыки — следующий (#13)
     /// шапка всплывашки музыки: другой плеер (#24)
     MediaPlayer,
+    /// окно показанного плеера — в фокус (обложка в плашке обзора)
+    MediaFocus,
     Wifi(bool),
     WifiNet(String),
     WifiRescan,
@@ -231,6 +248,8 @@ pub enum Act {
     MDrag,
     // виджеты
     WDrag(u32),
+    /// уголок часов за объектом: тянуть — размер
+    WResize(u32),
     WMenu(u32),
     EditDone,
     DockItem(usize),
@@ -242,7 +261,7 @@ pub enum Act {
 
 impl Act {
     pub fn is_drag(&self) -> bool {
-        matches!(self, Act::SSlider(..) | Act::CtlVol | Act::CtlBright | Act::FanLevel | Act::VolSlider | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::MDrag | Act::WDrag(_) | Act::SModDrag(..) | Act::SModNew(_) | Act::IslVol | Act::IslBright | Act::IslTile(_) | Act::IslSize(_) | Act::IslNew(_) | Act::IslMod(_) | Act::DeskItem(_) | Act::DeskBg | Act::TimerVol(_) | Act::WatchTime)
+        matches!(self, Act::SSlider(..) | Act::CtlVol | Act::CtlBright | Act::FanLevel | Act::VolSlider | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::MDrag | Act::WDrag(_) | Act::WResize(_) | Act::SModDrag(..) | Act::SModNew(_) | Act::IslVol | Act::IslBright | Act::IslTile(_) | Act::IslSize(_) | Act::IslNew(_) | Act::IslMod(_) | Act::DeskItem(_) | Act::DeskBg | Act::TimerVol(_) | Act::WatchTime | Act::LaunchDrag)
     }
 }
 

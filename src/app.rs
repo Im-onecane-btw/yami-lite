@@ -53,6 +53,8 @@ pub enum Modal {
     Reply,
     /// выбор обоев (walls.rs)
     Walls,
+    /// лаунчер (launcher.rs)
+    Launcher,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +71,14 @@ pub enum SKind {
     Widget(u32),
     /// окно настроек (xdg-shell, не слой)
     Settings,
+    /// большие часы на обоях за объектом (wallclock.rs)
+    WallClock,
+    /// ореол вокруг объекта обоев (halo.rs)
+    Halo,
+    /// туман и свет над обоями (atmo.rs)
+    Atmo,
+    /// объект с обоев своим слоем над часами (wallobj.rs)
+    WallObj,
     EditBar,
     /// сетка расстановки виджетов: на слое обоев, над ними — под виджетами и окнами
     EditGrid,
@@ -84,6 +94,10 @@ pub enum SKind {
     PeekEdge,
     /// визуализатор по краям экрана: одна поверхность на монитор, на слое обоев (edge.rs)
     Edge,
+    /// плашка плеера над баром, пока открыт обзор niri (ovmedia.rs)
+    OvMedia,
+    /// снегопад на столе: одна поверхность на монитор (snow.rs)
+    Snow,
 }
 
 pub struct Surf {
@@ -151,6 +165,8 @@ pub enum Msg {
     Media(media::MediaState),
     /// живые плееры MPRIS (имена без «org.mpris.MediaPlayer2.»)
     Players(Vec<String>),
+    /// умная пауза (smartpause.rs): работает, занята другим, нет шины
+    SmartPause(crate::smartpause::Run),
     Notif(notif::Incoming),
     NotifClose(u32),
     Tray(dbus::TrayEv),
@@ -166,17 +182,25 @@ pub enum Msg {
     WhResults(u64, Result<(Vec<crate::wallhaven::Item>, u32), String>),
     WhThumb(u64, String, Option<crate::gfx::Img>),
     WhApplied(Result<std::path::PathBuf, String>),
-    Art(String, Option<crate::gfx::Img>),
+    /// обложка: пикселизованная и гладкая (для плашки в обзоре)
+    Art(String, Option<(crate::gfx::Img, crate::gfx::Img)>),
     /// свои темы (themetab.rs): список, что сделано, применена ли тема (перечитать настройки)
     Themes(Vec<crate::bundle::Card>, String, bool),
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
     Wall(u64, Option<crate::gfx::Img>, Vec<u32>),
+    /// вырезка объектов (cutout.rs): номер задания, маска и глубина с превью и устройством; ход скачивания моделей
+    Cut(u64, Result<(crate::cutout::Cut, Option<(crate::gfx::Img, crate::gfx::Img)>, String), String>),
+    CutDl(Option<u64>, Result<(), String>),
     /// папка выбора обоев прочитана (walls.rs): номер открытия, папка, картинки, сколько сверх MAX
     WallsListed(u64, std::path::PathBuf, Vec<std::path::PathBuf>, Vec<std::path::PathBuf>, usize),
     /// миниатюра для выбора обоев (walls.rs): номер открытия, клетка, картинка
     WallThumb(u64, usize, Option<crate::gfx::Img>),
     /// ответ Open-Meteo (weather.rs)
     Weather(crate::weather::Weather),
+    /// провайдер лаунчера получил данные из сети (курсы, перевод): спросить заново
+    LaunchWake,
+    /// курсы по кнопке «обновить сейчас»: время загрузки или ошибка
+    LaunchRates(Result<u64, String>),
     /// рабочий стол (desk.rs): список папки, миниатюра картинки, итог действия с файлами
     Desk(std::path::PathBuf, Vec<crate::desk::Item>),
     DeskThumb(String, Option<crate::gfx::Img>),
@@ -273,7 +297,11 @@ pub struct State {
     pub media: media::MediaState,
     pub players: Vec<media::MediaState>,
     pub media_pick: String,
+    /// умная пауза: что с ней сейчас (для настроек)
+    pub spause: crate::smartpause::Run,
     pub art: HashMap<String, Option<std::rc::Rc<crate::gfx::Img>>>,
+    /// те же обложки без пикселизации
+    pub art_hd: HashMap<String, std::rc::Rc<crate::gfx::Img>>,
     /// вкладка «цвет»: страница «темы», свои темы и последнее действие с ними (themetab.rs)
     /// раздел вкладки «цвет»: 0 — палитра, 1 — свои темы, 2 — программы (#17)
     pub color_page: u8,
@@ -349,6 +377,10 @@ pub struct State {
     pub widget_bg: HashMap<u32, bool>,
     /// окно ответа из уведомления
     pub reply: crate::reply::Reply,
+    /// лаунчер: поиск, запрос, строки (launcher.rs)
+    pub launch: crate::launcher::Launcher,
+    /// вкладка настроек лаунчера (launchset.rs)
+    pub lset: crate::launchset::SetState,
     /// координаты для ночного света
     pub geo_field: Field,
     /// погода (weather.rs): последний ответ, идёт ли запрос, когда спрашивали, поле города
@@ -379,6 +411,19 @@ pub struct State {
     pub isl_ed: crate::island::IslEd,
     /// бар поверх полноэкранного окна (peek.rs)
     pub peek: crate::peek::Peek,
+    /// снегопад на столе (snow.rs)
+    pub snow: crate::snow::Snow,
+    /// маска объекта и глубина обоев (cutout.rs)
+    pub cut: crate::cutout::CutState,
+    /// большие часы на обоях: место и заплатка объекта (wallclock.rs)
+    pub wclock: crate::wallclock::WallClock,
+    /// подвкладка «эффектов обоев» и поле своего hex-цвета погоды
+    pub fx_tab: &'static str,
+    pub fx_hex: Field,
+    /// ореол объекта обоев: запечённый свет и бас (halo.rs)
+    pub halo: crate::halo::Halo,
+    pub atmo: crate::atmo::Atmo,
+    pub wallobj: crate::wallobj::WallObj,
 }
 
 pub struct Press {
@@ -541,8 +586,10 @@ impl State {
             audio: audio::AudioState::default(),
             media: media::MediaState::default(),
             players: Vec::new(),
+            spause: Default::default(),
             media_pick: String::new(),
             art: HashMap::new(),
+            art_hd: HashMap::new(),
             color_page: 0,
             themes: vec![],
             theme_note: String::new(),
@@ -593,6 +640,8 @@ impl State {
             night: Default::default(),
             widget_bg: HashMap::new(),
             reply: Default::default(),
+            launch: Default::default(),
+            lset: Default::default(),
             geo_field: Field::default(),
             weather: crate::weather::cached(),
             weather_busy: false,
@@ -613,6 +662,14 @@ impl State {
             island: Default::default(),
             isl_ed: Default::default(),
             peek: Default::default(),
+            snow: Default::default(),
+            cut: Default::default(),
+            wclock: Default::default(),
+            fx_tab: "general",
+            fx_hex: Field::default(),
+            halo: Default::default(),
+            atmo: Default::default(),
+            wallobj: Default::default(),
             set,
         }
     }
@@ -739,6 +796,8 @@ pub fn run() {
     dbus::spawn(tx.clone(), app.st.set.agent_notif, app.st.set.agent_tray);
     audio::spawn(tx.clone());
     media::spawn(tx.clone());
+    // умная пауза: включена в настройках — нить сразу, не только после правки настроек
+    app.smart_pause_sync();
     net::spawn_bt(tx.clone());
     app.sleep_ack = Some(crate::sleep::spawn(tx.clone()));
     if crate::features::PRIVACY {
@@ -947,7 +1006,8 @@ impl App {
     pub fn close(&mut self, id: u32) {
         let anim = self.st.set.anim() && self.st.set.anim_close;
         if let Some(s) = self.surfs.get_mut(&id) {
-            if !anim || !s.configured || s.layer.window().is_some() {
+            let still = s.anchor_side.starts_with("launcher") && !crate::launcher::view(&self.st).anim;
+            if !anim || still || !s.configured || s.layer.window().is_some() {
                 self.destroy(id);
                 return;
             }
@@ -995,7 +1055,7 @@ impl App {
                     self.destroy(id);
                 }
                 // кайма по краям — над обоями: тоже после них (sync_edge ниже)
-                let edges: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.output == n && s.kind == SKind::Edge).map(|(i, _)| *i).collect();
+                let edges: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.output == n && matches!(s.kind, SKind::Edge | SKind::Snow | SKind::Atmo | SKind::WallClock | SKind::Halo | SKind::WallObj)).map(|(i, _)| *i).collect();
                 for id in edges {
                     self.destroy(id);
                 }
@@ -1014,6 +1074,10 @@ impl App {
         self.sync_bar();
         self.sync_edge();
         self.sync_widgets();
+        self.sync_snow();
+        self.sync_wallclock();
+        self.sync_halo();
+        self.sync_atmo();
         self.sync_desk();
         self.sync_dock();
         self.sync_lock_surfs();

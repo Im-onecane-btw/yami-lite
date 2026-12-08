@@ -23,17 +23,31 @@ impl App {
             Modal::Power => crate::power::SIZE,
             Modal::Reply => crate::reply::SIZE,
             Modal::Walls => crate::walls::SIZE,
+            Modal::Launcher => crate::launcher::size(&self.st),
         };
         self.st.modal = Some(m);
         match m {
             Modal::Power => self.st.power_cur = 0,
-            Modal::Reply | Modal::Walls => {}
+            Modal::Reply | Modal::Walls | Modal::Launcher => {}
+        }
+        if m == Modal::Launcher {
+            // как Spotlight: без затемнения, щелчок мимо закрывает; на четверти высоты сверху
+            self.mk_catcher_on(&out, Layer::Overlay);
+            let (x, y, saved) = self.launcher_place(&out);
+            let (anchor, margin) = if saved { (Anchor::TOP | Anchor::LEFT, (y, 0, 0, x)) } else { (Anchor::TOP, (y, 0, 0, 0)) };
+            let id = self.mk(SKind::Modal, &out, Layer::Overlay, "yami-launcher", anchor, (w, h + 12), margin, -1, KeyboardInteractivity::Exclusive);
+            if let Some(s) = self.surfs.get_mut(&id) {
+                s.margin = (x, y);
+                s.applied = (x, y);
+                s.anchor_side = if saved { "launcher-free".into() } else { "launcher".into() };
+            }
+            return;
         }
         self.mk(SKind::Dim, &out, Layer::Overlay, "yami-dim", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
         self.mk(SKind::Modal, &out, Layer::Overlay, match m {
             Modal::Power => "yami-power",
             Modal::Reply => "yami-reply",
-            Modal::Walls => "yami-walls",
+            Modal::Walls | Modal::Launcher => "yami-walls",
         }, Anchor::empty(), (w, h + 12), (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
     }
 
@@ -64,6 +78,12 @@ impl App {
         self.modal_at = None;
         if self.st.modal == Some(Modal::Walls) {
             self.walls_free();
+        }
+        if self.st.modal == Some(Modal::Launcher) {
+            self.launcher_closed();
+            if self.st.menu.is_none() && self.st.popup.is_none() {
+                self.close_kind(&SKind::Catcher);
+            }
         }
         if std::mem::take(&mut self.st.walls_anchored) && self.st.menu.is_none() && self.st.popup.is_none() {
             self.close_kind(&SKind::Catcher);

@@ -260,6 +260,7 @@ pub fn exec(a: &Do) {
         Do::Quit => dispatch("exit"),
         Do::MonitorsOff => dispatch("dpms off"),
         Do::MonitorsOn => dispatch("dpms on"),
+        Do::CloseOverview => {}
     }
 }
 

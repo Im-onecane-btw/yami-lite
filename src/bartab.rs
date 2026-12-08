@@ -272,7 +272,8 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
             ui.text_in(PX, R::new(x, y, rw, 20), "команда (её же запускает кнопка в доке)", t.text_dim);
             y += 24;
             let focused = st.field_focus == Some("launcher_cmd");
-            let hint = if s.launcher_cmd.is_empty() { "fuzzel, rofi -show drun, …" } else { s.launcher_cmd.as_str() };
+            // пусто — встроенный лаунчер (если собран)
+            let hint = if !s.launcher_cmd.is_empty() { s.launcher_cmd.as_str() } else if crate::features::LAUNCHER { "пусто — встроенный лаунчер" } else { "fuzzel, rofi -show drun, …" };
             ui.field(R::new(x, y, rw, 28), &st.launcher_field, hint, focused, false, Act::SField("launcher_cmd"));
             y += 34;
             ui.button(R::new(x, y, rw, 26), "применить", "check", Tone::Primary, false, true, Act::SCycle("launcher_apply"));

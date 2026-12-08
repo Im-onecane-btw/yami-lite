@@ -306,7 +306,7 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
     match m {
         // своя команда лаунчера (launcherCmd): не задана — модуля нет
         "launcher" => {
-            if st.set.launcher_cmd.trim().is_empty() {
+            if st.set.launcher_cmd.trim().is_empty() && !crate::features::LAUNCHER {
                 return 0;
             }
             if !measure {

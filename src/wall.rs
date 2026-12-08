@@ -605,6 +605,7 @@ impl App {
     /// пересчитать обои, если изменилось то, от чего они зависят (настройки, палитра, файл,
     /// размер экрана). Пока тянут ползунок обоев — ждём, когда отпустят.
     pub fn sync_wall(&mut self) {
+        self.sync_cut();
         if matches!(&self.press, Some(p) if matches!(p.act, Act::SSlider(k, ..) if k.starts_with("wall"))) {
             return;
         }
@@ -705,6 +706,9 @@ impl App {
         self.dirty_panels();
         // новые обои: виджеты на них — в тон
         self.widget_contrast();
+        // большие часы: заплатка объекта — с новой картинки
+        self.sync_wallclock();
+        self.sync_halo();
     }
 
     /// акцент — i-й по весу цвет обоев (номер запоминается для следующих), второй — к нему

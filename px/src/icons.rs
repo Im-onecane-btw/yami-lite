@@ -26,6 +26,11 @@ pub struct Icons {
     tint: bool,
     /// пиксельные копии чужих картинок (значки трея) по отпечатку картинки и вида
     pixeled: HashMap<u64, std::rc::Rc<Img>>,
+    /// тема, из которой собраны dirs (для forget_missing)
+    theme: String,
+    /// программы, чей значок не нашёлся (показан запасной): после установки их значков
+    /// forget_missing ищет заново
+    misses: std::collections::HashSet<String>,
 }
 
 pub fn icon_roots() -> Vec<PathBuf> {
@@ -75,7 +80,7 @@ pub fn system_theme() -> String {
 
 impl Icons {
     pub fn new(theme: &str) -> Icons {
-        let mut ic = Icons { dirs: vec![], found: HashMap::new(), imgs: HashMap::new(), ramp: [0xff000000, 0xff404040, 0xff808080, 0xffb0b0b0, 0xffe0e0e0], pixel: false, tint: false, pixeled: HashMap::new() };
+        let mut ic = Icons { dirs: vec![], found: HashMap::new(), imgs: HashMap::new(), ramp: [0xff000000, 0xff404040, 0xff808080, 0xffb0b0b0, 0xffe0e0e0], pixel: false, tint: false, pixeled: HashMap::new(), theme: theme.to_string(), misses: Default::default() };
         let roots = icon_roots();
         let mut order: Vec<String> = vec![];
         let mut queue: Vec<String> = vec![if theme.is_empty() { system_theme() } else { theme.to_string() }];
@@ -249,7 +254,11 @@ impl Icons {
 
     fn app_path(&mut self, name: &str, size: i32) -> Option<PathBuf> {
         let low = name.to_lowercase();
-        self.find(name, size).or_else(|| if low != name { self.find(&low, size) } else { None }).or_else(|| self.find("application-x-executable", size))
+        let own = self.find(name, size).or_else(|| if low != name { self.find(&low, size) } else { None });
+        if own.is_none() {
+            self.misses.insert(name.to_string());
+        }
+        own.or_else(|| self.find("application-x-executable", size))
     }
 
     fn app_raw(&mut self, name: &str, size: i32) -> Option<std::rc::Rc<Img>> {
@@ -298,6 +307,20 @@ impl Icons {
     pub fn drop_cache(&mut self) {
         self.imgs.clear();
         self.found.clear();
+    }
+
+    /// забыть промахи: значки, которых не было, ищутся заново, а папки темы — перечитываются
+    /// (поставили программу при работающем шелле — её значок и, бывает, новая папка размера в
+    /// hicolor появились только сейчас). Найденное остаётся в кэше. false — промахов не было
+    pub fn forget_missing(&mut self) -> bool {
+        if self.misses.is_empty() && !self.found.values().any(Option::is_none) {
+            return false;
+        }
+        self.dirs = Icons::new(&self.theme).dirs;
+        self.found.retain(|_, p| p.is_some());
+        let misses = std::mem::take(&mut self.misses);
+        self.imgs.retain(|(n, _), _| !misses.contains(n.trim_start_matches('\0')));
+        true
     }
 }
 
@@ -824,4 +847,16 @@ pub fn uri_path(u: &str) -> Option<PathBuf> {
     }
     use std::os::unix::ffi::OsStringExt;
     Some(PathBuf::from(std::ffi::OsString::from_vec(out)))
+}
+
+#[cfg(test)]
+mod tests {
+    /// PNG внутри SVG (так сделан значок Rio): без raster-images у resvg — пустой квадрат
+    #[test]
+    fn svg_with_embedded_png() {
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image width="10" height="10" xlink:href="data:image/png;base64,{png}"/></svg>"#);
+        let img = super::svg(svg.as_bytes(), 16).expect("svg");
+        assert!(img.px.iter().any(|p| p >> 24 > 0), "embedded PNG was not drawn");
+    }
 }

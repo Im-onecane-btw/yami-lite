@@ -10,6 +10,8 @@ impl App {
     // ── тик: часы, датчики, файл настроек ───────────────────────────────────
     pub(crate) fn tick_interval(&self) -> Duration {
         let fast = !self.st.notifs.popups.is_empty() || !self.st.notifs.leaving.is_empty() || self.st.osd.is_some() || self.st.field_focus.is_some() || self.st.locked;
+        // лаунчер: курсор запроса и точки ожидания сети
+        let fast = fast || self.st.modal == Some(crate::app::Modal::Launcher);
         let fast = fast || self.st.island.live.is_some() || self.st.island.leave.is_some() || self.st.island.held.is_some() || self.st.island.closing.is_some() || self.st.peek.at.is_some() || self.st.peek.on;
         let fast = fast || self.st.wall_fade.is_some() || self.st.dock_leave.is_some() || !self.st.dock_bounce.is_empty();
         // смена обоев: свой темп кадров (обои под окнами niri будит редко)
@@ -52,11 +54,26 @@ impl App {
                     l.dirty = true;
                 }
             }
+            if self.st.modal == Some(crate::app::Modal::Launcher) {
+                self.dirty(&SKind::Modal);
+            }
+        }
+        // точки «…» у строки, что ждёт сеть: своим шагом, чаще мигания
+        if crate::launcher::busy(&self.st) {
+            self.dirty(&SKind::Modal);
         }
         if now.duration_since(self.last_sample) >= Duration::from_millis(990) {
             self.last_sample = now;
             self.weather_tick();
             self.timer_tick();
+            // зима пришла или ушла (снег «зимой»)
+            if crate::snow::on(&self.st) == self.find(&SKind::Snow).is_empty() {
+                self.sync_snow();
+            }
+            // погода сменилась: туман или свет появились или ушли
+            if crate::atmo::on(&self.st) == self.find(&SKind::Atmo).is_empty() {
+                self.sync_atmo();
+            }
             self.notes_sync();
             // игра на весь экран закрывает все бары: датчики видеокарты не нужны, а nvidia-smi раз в
             // 3 с под игрой — лишняя работа драйвера (рывки кадров)
@@ -84,11 +101,14 @@ impl App {
             if crate::popups::shows_player(&self.st) && self.st.media.playing() && !crate::popups::shows_viz(&self.st) {
                 self.dirty(&SKind::Popup);
             }
+            if self.st.media.playing() {
+                self.dirty(&SKind::OvMedia);
+            }
             let lt = local_now();
-            let sec_needed = self.st.set.clock_seconds || self.st.set.widgets.iter().any(|w| w.on && (w.kind == "clock" || w.kind == "graph" || w.kind == "net"));
+            let sec_needed = self.st.set.clock_seconds || self.st.set.widgets.iter().any(|w| w.on && w.kind == "wallclock" && w.seconds) || self.st.set.widgets.iter().any(|w| w.on && (w.kind == "clock" || w.kind == "graph" || w.kind == "net"));
             if sec_needed || lt.min != self.last_min {
                 self.last_min = lt.min;
-                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Widget(_) | SKind::Popup));
+                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Widget(_) | SKind::Popup | SKind::WallClock));
                 for l in self.lock_surfs.iter_mut() {
                     l.dirty = true;
                 }
@@ -123,9 +143,12 @@ impl App {
                 self.st.wall_fade = None;
                 *self.st.wall_mix.borrow_mut() = None;
                 self.dirty(&SKind::Wall);
+                // слой объекта на время смены пуст — теперь показать
+                self.dirty(&SKind::WallObj);
             }
         } else if self.st.wall_fade.is_some() {
             self.st.wall_fade = None;
+            self.dirty(&SKind::WallObj);
         }
         // уведомления и всплывашка громкости гаснут сами
         if self.notif_tick() {
