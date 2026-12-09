@@ -11,7 +11,7 @@ impl App {
     pub(crate) fn tick_interval(&self) -> Duration {
         let fast = !self.st.notifs.popups.is_empty() || !self.st.notifs.leaving.is_empty() || self.st.osd.is_some() || self.st.field_focus.is_some() || self.st.locked;
         // лаунчер: курсор запроса и точки ожидания сети
-        let fast = fast || self.st.modal == Some(crate::app::Modal::Launcher);
+        let fast = fast || matches!(self.st.modal, Some(crate::app::Modal::Launcher | crate::app::Modal::Clipboard));
         let fast = fast || self.st.island.live.is_some() || self.st.island.leave.is_some() || self.st.island.held.is_some() || self.st.island.closing.is_some() || self.st.peek.at.is_some() || self.st.peek.on;
         let fast = fast || self.st.wall_fade.is_some() || self.st.dock_leave.is_some() || !self.st.dock_bounce.is_empty();
         // смена обоев: свой темп кадров (обои под окнами niri будит редко)
@@ -54,7 +54,7 @@ impl App {
                     l.dirty = true;
                 }
             }
-            if self.st.modal == Some(crate::app::Modal::Launcher) {
+            if matches!(self.st.modal, Some(crate::app::Modal::Launcher | crate::app::Modal::Clipboard)) {
                 self.dirty(&SKind::Modal);
             }
         }

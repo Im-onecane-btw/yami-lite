@@ -35,6 +35,7 @@ cd yami-lite
 | `--privacy` | `privacy` | Приватность окон при демонстрации экрана |
 | `--visualizer` | `visualizer` | пиксельный визуализатор звука по краям экрана |
 | `--launcher` | `launcher` | встроенный лаунчер: приложения, калькулятор, курсы и единицы, перевод (бывший dart) |
+| `--clipboard` | `clipboard` | история буфера обмена: текст, код, цвета, картинки, файлы, закрепления, приват режим (бывший Vortex) |
 
 Что собрано — `yami-lite version` и настройки → «о шелле».
 
@@ -67,6 +68,18 @@ binds {
     Mod+L      { spawn "yami-lite" "msg" "lock"; }
 }
 ```
+
+С `--clipboard` — история буфера (`Mod+Shift+V`) и пауза записи, например перед паролями:
+
+```kdl
+binds {
+    Mod+Shift+V      { spawn "yami-lite" "clipboard"; }
+    Mod+Shift+Ctrl+V { spawn "yami-lite" "clipboard" "private"; }
+}
+```
+
+История — в `~/.local/share/yami-lite/clipboard`; при первом запуске туда переносится история
+Vortex (нужен `sqlite3`). Сам Vortex после этого не нужен: уберите его `spawn-at-startup` и бинд.
 
 С `--visualizer` кайма по краям лежит над обоями, и в обзоре обе остаются на месте во весь экран —
 если пустить их в фон обзора (столы при этом прозрачные):

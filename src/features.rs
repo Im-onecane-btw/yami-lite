@@ -22,6 +22,8 @@ pub const VISUALIZER: bool = cfg!(feature = "visualizer");
 pub const WALLDEPTH: bool = cfg!(feature = "walldepth");
 /// встроенный лаунчер (launcher.rs): приложения, калькулятор, курсы, перевод
 pub const LAUNCHER: bool = cfg!(feature = "launcher");
+/// менеджер буфера обмена (clipboard.rs, бывший Vortex): история, закрепления, приват режим
+pub const CLIPBOARD: bool = cfg!(feature = "clipboard");
 
 /// модуль бара собран
 pub fn module_on(id: &str) -> bool {
@@ -45,5 +47,5 @@ pub fn popup_on(kind: &str) -> bool {
 
 /// собранные модули — для «о шелле» и `yami-lite version`
 pub fn list() -> Vec<&'static str> {
-    [("sway", SWAY), ("hyprland", HYPRLAND), ("fan", FAN), ("wallhaven", WALLHAVEN), ("desktop", DESKTOP), ("recolor", RECOLOR), ("privacy", PRIVACY), ("visualizer", VISUALIZER), ("walldepth", WALLDEPTH), ("launcher", LAUNCHER)].into_iter().filter(|m| m.1).map(|m| m.0).collect()
+    [("sway", SWAY), ("hyprland", HYPRLAND), ("fan", FAN), ("wallhaven", WALLHAVEN), ("desktop", DESKTOP), ("recolor", RECOLOR), ("privacy", PRIVACY), ("visualizer", VISUALIZER), ("walldepth", WALLDEPTH), ("launcher", LAUNCHER), ("clipboard", CLIPBOARD)].into_iter().filter(|m| m.1).map(|m| m.0).collect()
 }

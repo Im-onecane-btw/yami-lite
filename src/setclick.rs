@@ -126,6 +126,8 @@ impl App {
                     "agent_tray" => s.agent_tray = !s.agent_tray,
                     "media_art_net" => s.media_art_net = !s.media_art_net,
                     "smart_pause" => s.smart_pause = !s.smart_pause,
+                    "clip_blur" => s.clip_blur = !s.clip_blur,
+                    "clip_blur_private" => s.clip_blur_private = !s.clip_blur_private,
                     k => {
                         crate::fxset::toggle(s, k);
                     }
@@ -151,6 +153,8 @@ impl App {
                 self.cut_click(k);
             }
             Act::SCycle(k) => match *k {
+                "clip_clear" => self.clip_clear_click(),
+                "clip_private" => self.clip_private(None),
                 "osd_test" => {
                     // первое включённое: выключенные OSD не показываются и для пробы
                     if let Some(k) = crate::notif::OSD_KINDS.iter().map(|k| k.0).find(|k| self.st.set.osd_kinds.iter().any(|x| x == k)) {

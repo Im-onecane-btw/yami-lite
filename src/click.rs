@@ -108,6 +108,14 @@ impl App {
             Act::Launcher | Act::DockLauncher if self.st.set.launcher_cmd.trim().is_empty() => self.launcher_toggle(),
             Act::Launcher | Act::DockLauncher => App::sh(&self.st.set.launcher_cmd.clone()),
             Act::LaunchRow(i) => self.launcher_click(i),
+            Act::ClipCard(i) => self.clip_copy(i),
+            Act::ClipPin(i) => self.clip_pin(i),
+            // корзина на карточке — нарочно: удаляет и закреплённые
+            Act::ClipDel(i) => self.clip_delete(i, true),
+            Act::ClipSettings => self.clip_settings(),
+            Act::ClipPrivate => self.clip_private(None),
+            Act::ClipPinOnly => self.clip_pin_only(),
+            Act::ClipClear => self.clip_clear_click(),
             Act::LaunchDrag => self.launcher_header_click(),
             Act::NightToggle => self.night_toggle(),
             Act::BarWalls => self.walls_at(&out, ax),
@@ -404,6 +412,7 @@ impl App {
             Act::WatchTime => self.timer_wheel(crate::timer::TAB, up),
             Act::CalcList | Act::CalcHist(_) => self.calc_scroll(up),
             Act::LaunchList | Act::LaunchRow(_) => self.launcher_scroll(up),
+            Act::ClipList | Act::ClipCard(_) | Act::ClipPin(_) | Act::ClipDel(_) => self.clip_scroll(up),
             // уведомления в календаре: колесо над списком или карточкой
             Act::NotifList | Act::NotifClick(_) | Act::NotifDel(_) if self.st.popup_is("cal") => {
                 let max = self.st.notif_scroll_max.get();

@@ -44,6 +44,8 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
         "notif_pos" => (list(crate::notif::POS), s.notif_pos.clone()),
         "osd_pos" => (list(crate::notif::OSD_POS), s.osd_pos.clone()),
         "notif_max" => (nums(&[1, 2, 3, 4, 5, 6, 8]), s.notif_max.to_string()),
+        "clip_pos" => (list(crate::clipboard::POSITIONS), s.clip_pos.clone()),
+        "clip_limit" => (nums(&[25, 50, 100, 200, 500, 1000]), s.clip_limit.to_string()),
         "notif_history" => (nums(&[10, 20, 50, 100, 200]), s.notif_history.to_string()),
         "reveal" => (list(&[("dither", "дизеринг"), ("scan", "развёртка"), ("noise", "шум"), ("wipe", "диагональ"), ("blocks", "блоки")]), s.reveal.clone()),
         "lang" => (vec![(String::new(), crate::i18n::tr("авто").to_string()), ("ru".into(), "Русский".into()), ("en".into(), "English".into())], s.lang.clone()), // i18n-ok: language names
@@ -176,6 +178,8 @@ impl App {
             "notif_pos" => s.notif_pos = v,
             "osd_pos" => s.osd_pos = v,
             "notif_max" => s.notif_max = num.max(1),
+            "clip_pos" => s.clip_pos = v,
+            "clip_limit" => s.clip_limit = num.clamp(10, 1000),
             "notif_history" => s.notif_history = num.max(1),
             "reveal" => s.reveal = v,
             "lang" => s.lang = v,

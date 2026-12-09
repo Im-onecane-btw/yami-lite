@@ -454,6 +454,13 @@ pub struct Settings {
     pub media_viz: String,
     /// свои имена звуковых устройств: имя PipeWire (`pactl list sinks`) → как показывать
     pub audio_names: std::collections::BTreeMap<String, String>,
+    /// буфер обмена (clipboard.rs): где панель (center top bottom left right), сколько хранить
+    /// незакреплённых, непрозрачность фона, размытие под панелью, мозаика превью в приват режиме
+    pub clip_pos: String,
+    pub clip_limit: u32,
+    pub clip_opacity: f32,
+    pub clip_blur: bool,
+    pub clip_blur_private: bool,
 
 }
 
@@ -725,6 +732,11 @@ impl Default for Settings {
             smart_pause_delay: 0.6,
             media_viz: "bars".into(),
             audio_names: Default::default(),
+            clip_pos: "center".into(),
+            clip_limit: 100,
+            clip_opacity: 0.94,
+            clip_blur: true,
+            clip_blur_private: true,
         }
     }
 }

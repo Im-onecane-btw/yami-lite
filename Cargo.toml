@@ -28,6 +28,11 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 # and reads peer credentials there); 1.6 lets them exit after 500 ms idle
 blocking = "=1.6.2"
 libc = "0.2"
+# буфер обмена (--features clipboard): data-control от wlroots — для композиторов без ext-data-control;
+# нечёткий поиск и графемы (одиночный символ) — те же крейты, что уже тянут лаунчер и sctk
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+nucleo-matcher = "0.3"
+unicode-segmentation = "1"
 # вырезка объектов на обоях (--features walldepth): onnxruntime из системы, подгружается при запуске
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22", "cuda", "rocm", "openvino"], optional = true }
 
@@ -42,7 +47,8 @@ privacy = []
 visualizer = []
 walldepth = ["dep:ort"]
 launcher = []
-full = ["fan", "wallhaven", "desktop", "recolor", "privacy", "visualizer", "walldepth", "launcher"]
+clipboard = []
+full = ["fan", "wallhaven", "desktop", "recolor", "privacy", "visualizer", "walldepth", "launcher", "clipboard"]
 # компоновщик (install.sh --sway / --hyprland); без них — niri. Вместе нельзя
 sway = []
 hyprland = []

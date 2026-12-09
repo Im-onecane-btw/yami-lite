@@ -24,11 +24,19 @@ impl App {
             Modal::Reply => crate::reply::SIZE,
             Modal::Walls => crate::walls::SIZE,
             Modal::Launcher => crate::launcher::size(&self.st),
+            Modal::Clipboard => (0, 0),
         };
         self.st.modal = Some(m);
         match m {
             Modal::Power => self.st.power_cur = 0,
-            Modal::Reply | Modal::Walls | Modal::Launcher => {}
+            Modal::Reply | Modal::Walls | Modal::Launcher | Modal::Clipboard => {}
+        }
+        if m == Modal::Clipboard {
+            // как в Vortex: без затемнения, щелчок мимо закрывает; бар не перекрывает (зона 0)
+            self.mk_catcher_on(&out, Layer::Overlay);
+            let (anchor, size, margin) = crate::clipboard::geometry(&self.st);
+            self.mk(SKind::Modal, &out, Layer::Overlay, "yami-clipboard", anchor, size, margin, 0, KeyboardInteractivity::Exclusive);
+            return;
         }
         if m == Modal::Launcher {
             // как Spotlight: без затемнения, щелчок мимо закрывает; на четверти высоты сверху
@@ -47,7 +55,7 @@ impl App {
         self.mk(SKind::Modal, &out, Layer::Overlay, match m {
             Modal::Power => "yami-power",
             Modal::Reply => "yami-reply",
-            Modal::Walls | Modal::Launcher => "yami-walls",
+            Modal::Walls | Modal::Launcher | Modal::Clipboard => "yami-walls",
         }, Anchor::empty(), (w, h + 12), (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
     }
 
@@ -79,8 +87,12 @@ impl App {
         if self.st.modal == Some(Modal::Walls) {
             self.walls_free();
         }
-        if self.st.modal == Some(Modal::Launcher) {
-            self.launcher_closed();
+        if matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard)) {
+            if self.st.modal == Some(Modal::Launcher) {
+                self.launcher_closed();
+            } else {
+                self.clip_closed();
+            }
             if self.st.menu.is_none() && self.st.popup.is_none() {
                 self.close_kind(&SKind::Catcher);
             }

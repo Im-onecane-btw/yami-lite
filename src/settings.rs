@@ -62,6 +62,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
             tab("notif", "уведомления", "bell", tab_notif),
             tab("games", "игры", "play", crate::games::tab),
             tab("launcher", "лаунчер", "search", crate::launchset::tab),
+            tab("clipboard", "буфер", "copy", crate::clipboard::tab),
             tab("about", "о шелле", "about", tab_about),
         ],
     ),
@@ -75,7 +76,7 @@ pub fn tabs() -> impl Iterator<Item = &'static Tab> {
 /// вкладка модуля, что не собран (features.rs), — не показывать
 pub fn tab_on(id: &str) -> bool {
     // «стол» — значки файлов и визуализатор у края; без обоих модулей пустой
-    (id != "desk" || crate::features::DESKTOP || crate::features::VISUALIZER) && (id != "launcher" || crate::features::LAUNCHER)
+    (id != "desk" || crate::features::DESKTOP || crate::features::VISUALIZER) && (id != "launcher" || crate::features::LAUNCHER) && (id != "clipboard" || crate::features::CLIPBOARD)
 }
 
 /// вкладка по ключу (из IPC)

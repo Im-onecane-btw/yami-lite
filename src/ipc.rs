@@ -85,6 +85,8 @@ impl crate::app::App {
             "night" => self.night_toggle(),
             "power" => self.toggle_modal(Modal::Power),
             "launcher" => self.launcher_toggle(),
+            "clipboard" => self.clip_toggle(),
+            c if c.starts_with("clipboard ") => self.clip_ipc(&c["clipboard ".len()..]),
             // проверка без клавиатуры (nest.sh): запрос в открытый лаунчер, клавиша
             "launcher center" => self.launcher_center(),
             c if c.starts_with("launcher query ") => self.launcher_test_query(&c["launcher query ".len()..]),

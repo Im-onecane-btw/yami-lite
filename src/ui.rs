@@ -27,6 +27,15 @@ pub enum Act {
     LaunchList,
     /// шапка лаунчера: тащить окно, двойной щелчок — в центр
     LaunchDrag,
+    /// буфер обмена: карточка (скопировать), список (колесо), закрепить, удалить, кнопки панели
+    ClipCard(usize),
+    ClipList,
+    ClipPin(usize),
+    ClipDel(usize),
+    ClipSettings,
+    ClipPrivate,
+    ClipPinOnly,
+    ClipClear,
     /// вкладка «лаунчер»: переключатель в секции настроек launcher (секция, ключ; по умолчанию вкл.)
     LaunchOpt(&'static str, &'static str),
     /// вкладка «лаунчер»: подвкладка, число (путь, шаг), убрать валюту, сервис перевода вкл/выкл

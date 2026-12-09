@@ -173,7 +173,7 @@ impl App {
                         Some(SKind::Catcher) => {
                             self.close_popup();
                             self.close_menu();
-                            if self.st.walls_anchored || self.st.modal == Some(Modal::Launcher) {
+                            if self.st.walls_anchored || matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard)) {
                                 self.close_modal();
                             }
                         }
@@ -458,6 +458,7 @@ impl App {
                 Some(Modal::Reply) => self.reply_key(e),
                 Some(Modal::Walls) => self.walls_key(e),
                 Some(Modal::Launcher) => self.launcher_key(e),
+                Some(Modal::Clipboard) => self.clip_key(e),
                 None => {}
             },
             Some(SKind::Settings) => self.settings_key(e),

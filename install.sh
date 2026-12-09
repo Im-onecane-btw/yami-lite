@@ -19,6 +19,7 @@ yami-lite installer
   --visualizer  pixel sound visualizer along the screen edges
   --walldepth   find objects on the wallpaper with a neural net (needs onnxruntime)
   --launcher    built-in launcher: apps, calculator, currency, translation (curl, wl-copy)
+  --clipboard   clipboard history: text, code, colours, images, files, pins, private mode
   --all         every module above
 
   --sway        build for sway instead of niri
@@ -47,6 +48,7 @@ while [ $# -gt 0 ]; do
         --visualizer) add visualizer ;;
         --walldepth) add walldepth ;;
         --launcher) add launcher ;;
+        --clipboard) add clipboard ;;
         --all) add full ;;
         --sway | --hyprland)
             if [ -n "$wm" ] && [ "$wm" != "${1#--}" ]; then

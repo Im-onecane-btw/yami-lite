@@ -102,6 +102,9 @@ fn help_msg(y: &Sty) {
         (&format!("popup {}", crate::popups::KINDS.join("|")), "всплывашка бара", "a bar popup"),
         ("calculator", "калькулятор поверх всего, цифры сразу с клавиатуры", "calculator on top of everything, type numbers right away"),
         ("launcher [center]", "лаунчер: приложения, 2+2, курсы, перевод; center — окно в центр", "launcher: apps, 2+2, currency, translation; center moves it back"),
+        ("clipboard [show|hide]", "история буфера обмена: открыть или закрыть", "clipboard history: open or close"),
+        ("clipboard private [on|off]", "приват режим: запись буфера на паузе", "private mode: clipboard recording paused"),
+        ("clipboard clear [all]", "очистить историю (all — и закреплённые)", "clear history (all: pinned too)"),
         ("bar | edit", "бар / правка виджетов", "bar / edit widgets"),
         ("island [calendar|music|load|notifs]", "раскрыть или свернуть островок; с плиткой — сразу её большой вид", "open or close the island; with a tile, open it full size"),
         ("wallpaper [path] | walls", "обои / выбор обоев из папки", "wallpaper / pick from the wallpaper folder"),
@@ -131,6 +134,8 @@ pub fn msg_ok(cmd: &str) -> bool {
             Some("key") => w.next().is_some_and(|k| matches!(k, "down" | "up" | "enter" | "shift-enter" | "esc")),
             _ => false,
         },
+        // буфер обмена; проверка без клавиатуры: clipboard query ТЕКСТ, clipboard key …
+        "clipboard" => crate::features::CLIPBOARD && crate::clipboard::cmd_ok(w),
         // проверка без мыши: click X Y [3 — правой]
         "click" => w.clone().count() >= 2,
         "peek" => one(&mut w),
@@ -261,6 +266,20 @@ pub fn run(args: &[String]) -> i32 {
             }
             send(&y, &cmd)
         }
+        // для хоткея: то же, что `msg clipboard …`; list и clear — с диска, без шелла
+        Some("clipboard") if crate::features::CLIPBOARD => match a.get(1).copied() {
+            Some("list") => crate::clipboard::print_list(),
+            Some("clear") if !crate::ipc::send(if a.contains(&"--all") || a.contains(&"all") { "clipboard clear all" } else { "clipboard clear" }) => crate::clipboard::clear_offline(a.contains(&"--all") || a.contains(&"all")),
+            Some("clear") => 0,
+            _ => {
+                let cmd = a.join(" ");
+                if !msg_ok(&cmd) {
+                    eprintln!(" {} {}", y.bad("✕"), crate::tf!("шелл не знает такой команды: {} (yami-lite help msg)", "the shell has no such command: {} (yami-lite help msg)", cmd));
+                    return 2;
+                }
+                send(&y, &cmd)
+            }
+        },
         Some("theme") => match a.get(1) {
             Some(&w @ ("save" | "list" | "apply" | "remove")) => crate::bundle::run(&y, w, &a[2..]),
             _ => crate::bundle::run(&y, "", &[]),

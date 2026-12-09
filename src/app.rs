@@ -55,6 +55,8 @@ pub enum Modal {
     Walls,
     /// лаунчер (launcher.rs)
     Launcher,
+    /// буфер обмена (clipboard.rs)
+    Clipboard,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -221,6 +223,11 @@ pub enum Msg {
     IconsRecolored,
     /// прицелом niri выбрали окно: app-id (hide.rs)
     HidePicked(String),
+    /// буфер обмена (clipwatch.rs): скопировали, опустел, нить умерла
+    Clip(crate::clipwatch::Event),
+    /// превью для карточек буфера: номер открытия, ключ, картинка; файл: путь, что о нём, миниатюра
+    ClipThumb(u64, String, Option<crate::gfx::Img>),
+    ClipFile(u64, String, crate::clipboard::FileInfo, Option<crate::gfx::Img>),
 }
 
 pub struct Res {
@@ -379,6 +386,8 @@ pub struct State {
     pub reply: crate::reply::Reply,
     /// лаунчер: поиск, запрос, строки (launcher.rs)
     pub launch: crate::launcher::Launcher,
+    /// буфер обмена: история и окно (clipboard.rs)
+    pub clip: crate::clipboard::Clip,
     /// вкладка настроек лаунчера (launchset.rs)
     pub lset: crate::launchset::SetState,
     /// координаты для ночного света
@@ -641,6 +650,7 @@ impl State {
             widget_bg: HashMap::new(),
             reply: Default::default(),
             launch: Default::default(),
+            clip: Default::default(),
             lset: Default::default(),
             geo_field: Field::default(),
             weather: crate::weather::cached(),
@@ -793,6 +803,8 @@ pub fn run() {
         });
     }
     crate::ipc::serve(tx.clone());
+    // буфер обмена: история с диска и своя нить data-control
+    app.clip_start();
     dbus::spawn(tx.clone(), app.st.set.agent_notif, app.st.set.agent_tray);
     audio::spawn(tx.clone());
     media::spawn(tx.clone());
