@@ -293,49 +293,152 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.set;
     let y0 = title(ui, b.x, b.y, b.w, "виджеты рабочего стола");
-    // список слева
-    let lw = 200;
-    let mut y = y0;
-    for w in &s.widgets {
-        let r = R::new(b.x, y, lw, 28);
-        let sel = st.sel_widget == w.id;
-        ui.button(r, "", "", Tone::Ghost, sel, true, Act::SWidgetSel(w.id));
-        let c = if w.on { t.ok } else { t.text_faint };
-        ui.cv.fill(R::new(r.x + 8, r.cy() - 3, 6, 6), c);
-        let extra = if w.kind == "graph" {
-            format!(" · {}", crate::i18n::tr(name_of(SOURCES, &w.source)))
-        } else {
-            String::new()
-        };
+    // каталог: плитки со значком, щелчок — новый виджет на столе
+    let cat: Vec<(&'static str, &'static str)> = KINDS
+        .iter()
+        .filter(|k| k.0 != "wallclock")
+        .copied()
+        .collect();
+    let n = cat.len() as i32;
+    let tw = (b.w - (n - 1) * 6) / n;
+    for (i, (k, nm)) in cat.iter().enumerate() {
+        let r = R::new(b.x + i as i32 * (tw + 6), y0, tw, 52);
+        let hov = ui.hover(r);
+        ui.cv.pxbox(
+            r,
+            &BoxStyle::new(
+                if hov { t.surface_hi } else { t.code_bg },
+                if hov { t.red } else { t.border },
+            ),
+        );
+        ui.cv.icon(
+            kind_icon(k),
+            r.x + r.w / 2 - 7,
+            r.y + 8,
+            2,
+            if hov { t.red } else { t.text_dim },
+        );
+        ui.text_center(
+            PX,
+            R::new(r.x, r.y + 28, r.w, 18),
+            nm,
+            if hov { t.text_hi } else { t.text },
+        );
         ui.text_in(
             PX,
-            R::new(r.x + 22, r.y, r.w - 26, r.h),
-            &format!("{}{}", crate::i18n::tr(name_of(KINDS, &w.kind)), extra),
-            if sel {
-                t.text_hi
-            } else if w.on {
-                t.text
-            } else {
-                t.text_faint
-            },
+            R::new(r.right() - 14, r.y + 2, 12, 14),
+            "+",
+            t.text_faint,
         );
-        y += 30;
+        ui.zone(r, Act::SWidgetAdd(k), Cur::Pointer);
     }
-    y += 8;
-    ui.text_in(PX, R::new(b.x, y, lw, 20), "добавить:", t.text_dim);
-    y += 22;
-    // «часы за объектом» — слой тех же часов (в их меню), отдельной кнопки нет
-    for (i, (k, n)) in KINDS.iter().filter(|k| k.0 != "wallclock").enumerate() {
-        let r = R::new(
-            b.x + (i as i32 % 2) * (lw / 2 + 2),
-            y + (i as i32 / 2) * 28,
-            lw / 2 - 2,
-            24,
+    let y0 = y0 + 52 + 16;
+    // на столе: карточки с живой миниатюрой; щелчок — выбрать, глаз — спрятать/показать
+    let lw = 260;
+    ui.text_in(
+        PX,
+        R::new(b.x, y0, lw, 18),
+        &crate::tf!("на столе · {}", "on desktop · {}", s.widgets.len()),
+        t.text_faint,
+    );
+    let mut y = y0 + 22;
+    if s.widgets.is_empty() {
+        ui.wrap(
+            PX,
+            R::new(b.x, y, lw, 40),
+            "пусто — добавь виджет плиткой сверху",
+            t.text_faint,
+            2,
         );
-        ui.button(r, n, "", Tone::Plain, false, true, Act::SWidgetAdd(k));
+    }
+    for w in &s.widgets {
+        let r = R::new(b.x, y, lw, 60);
+        let sel = st.sel_widget == w.id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(
+            r,
+            &BoxStyle::new(
+                if sel { t.surface_hi } else { t.code_bg },
+                if sel {
+                    t.red
+                } else if hov {
+                    t.text_dim
+                } else {
+                    t.border
+                },
+            ),
+        );
+        ui.zone(r, Act::SWidgetSel(w.id), Cur::Pointer);
+        // миниатюра
+        let mini = R::new(r.x + 6, r.y + 6, 84, 48);
+        ui.cv.fill(mini, t.panel);
+        let c = widgets::color(&t, &w.color);
+        match w.kind.as_str() {
+            "clock" | "wallclock" => {
+                let mut m = w.clone();
+                m.frame = false;
+                m.date = false;
+                widgets::clock_fit(ui, &m, mini, c);
+            }
+            "graph" | "net" => {
+                let (ser, full) = if w.kind == "net" {
+                    (&st.sys.h_rx, st.sys.h_rx.max().max(65536.0))
+                } else {
+                    st.sys.series(&w.source)
+                };
+                let data: Vec<f32> = ser.tail(60).iter().map(|v| v / full).collect();
+                widgets::graph(ui, mini.inset(4), &data, &w.style, "none", 0.0, c, None);
+            }
+            k => ui.cv.icon(
+                kind_icon(k),
+                mini.x + mini.w / 2 - 7,
+                mini.y + mini.h / 2 - 7,
+                2,
+                c,
+            ),
+        }
+        if !w.on {
+            ui.cv.fill(mini, t.panel.alpha(0.6));
+        }
+        // имя и подпись
+        let tx = mini.right() + 10;
+        let name = crate::i18n::tr(name_of(KINDS, &w.kind));
+        ui.text_in(
+            PX,
+            R::new(tx, r.y + 10, lw - 140, 18),
+            name,
+            if w.on { t.text_hi } else { t.text_faint },
+        );
+        let sub = match w.kind.as_str() {
+            "clock" => crate::i18n::tr(name_of(widgets::CLOCK_STYLES, widgets::clock_style_of(w)))
+                .to_string(),
+            "wallclock" => format!(
+                "{} · {}",
+                crate::i18n::tr(name_of(widgets::CLOCK_STYLES, widgets::clock_style_of(w))),
+                crate::i18n::tr("за объектом")
+            ),
+            "graph" => crate::i18n::tr(name_of(SOURCES, &w.source)).to_string(),
+            _ => String::new(),
+        };
+        let sub = if w.on {
+            sub
+        } else {
+            crate::i18n::tr("спрятан").to_string()
+        };
+        ui.text_in(PX, R::new(tx, r.y + 30, lw - 140, 18), &sub, t.text_dim);
+        ui.button(
+            R::new(r.right() - 32, r.y + 18, 26, 24),
+            "",
+            "eye",
+            Tone::Ghost,
+            w.on,
+            true,
+            Act::SWidgetOpt(w.id, "on"),
+        );
+        y += 66;
     }
     // параметры справа
-    let px = b.x + lw + 20;
+    let px = b.x + lw + 24;
     let pw = b.right() - px;
     let Some(w) = s.widgets.iter().find(|w| w.id == st.sel_widget) else {
         ui.text_in(
@@ -1247,4 +1350,18 @@ pub(crate) fn tab_about(ui: &mut Ui, st: &State, b: R) {
         t.surface.lerp(t.border, 0.3),
         2,
     );
+}
+
+/// значок вида виджета (каталог, миниатюры)
+fn kind_icon(kind: &str) -> &'static str {
+    match kind {
+        "clock" | "wallclock" => "clock",
+        "graph" => "chart",
+        "net" => "net",
+        "media" => "music",
+        "cal" => "cal",
+        "timer" => "timer",
+        "notes" => "pen",
+        _ => "grid",
+    }
 }
