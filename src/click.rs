@@ -311,6 +311,19 @@ impl App {
             Act::Menu(i) => self.menu_pick(i),
             Act::MenuBack => self.menu_pick(0),
             Act::MenuChip(i, j) => self.menu_chip(i, j),
+            Act::WSet(id, key, val) => {
+                if matches!(key, "close" | "on" | "dup") {
+                    self.close_menu();
+                }
+                if key != "close" {
+                    self.menu_act(crate::menu::MAct::Widget(id, key, val.to_string()));
+                    self.menu_refresh();
+                }
+            }
+            Act::WDel(id) => {
+                self.close_menu();
+                self.menu_act(crate::menu::MAct::WidgetDel(id));
+            }
             // ── всплывашки ──────────────────────────────────────────────────
             Act::CalMonth(d) => {
                 self.st.cal_month = if d == 0 { 0 } else { self.st.cal_month + d };

@@ -110,6 +110,8 @@ pub struct MenuState {
     pub last: Option<(i32, i32)>,
     /// меню настроек этого виджета: после правки пересобирается на месте
     pub widget: Option<u32>,
+    /// панель настроек виджета (wpanel) вместо строк меню: снимок виджета — для размера
+    pub panel: Option<crate::config::Widget>,
 }
 
 impl MenuState {
@@ -124,6 +126,7 @@ impl MenuState {
             from: None,
             last: None,
             widget: None,
+            panel: None,
         }
     }
     fn top(&self) -> &(String, Vec<MItem>) {
@@ -160,6 +163,9 @@ fn row_h(r: &MItem) -> i32 {
 }
 
 pub fn size(m: &MenuState, f: &mut Fonts) -> (i32, i32) {
+    if let Some(w) = &m.panel {
+        return crate::wpanel::size(w);
+    }
     let rows = m.rows();
     let mut w = W_MIN;
     for r in &rows {
@@ -186,6 +192,9 @@ pub fn size(m: &MenuState, f: &mut Fonts) -> (i32, i32) {
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> Option<R> {
     let t = ui.t;
     let Some(m) = &st.menu else { return None };
+    if let (Some(id), Some(_)) = (m.widget, &m.panel) {
+        return crate::wpanel::draw(ui, st, id, w, h);
+    }
     // смена уровня: рамка тянется к размеру нового уровня, содержимое — по рамке
     let (w, h) = match m.from {
         Some((fw, fh, at)) => {
@@ -388,7 +397,7 @@ impl App {
     }
 
     /// меню настроек виджета: пересобрать пункты после правки (и подогнать размер)
-    fn menu_refresh(&mut self) {
+    pub fn menu_refresh(&mut self) {
         let Some(id) = self.st.menu.as_ref().and_then(|m| m.widget) else {
             return;
         };
@@ -397,7 +406,9 @@ impl App {
             return;
         };
         if let Some(m) = self.st.menu.as_mut() {
-            if let Some(top) = m.stack.last_mut() {
+            if m.panel.is_some() {
+                m.panel = Some(w);
+            } else if let Some(top) = m.stack.last_mut() {
                 top.1 = crate::widgets::widget_menu(&w);
             }
         }

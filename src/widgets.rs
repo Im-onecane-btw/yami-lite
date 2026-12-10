@@ -1862,6 +1862,7 @@ impl App {
         );
         let mut m = MenuState::new(&out, x + ww - 30, y + 30, &title, widget_menu(&w));
         m.widget = Some(id);
+        m.panel = Some(w.clone());
         self.open_menu(m);
     }
 

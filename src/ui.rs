@@ -272,6 +272,9 @@ pub enum Act {
     WDrag(u32),
     /// уголок часов за объектом: тянуть — размер
     WResize(u32),
+    /// панель виджета: поле и значение (menu::MAct::Widget)
+    WSet(u32, &'static str, &'static str),
+    WDel(u32),
     WMenu(u32),
     EditDone,
     DockItem(usize),

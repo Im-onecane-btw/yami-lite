@@ -101,6 +101,7 @@ mod weather;
 mod widgets;
 mod winshot;
 mod wm;
+mod wpanel;
 
 fn main() {
     // большие буферы (обои, скриншоты, обложки) — сразу через mmap и обратно системе при
