@@ -104,13 +104,19 @@ pub fn blobs_dir(dir: &Path) -> PathBuf {
 }
 
 pub fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// 128 бит из двух FNV с разной затравкой: для дедупликации хватает, криптостойкость не нужна
 fn hash(kind: &str, content: &[u8]) -> String {
     let a = yami_px::fnv(yami_px::fnv(yami_px::FNV0, kind.as_bytes()), content);
-    let b = yami_px::fnv(yami_px::fnv(0x6c62_272e_07bb_0142, kind.as_bytes()), content);
+    let b = yami_px::fnv(
+        yami_px::fnv(0x6c62_272e_07bb_0142, kind.as_bytes()),
+        content,
+    );
     format!("{a:016x}{b:016x}")
 }
 
@@ -138,7 +144,13 @@ fn cut(text: &str) -> Option<String> {
 }
 
 /// разобрать скопированное (из любой нити). Пустой текст — None
-pub fn prepare(blobs: &Path, mime: &str, data: &[u8], secret: bool, at: i64) -> std::io::Result<Option<Prepared>> {
+pub fn prepare(
+    blobs: &Path,
+    mime: &str,
+    data: &[u8],
+    secret: bool,
+    at: i64,
+) -> std::io::Result<Option<Prepared>> {
     let (kind, mime, text) = if mime.starts_with("image/") {
         (Kind::Image, mime.to_string(), None)
     } else {
@@ -147,13 +159,21 @@ pub fn prepare(blobs: &Path, mime: &str, data: &[u8], secret: bool, at: i64) -> 
             return Ok(None);
         }
         if mime == "text/uri-list" {
-            let uris: Vec<&str> = t.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+            let uris: Vec<&str> = t
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .collect();
             if !uris.is_empty() && uris.iter().all(|u| u.starts_with("file://")) {
                 (Kind::Files, mime.to_string(), Some(t))
             } else {
                 // браузеры кладут ссылки тоже как uri-list: это текст, а не файлы
                 let links = uris.join("\n");
-                (text_kind(&links), "text/plain;charset=utf-8".to_string(), Some(links))
+                (
+                    text_kind(&links),
+                    "text/plain;charset=utf-8".to_string(),
+                    Some(links),
+                )
             }
         } else {
             (text_kind(&t), mime.to_string(), Some(t))
@@ -177,7 +197,16 @@ pub fn prepare(blobs: &Path, mime: &str, data: &[u8], secret: bool, at: i64) -> 
         },
         (_, None) => (None, None),
     };
-    Ok(Some(Prepared { kind, mime, text, blob, hash: h, size, secret, at }))
+    Ok(Some(Prepared {
+        kind,
+        mime,
+        text,
+        blob,
+        hash: h,
+        size,
+        secret,
+        at,
+    }))
 }
 
 pub struct Store {
@@ -195,8 +224,16 @@ impl Store {
         let _ = std::fs::create_dir_all(&blobs);
         let index = dir.join("index.json");
         let fresh = !index.exists();
-        let ix: Index = std::fs::read_to_string(&index).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let mut s = Store { dir: dir.to_path_buf(), blobs, next: ix.next.max(1), items: ix.items };
+        let ix: Index = std::fs::read_to_string(&index)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        let mut s = Store {
+            dir: dir.to_path_buf(),
+            blobs,
+            next: ix.next.max(1),
+            items: ix.items,
+        };
         s.sort();
         if fresh {
             if let Some(n) = s.import_vortex() {
@@ -209,8 +246,16 @@ impl Store {
 
     /// только прочитать (yami-lite clipboard list), ничего не создавая
     pub fn read(dir: &Path) -> Store {
-        let ix: Index = std::fs::read_to_string(dir.join("index.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let mut s = Store { dir: dir.to_path_buf(), blobs: blobs_dir(dir), next: ix.next.max(1), items: ix.items };
+        let ix: Index = std::fs::read_to_string(dir.join("index.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        let mut s = Store {
+            dir: dir.to_path_buf(),
+            blobs: blobs_dir(dir),
+            next: ix.next.max(1),
+            items: ix.items,
+        };
         s.sort();
         s
     }
@@ -220,12 +265,14 @@ impl Store {
     }
 
     fn sort(&mut self) {
-        self.items.sort_by(|a, b| b.used.cmp(&a.used).then(b.id.cmp(&a.id)));
+        self.items
+            .sort_by(|a, b| b.used.cmp(&a.used).then(b.id.cmp(&a.id)));
     }
 
     pub fn save(&self) {
         let ix = serde_json::json!({ "next": self.next, "items": self.items });
-        if let Err(e) = yami_px::paths::write_atomic(&self.dir.join("index.json"), &ix.to_string()) {
+        if let Err(e) = yami_px::paths::write_atomic(&self.dir.join("index.json"), &ix.to_string())
+        {
             eprintln!("clipboard: saving history: {e}");
         }
     }
@@ -257,7 +304,19 @@ impl Store {
         }
         let id = self.next;
         self.next += 1;
-        self.items.push(Entry { id, kind: p.kind, mime: p.mime, text: p.text, blob: p.blob, hash: p.hash, size: p.size, pinned: false, created: p.at, used: p.at, secret: p.secret });
+        self.items.push(Entry {
+            id,
+            kind: p.kind,
+            mime: p.mime,
+            text: p.text,
+            blob: p.blob,
+            hash: p.hash,
+            size: p.size,
+            pinned: false,
+            created: p.at,
+            used: p.at,
+            secret: p.secret,
+        });
         self.sort();
         id
     }
@@ -305,13 +364,21 @@ impl Store {
     }
 
     fn remove_orphans(&self) {
-        let Ok(rd) = std::fs::read_dir(&self.blobs) else { return };
+        let Ok(rd) = std::fs::read_dir(&self.blobs) else {
+            return;
+        };
         for entry in rd.flatten() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
             // prepare пишет файл раньше записи: свежие не трогать
-            let fresh = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(true, |a| a.as_secs() < 60));
-            if !fresh && !name.ends_with(".tmp") && !self.items.iter().any(|e| e.blob.as_deref() == Some(&*name)) {
+            let fresh = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t.elapsed().map_or(true, |a| a.as_secs() < 60));
+            if !fresh
+                && !name.ends_with(".tmp")
+                && !self.items.iter().any(|e| e.blob.as_deref() == Some(&*name))
+            {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
@@ -320,7 +387,9 @@ impl Store {
     /// полный текст записи (длинный — с диска)
     pub fn full_text(&self, e: &Entry) -> Option<String> {
         match (&e.blob, e.kind) {
-            (Some(b), k) if k != Kind::Image => std::fs::read_to_string(self.blobs.join(b)).ok().or_else(|| e.text.clone()),
+            (Some(b), k) if k != Kind::Image => std::fs::read_to_string(self.blobs.join(b))
+                .ok()
+                .or_else(|| e.text.clone()),
             _ => e.text.clone(),
         }
     }
@@ -329,7 +398,12 @@ impl Store {
     pub fn payload(&self, e: &Entry) -> Option<Payload> {
         let text = |mimes: &[&str]| -> Option<Payload> {
             let data = Arc::new(self.full_text(e)?.into_bytes());
-            Some(mimes.iter().map(|m| (m.to_string(), data.clone())).collect())
+            Some(
+                mimes
+                    .iter()
+                    .map(|m| (m.to_string(), data.clone()))
+                    .collect(),
+            )
         };
         match e.kind {
             Kind::Image => {
@@ -344,7 +418,13 @@ impl Store {
                 Some(out)
             }
             Kind::Files => text(&["text/uri-list", "text/plain;charset=utf-8", "text/plain"]),
-            _ => text(&["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "TEXT", "STRING"]),
+            _ => text(&[
+                "text/plain;charset=utf-8",
+                "text/plain",
+                "UTF8_STRING",
+                "TEXT",
+                "STRING",
+            ]),
         }
     }
 
@@ -358,7 +438,14 @@ impl Store {
             return None;
         }
         let query = |cols: &str| -> Option<Vec<serde_json::Value>> {
-            let out = std::process::Command::new("sqlite3").arg("-readonly").arg("-json").arg(&db).arg(format!("SELECT {cols} FROM items ORDER BY used DESC")).stderr(std::process::Stdio::null()).output().ok()?;
+            let out = std::process::Command::new("sqlite3")
+                .arg("-readonly")
+                .arg("-json")
+                .arg(&db)
+                .arg(format!("SELECT {cols} FROM items ORDER BY used DESC"))
+                .stderr(std::process::Stdio::null())
+                .output()
+                .ok()?;
             if !out.status.success() {
                 return None;
             }
@@ -380,17 +467,26 @@ impl Store {
             let pinned = r["pinned"].as_i64().unwrap_or(0) != 0;
             let secret = r["secret"].as_i64().unwrap_or(0) != 0;
             let (text, blob, h, size) = if kind == Kind::Image {
-                let Some(name) = r["blob"].as_str() else { continue };
+                let Some(name) = r["blob"].as_str() else {
+                    continue;
+                };
                 let from = old_blobs.join(name);
-                let Ok(data) = std::fs::read(&from) else { continue };
+                let Ok(data) = std::fs::read(&from) else {
+                    continue;
+                };
                 let h = hash("image", &data);
                 let to = self.blobs.join(&h);
-                if !to.exists() && std::fs::hard_link(&from, &to).is_err() && std::fs::copy(&from, &to).is_err() {
+                if !to.exists()
+                    && std::fs::hard_link(&from, &to).is_err()
+                    && std::fs::copy(&from, &to).is_err()
+                {
                     continue;
                 }
                 (None, Some(h.clone()), h, data.len() as u64)
             } else {
-                let Some(t) = r["text"].as_str() else { continue };
+                let Some(t) = r["text"].as_str() else {
+                    continue;
+                };
                 if t.trim().is_empty() {
                     continue;
                 }
@@ -411,7 +507,19 @@ impl Store {
             }
             let id = self.next;
             self.next += 1;
-            self.items.push(Entry { id, kind, mime, text, blob, hash: h, size, pinned, created, used, secret });
+            self.items.push(Entry {
+                id,
+                kind,
+                mime,
+                text,
+                blob,
+                hash: h,
+                size,
+                pinned,
+                created,
+                used,
+                secret,
+            });
             n += 1;
         }
         self.sort();
@@ -429,7 +537,18 @@ fn to_png(data: &[u8]) -> Option<Vec<u8>> {
 
 /// пути файловой записи (text/uri-list)
 pub fn file_paths(e: &Entry) -> Vec<String> {
-    e.text.as_deref().unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(|u| yami_px::icons::uri_path(u).map(|p| p.display().to_string()).unwrap_or_else(|| u.to_string())).collect()
+    e.text
+        .as_deref()
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|u| {
+            yami_px::icons::uri_path(u)
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| u.to_string())
+        })
+        .collect()
 }
 
 // ── что за текст: цвет, символ, код или просто текст ────────────────────────
@@ -460,7 +579,13 @@ pub fn parse_color(t: &str) -> Option<[f32; 4]> {
             return None;
         }
         let d: Vec<u32> = hex.chars().map(|c| c.to_digit(16).unwrap_or(0)).collect();
-        let v: Vec<f32> = if hex.len() <= 4 { d.iter().map(|x| (x * 17) as f32 / 255.0).collect() } else { d.chunks(2).map(|p| (p[0] * 16 + p[1]) as f32 / 255.0).collect() };
+        let v: Vec<f32> = if hex.len() <= 4 {
+            d.iter().map(|x| (x * 17) as f32 / 255.0).collect()
+        } else {
+            d.chunks(2)
+                .map(|p| (p[0] * 16 + p[1]) as f32 / 255.0)
+                .collect()
+        };
         return Some([v[0], v[1], v[2], v.get(3).copied().unwrap_or(1.0)]);
     }
     let lower = t.to_ascii_lowercase();
@@ -470,14 +595,26 @@ pub fn parse_color(t: &str) -> Option<[f32; 4]> {
         return None;
     }
     // и «10, 20, 30, 0.5», и «10 20 30 / 50%»
-    let parts: Vec<&str> = body.split(|c: char| c == ',' || c == '/' || c.is_whitespace()).filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = body
+        .split(|c: char| c == ',' || c == '/' || c.is_whitespace())
+        .filter(|p| !p.is_empty())
+        .collect();
     if !(3..=4).contains(&parts.len()) {
         return None;
     }
     let num = |s: &str| -> Option<(f32, bool)> {
         match s.strip_suffix('%') {
-            Some(p) => p.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| (v, true)),
-            None => s.trim_end_matches("deg").parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| (v, false)),
+            Some(p) => p
+                .parse::<f32>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .map(|v| (v, true)),
+            None => s
+                .trim_end_matches("deg")
+                .parse::<f32>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .map(|v| (v, false)),
         }
     };
     let alpha = match parts.get(3) {
@@ -533,7 +670,11 @@ pub fn language(text: &str) -> Option<&'static str> {
             _ => "sh",
         });
     }
-    if (t.starts_with('{') && t.ends_with('}') || t.starts_with('[') && t.ends_with(']')) && lines.len() > 1 && t.contains('"') && t.contains(':') {
+    if (t.starts_with('{') && t.ends_with('}') || t.starts_with('[') && t.ends_with(']'))
+        && lines.len() > 1
+        && t.contains('"')
+        && t.contains(':')
+    {
         return Some("json");
     }
     if first.starts_with("<?xml") {
@@ -547,26 +688,126 @@ pub fn language(text: &str) -> Option<&'static str> {
     }
     let has = |needles: &[&str]| needles.iter().filter(|n| t.contains(**n)).count();
     let scores = [
-        ("rust", has(&["fn ", "let mut ", "impl ", "pub fn", "::", "-> ", "&self", "use std", "println!", "match "])),
-        ("python", has(&["def ", "import ", "self.", "elif ", "print(", "__init__", " in range(", "None", "):\n"])),
-        ("js", has(&["function ", "const ", "=> ", "console.log", "let ", "export ", "require(", "===", "document."])),
-        ("typescript", has(&["interface ", ": string", ": number", "export type", "readonly "]) * 2),
-        ("c", has(&["#include", "int main", "printf(", "->", "malloc(", "NULL", "void "])),
-        ("cpp", has(&["std::", "#include <iostream>", "template<", "nullptr", "cout <<", "namespace "])),
-        ("go", has(&["package ", "func ", ":= ", "fmt.", "go func", "chan "])),
-        ("java", has(&["public class", "public static void", "System.out", "private ", "new ", "@Override"])),
-        ("sh", has(&["echo ", "fi\n", "then\n", "$(", "${", "| grep", "sudo ", "export "])),
-        ("css", has(&["{\n", "px;", "color:", "margin:", "padding:", "display:"])),
-        ("sql", has(&["SELECT ", "FROM ", "WHERE ", "INSERT INTO", "CREATE TABLE", "JOIN "])),
-        ("lua", has(&["local ", "function ", "end\n", "then\n", "nil", "~="])),
-        ("toml", has(&["[package]", "[dependencies]", " = \"", "\n["])),
+        (
+            "rust",
+            has(&[
+                "fn ", "let mut ", "impl ", "pub fn", "::", "-> ", "&self", "use std", "println!",
+                "match ",
+            ]),
+        ),
+        (
+            "python",
+            has(&[
+                "def ",
+                "import ",
+                "self.",
+                "elif ",
+                "print(",
+                "__init__",
+                " in range(",
+                "None",
+                "):\n",
+            ]),
+        ),
+        (
+            "js",
+            has(&[
+                "function ",
+                "const ",
+                "=> ",
+                "console.log",
+                "let ",
+                "export ",
+                "require(",
+                "===",
+                "document.",
+            ]),
+        ),
+        (
+            "typescript",
+            has(&[
+                "interface ",
+                ": string",
+                ": number",
+                "export type",
+                "readonly ",
+            ]) * 2,
+        ),
+        (
+            "c",
+            has(&[
+                "#include", "int main", "printf(", "->", "malloc(", "NULL", "void ",
+            ]),
+        ),
+        (
+            "cpp",
+            has(&[
+                "std::",
+                "#include <iostream>",
+                "template<",
+                "nullptr",
+                "cout <<",
+                "namespace ",
+            ]),
+        ),
+        (
+            "go",
+            has(&["package ", "func ", ":= ", "fmt.", "go func", "chan "]),
+        ),
+        (
+            "java",
+            has(&[
+                "public class",
+                "public static void",
+                "System.out",
+                "private ",
+                "new ",
+                "@Override",
+            ]),
+        ),
+        (
+            "sh",
+            has(&[
+                "echo ", "fi\n", "then\n", "$(", "${", "| grep", "sudo ", "export ",
+            ]),
+        ),
+        (
+            "css",
+            has(&["{\n", "px;", "color:", "margin:", "padding:", "display:"]),
+        ),
+        (
+            "sql",
+            has(&[
+                "SELECT ",
+                "FROM ",
+                "WHERE ",
+                "INSERT INTO",
+                "CREATE TABLE",
+                "JOIN ",
+            ]),
+        ),
+        (
+            "lua",
+            has(&["local ", "function ", "end\n", "then\n", "nil", "~="]),
+        ),
+        (
+            "toml",
+            has(&["[package]", "[dependencies]", " = \"", "\n["]),
+        ),
         ("yaml", has(&[":\n  ", "- name:", "---\n"])),
         ("html", has(&["</div>", "<div", "</a>", "class=\"", "</p>"])),
     ];
-    scores.iter().filter(|(_, s)| *s >= 2).max_by_key(|(_, s)| *s).map(|(id, _)| *id).or(Some("code"))
+    scores
+        .iter()
+        .filter(|(_, s)| *s >= 2)
+        .max_by_key(|(_, s)| *s)
+        .map(|(id, _)| *id)
+        .or(Some("code"))
 }
 
-const BLOCK_WORDS: &[&str] = &["def ", "class ", "if ", "elif ", "else", "for ", "while ", "try", "except", "with "];
+const BLOCK_WORDS: &[&str] = &[
+    "def ", "class ", "if ", "elif ", "else", "for ", "while ", "try", "except", "with ",
+];
 
 fn is_list_item(s: &str) -> bool {
     s.starts_with("- ") || s.starts_with("* ") || s.starts_with("• ") || {
@@ -633,10 +874,25 @@ mod tests {
 
     #[test]
     fn colors() {
-        for c in ["#fff", "#ff8800", "#ff880080", "rgb(10, 20, 30)", "rgba(10,20,30,0.5)", "hsl(120, 50%, 50%)", "rgb(10 20 30 / 50%)"] {
+        for c in [
+            "#fff",
+            "#ff8800",
+            "#ff880080",
+            "rgb(10, 20, 30)",
+            "rgba(10,20,30,0.5)",
+            "hsl(120, 50%, 50%)",
+            "rgb(10 20 30 / 50%)",
+        ] {
             assert!(is_color(c), "{c}");
         }
-        for c in ["#ggg", "rgb(", "red", "#12345", "rgb(a, b, c)", "hsl(1, 2, 3)"] {
+        for c in [
+            "#ggg",
+            "rgb(",
+            "red",
+            "#12345",
+            "rgb(a, b, c)",
+            "hsl(1, 2, 3)",
+        ] {
             assert!(!is_color(c), "{c}");
         }
         assert!(is_color("#f80c"), "4 digits is #rgba");
@@ -654,19 +910,37 @@ mod tests {
 
     #[test]
     fn code() {
-        assert_eq!(language("fn main() {\n    println!(\"hi\");\n}\n"), Some("rust"));
-        assert_eq!(language("def f(x):\n    return x + 1\n\nprint(f(2))"), Some("python"));
+        assert_eq!(
+            language("fn main() {\n    println!(\"hi\");\n}\n"),
+            Some("rust")
+        );
+        assert_eq!(
+            language("def f(x):\n    return x + 1\n\nprint(f(2))"),
+            Some("python")
+        );
         assert_eq!(language("#!/bin/bash\necho hi"), Some("sh"));
         assert_eq!(language("{\n  \"a\": 1\n}"), Some("json"));
-        assert_eq!(language("#include <stdio.h>\nint main(void) {\n    printf(\"x\");\n    return 0;\n}"), Some("c"));
+        assert_eq!(
+            language("#include <stdio.h>\nint main(void) {\n    printf(\"x\");\n    return 0;\n}"),
+            Some("c")
+        );
     }
 
     #[test]
     fn prose_is_not_code() {
-        assert_eq!(language("Hello there.\nThis is a normal message, nothing more."), None);
+        assert_eq!(
+            language("Hello there.\nThis is a normal message, nothing more."),
+            None
+        );
         assert_eq!(language("cargo build --release"), None);
-        assert_eq!(language("Список дел:\n- купить хлеб\n  - белый\n  - чёрный\n- позвонить"), None);
-        assert_eq!(language("Первый абзац текста.\n\nВторой абзац (с пояснением).\nИ ещё строка."), None);
+        assert_eq!(
+            language("Список дел:\n- купить хлеб\n  - белый\n  - чёрный\n- позвонить"),
+            None
+        );
+        assert_eq!(
+            language("Первый абзац текста.\n\nВторой абзац (с пояснением).\nИ ещё строка."),
+            None
+        );
     }
 
     fn tmp() -> PathBuf {
@@ -683,7 +957,11 @@ mod tests {
         let mut s = Store::read(&d);
         let _ = std::fs::create_dir_all(s.blobs());
         let b = s.blobs().to_path_buf();
-        let p = |t: &str, at| prepare(&b, "text/plain", t.as_bytes(), false, at).unwrap().unwrap();
+        let p = |t: &str, at| {
+            prepare(&b, "text/plain", t.as_bytes(), false, at)
+                .unwrap()
+                .unwrap()
+        };
         let a = s.add(p("one", 1));
         s.add(p("two", 2));
         s.add(p("three", 3));
@@ -706,7 +984,11 @@ mod tests {
         let mut s = Store::read(&d);
         let _ = std::fs::create_dir_all(s.blobs());
         let long = "ж".repeat(PREVIEW + 10);
-        let id = s.add(prepare(s.blobs(), "text/plain", long.as_bytes(), false, 1).unwrap().unwrap());
+        let id = s.add(
+            prepare(s.blobs(), "text/plain", long.as_bytes(), false, 1)
+                .unwrap()
+                .unwrap(),
+        );
         let e = s.get(id).unwrap().clone();
         assert_eq!(e.text.as_ref().unwrap().chars().count(), PREVIEW);
         assert_eq!(s.full_text(&e).unwrap(), long);
@@ -716,17 +998,45 @@ mod tests {
     #[test]
     fn links_are_text_files_are_files() {
         let b = std::env::temp_dir();
-        let f = prepare(&b, "text/uri-list", b"file:///tmp/a\nfile:///tmp/b\n", false, 1).unwrap().unwrap();
+        let f = prepare(
+            &b,
+            "text/uri-list",
+            b"file:///tmp/a\nfile:///tmp/b\n",
+            false,
+            1,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(f.kind, Kind::Files);
-        let l = prepare(&b, "text/uri-list", b"https://example.org\n", false, 1).unwrap().unwrap();
+        let l = prepare(&b, "text/uri-list", b"https://example.org\n", false, 1)
+            .unwrap()
+            .unwrap();
         assert_ne!(l.kind, Kind::Files);
-        assert!(prepare(&b, "text/plain", b"  \n", false, 1).unwrap().is_none());
+        assert!(prepare(&b, "text/plain", b"  \n", false, 1)
+            .unwrap()
+            .is_none());
     }
 
     #[test]
     fn fuzzy() {
-        let e = |id, t: &str| Entry { id, kind: Kind::Text, mime: "text/plain".into(), text: Some(t.into()), blob: None, hash: id.to_string(), size: 0, pinned: false, created: 0, used: 0, secret: false };
-        let items = [e(1, "hello world"), e(2, "git commit -m fix"), e(3, "Привет, Мир")];
+        let e = |id, t: &str| Entry {
+            id,
+            kind: Kind::Text,
+            mime: "text/plain".into(),
+            text: Some(t.into()),
+            blob: None,
+            hash: id.to_string(),
+            size: 0,
+            pinned: false,
+            created: 0,
+            used: 0,
+            secret: false,
+        };
+        let items = [
+            e(1, "hello world"),
+            e(2, "git commit -m fix"),
+            e(3, "Привет, Мир"),
+        ];
         assert_eq!(filter(items.iter(), "gtcmt").first(), Some(&2));
         assert_eq!(filter(items.iter(), "мир"), vec![3]);
         assert!(filter(items.iter(), "zzz").is_empty());

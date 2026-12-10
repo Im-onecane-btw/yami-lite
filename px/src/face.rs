@@ -11,8 +11,12 @@ use crate::ui::{Action, Ui};
 /// картинка на весь экран с обрезкой краёв (без сглаживания: клетки остаются клетками)
 pub fn cover<A: Action>(ui: &mut Ui<A>, img: &Img, w: i32, h: i32) {
     let k = (w as f32 / img.w.max(1) as f32).max(h as f32 / img.h.max(1) as f32);
-    let (dw, dh) = ((img.w as f32 * k).ceil() as i32, (img.h as f32 * k).ceil() as i32);
-    ui.cv.image_fast(img, R::new((w - dw) / 2, (h - dh) / 2, dw, dh));
+    let (dw, dh) = (
+        (img.w as f32 * k).ceil() as i32,
+        (img.h as f32 * k).ceil() as i32,
+    );
+    ui.cv
+        .image_fast(img, R::new((w - dw) / 2, (h - dh) / 2, dw, dh));
 }
 
 /// вуаль над обоями: в тёмной теме чёрная, в светлой — цветом фона (высветлить). dim — её
@@ -41,7 +45,14 @@ pub fn backdrop<A: Action>(ui: &mut Ui<A>, wall: Option<&Img>, w: i32, h: i32) {
 }
 
 /// то же; baked — вуаль уже впечена в картинку (bake). Без картинки — фон темы под вуалью
-pub fn backdrop_with<A: Action>(ui: &mut Ui<A>, wall: Option<&Img>, w: i32, h: i32, veil: C, baked: bool) {
+pub fn backdrop_with<A: Action>(
+    ui: &mut Ui<A>,
+    wall: Option<&Img>,
+    w: i32,
+    h: i32,
+    veil: C,
+    baked: bool,
+) {
     let t = ui.t;
     match wall {
         Some(img) => {
@@ -52,7 +63,11 @@ pub fn backdrop_with<A: Action>(ui: &mut Ui<A>, wall: Option<&Img>, w: i32, h: i
         }
         None => ui.cv.clear(C(over(t.bg.premul(), veil.premul()))),
     }
-    let line = if t.light { t.text.alpha(0.07) } else { C(0xff000000).alpha(0.18) };
+    let line = if t.light {
+        t.text.alpha(0.07)
+    } else {
+        C(0xff000000).alpha(0.18)
+    };
     for y in (0..h).step_by(4) {
         ui.cv.fill(R::new(0, y, w, 1), line);
     }
@@ -71,11 +86,13 @@ pub fn clock<A: Action>(ui: &mut Ui<A>, w: i32, h: i32) -> i32 {
     // тень-сдвиг на 4 px, как у панелей
     ui.text(big, x + 4, cy + 4, &s, t.blood.fade(0.8));
     ui.text(big, x, cy, &s, t.text);
-    let (day, mon) = ((ui.tr)(RU_DAY_FULL[tm.wday as usize % 7]), (ui.tr)(RU_MON[(tm.mon as usize).clamp(1, 12) - 1]));
+    let (day, mon) = (
+        (ui.tr)(RU_DAY_FULL[tm.wday as usize % 7]),
+        (ui.tr)(RU_MON[(tm.mon as usize).clamp(1, 12) - 1]),
+    );
     // «sábado, 7 de novembro» по-португальски
     let date = format!("{day}, {} {mon}", tm.day);
     let dy = cy + ui.f.line(big) + 6;
     ui.text_center(font::PX24, R::new(0, dy, w, 30), &date, t.text_dim);
     dy + 30
 }
-

@@ -28,7 +28,12 @@ fn cast_of(v: &Value) -> Option<Cast> {
     } else {
         CastTarget::Nothing
     };
-    Some(Cast { id: cast_id(v)?, pid: v["pid"].as_u64().map(|p| p as u32), target, dynamic: v["is_dynamic_target"].as_bool().unwrap_or(false) })
+    Some(Cast {
+        id: cast_id(v)?,
+        pid: v["pid"].as_u64().map(|p| p as u32),
+        target,
+        dynamic: v["is_dynamic_target"].as_bool().unwrap_or(false),
+    })
 }
 
 fn socket() -> Option<String> {
@@ -49,10 +54,15 @@ pub fn request(req: &Value) -> Option<Value> {
 /// в фокусе игра или окно на весь экран: перезапуск шелла и панели подождут (для CLI и
 /// обновлений — у шелла есть свой GameMode)
 pub fn game_focused() -> bool {
-    let Some(v) = request(&json!("FocusedWindow")) else { return false };
+    let Some(v) = request(&json!("FocusedWindow")) else {
+        return false;
+    };
     let w = &v["Ok"]["FocusedWindow"];
     let id = w["app_id"].as_str().unwrap_or("");
-    id.starts_with("steam_app_") || id == "gamescope" || id.ends_with(".exe") || w["is_fullscreen"].as_bool().unwrap_or(false)
+    id.starts_with("steam_app_")
+        || id == "gamescope"
+        || id.ends_with(".exe")
+        || w["is_fullscreen"].as_bool().unwrap_or(false)
 }
 
 /// нить: читает поток событий, при обрыве переподключается
@@ -100,16 +110,26 @@ pub fn exec(a: &Do) {
         Do::Close(id) => action(json!({"CloseWindow": {"id": id}})),
         Do::FocusOutput(o) => action(json!({"FocusMonitor": {"output": o}})),
         Do::FocusWs(ws) => action(json!({"FocusWorkspace": {"reference": {"Id": ws.id}}})),
-        Do::WsStep(up) => action(if *up { json!({"FocusWorkspaceUp": {}}) } else { json!({"FocusWorkspaceDown": {}}) }),
-        Do::MoveToWs(id, ws) => action(json!({"MoveWindowToWorkspace": {"window_id": id, "reference": {"Id": ws.id}, "focus": false}})),
+        Do::WsStep(up) => action(if *up {
+            json!({"FocusWorkspaceUp": {}})
+        } else {
+            json!({"FocusWorkspaceDown": {}})
+        }),
+        Do::MoveToWs(id, ws) => action(
+            json!({"MoveWindowToWorkspace": {"window_id": id, "reference": {"Id": ws.id}, "focus": false}}),
+        ),
         // на последний стол этого монитора, он у niri всегда пустой
-        Do::Minimize { id, last } => action(json!({"MoveWindowToWorkspace": {"window_id": id, "reference": {"Index": last}, "focus": false}})),
+        Do::Minimize { id, last } => action(
+            json!({"MoveWindowToWorkspace": {"window_id": id, "reference": {"Index": last}, "focus": false}}),
+        ),
         Do::Restore { id, ws, .. } => {
             let to = match ws {
                 Some(ws) => json!({"Id": ws.id}),
                 None => json!({"Index": 1}),
             };
-            action(json!({"MoveWindowToWorkspace": {"window_id": id, "reference": to, "focus": false}}));
+            action(
+                json!({"MoveWindowToWorkspace": {"window_id": id, "reference": to, "focus": false}}),
+            );
             action(json!({"FocusWindow": {"id": id}}));
         }
         Do::Maximize { id, floating } => {
@@ -144,7 +164,8 @@ pub fn exec(a: &Do) {
 
 fn parse_win(v: &Value) -> Win {
     let l = &v["layout"];
-    let pair = |x: &Value| -> Option<(f64, f64)> { Some((x.get(0)?.as_f64()?, x.get(1)?.as_f64()?)) };
+    let pair =
+        |x: &Value| -> Option<(f64, f64)> { Some((x.get(0)?.as_f64()?, x.get(1)?.as_f64()?)) };
     Win {
         id: v["id"].as_u64().unwrap_or(0),
         title: v["title"].as_str().unwrap_or("").to_string(),
@@ -154,9 +175,15 @@ fn parse_win(v: &Value) -> Win {
         focused: v["is_focused"].as_bool().unwrap_or(false),
         urgent: v["is_urgent"].as_bool().unwrap_or(false),
         ts: ts_of(&v["focus_timestamp"]),
+        pid: v["pid"].as_u64().unwrap_or(0) as u32,
         layout: Layout {
             size: pair(&l["tile_size"]).unwrap_or((0.0, 0.0)),
-            col: l["pos_in_scrolling_layout"].get(0).and_then(|c| Some((c.as_u64()? as u32, l["pos_in_scrolling_layout"][1].as_u64()? as u32))),
+            col: l["pos_in_scrolling_layout"].get(0).and_then(|c| {
+                Some((
+                    c.as_u64()? as u32,
+                    l["pos_in_scrolling_layout"][1].as_u64()? as u32,
+                ))
+            }),
         },
     }
 }
@@ -182,16 +209,27 @@ impl Wm {
     pub fn handle(&mut self, ev: Raw) -> Vec<Ev> {
         let mut out = vec![Ev::Changed];
         let Value::Object(m) = ev else { return out };
-        let Some((k, d)) = m.into_iter().next() else { return out };
+        let Some((k, d)) = m.into_iter().next() else {
+            return out;
+        };
         match k.as_str() {
             "WorkspacesChanged" => {
-                self.ws = d["workspaces"].as_array().map(|a| a.iter().map(parse_ws).collect()).unwrap_or_default();
-                self.ws.sort_by(|a, b| a.output.cmp(&b.output).then(a.idx.cmp(&b.idx)));
+                self.ws = d["workspaces"]
+                    .as_array()
+                    .map(|a| a.iter().map(parse_ws).collect())
+                    .unwrap_or_default();
+                self.ws
+                    .sort_by(|a, b| a.output.cmp(&b.output).then(a.idx.cmp(&b.idx)));
             }
             "WorkspaceActivated" => {
                 let id = d["id"].as_u64().unwrap_or(0);
                 let focused = d["focused"].as_bool().unwrap_or(false);
-                if let Some(out) = self.ws.iter().find(|w| w.id == id).map(|w| w.output.clone()) {
+                if let Some(out) = self
+                    .ws
+                    .iter()
+                    .find(|w| w.id == id)
+                    .map(|w| w.output.clone())
+                {
                     for w in self.ws.iter_mut() {
                         if w.output == out {
                             w.active = w.id == id;
@@ -209,7 +247,10 @@ impl Wm {
                 }
             }
             "WindowsChanged" => {
-                self.wins = d["windows"].as_array().map(|a| a.iter().map(parse_win).collect()).unwrap_or_default();
+                self.wins = d["windows"]
+                    .as_array()
+                    .map(|a| a.iter().map(parse_win).collect())
+                    .unwrap_or_default();
             }
             "WindowOpenedOrChanged" => {
                 let w = parse_win(&d["window"]);
@@ -264,7 +305,14 @@ impl Wm {
             }
             "KeyboardLayoutsChanged" => {
                 let k = &d["keyboard_layouts"];
-                self.kb_names = k["names"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.kb_names = k["names"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|s| s.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 self.kb_idx = k["current_idx"].as_u64().unwrap_or(0) as usize;
             }
             "KeyboardLayoutSwitched" => {
@@ -273,7 +321,10 @@ impl Wm {
             }
             // весь список — в начале потока, дальше по одному: начался (или сменился) и кончился
             "CastsChanged" => {
-                self.casts = d["casts"].as_array().map(|a| a.iter().filter_map(cast_of).collect()).unwrap_or_default();
+                self.casts = d["casts"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(cast_of).collect())
+                    .unwrap_or_default();
                 self.casting = !self.casts.is_empty();
             }
             "CastStartedOrChanged" => {

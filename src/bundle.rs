@@ -14,11 +14,42 @@ const FORMAT: &str = "yami-bundle";
 /// ключи вида (camelCase, как в settings.json)
 fn is_look(k: &str) -> bool {
     const EXACT: &[&str] = &[
-        "accent", "palette", "tint", "light", "glass", "lift", "inner", "dim", "blurShell", "animations", "animSpeed", "animClose", "reveal", "revealGrain", "scanlines", "iconPixel", "iconTint",
-        "cpuStyle", "tempStyle", "trayMode", "clockDate", "clockSeconds", "taskWidth", "widgets", "widgetContrast", "mediaViz", "mediaView",
+        "accent",
+        "palette",
+        "tint",
+        "light",
+        "style",
+        "glass",
+        "lift",
+        "inner",
+        "dim",
+        "blurShell",
+        "animations",
+        "animSpeed",
+        "animClose",
+        "reveal",
+        "revealGrain",
+        "scanlines",
+        "iconPixel",
+        "iconTint",
+        "cpuStyle",
+        "tempStyle",
+        "trayMode",
+        "clockDate",
+        "clockSeconds",
+        "taskWidth",
+        "widgets",
+        "widgetContrast",
+        "mediaViz",
+        "mediaView",
     ];
     // barOutputs, dockPins, wallDir — имена экранов, программы и папки этой машины
-    EXACT.contains(&k) || ((k.starts_with("bar") || k.starts_with("wall") || k.starts_with("font") || k.starts_with("dock")) && !matches!(k, "dockPins" | "wallpaper" | "wallDir" | "barOutputs"))
+    EXACT.contains(&k)
+        || ((k.starts_with("bar")
+            || k.starts_with("wall")
+            || k.starts_with("font")
+            || k.starts_with("dock"))
+            && !matches!(k, "dockPins" | "wallpaper" | "wallDir" | "barOutputs"))
 }
 
 // ── base64 (RFC 4648; crate ради 40 строк не нужен) ───────────────────────────
@@ -27,7 +58,9 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 pub fn b64(d: &[u8]) -> String {
     let mut s = String::with_capacity(d.len().div_ceil(3) * 4);
     for c in d.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         for i in 0..4 {
             if i <= c.len() {
                 s.push(B64[(n >> (18 - 6 * i) & 63) as usize] as char);
@@ -59,7 +92,11 @@ pub fn unb64(s: &str) -> Option<Vec<u8>> {
 }
 
 fn settings_value() -> Map<String, Value> {
-    std::fs::read_to_string(settings_path()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    std::fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
 }
 
 /// картинка обоев в файл (подготовленная шеллом копия не нужна: она делается заново)
@@ -80,8 +117,16 @@ fn wall_entry(set: &Map<String, Value>) -> Option<Value> {
 /// тема из текущих настроек: все ключи вида (и те, которых в файле ещё нет) и картинка обоев.
 /// Через текст, не to_value: f32 там становится f64 (0.78 → 0.7799999713897705)
 fn bundle() -> Value {
-    let set = serde_json::to_string(&crate::config::Settings::load()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_else(settings_value);
-    let s: Map<String, Value> = set.iter().filter(|(k, _)| is_look(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let set = serde_json::to_string(&crate::config::Settings::load())
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_else(settings_value);
+    let s: Map<String, Value> = set
+        .iter()
+        .filter(|(k, _)| is_look(k))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
     let mut b = json!({ "format": FORMAT, "version": 1, "kind": "theme", "yami": env!("CARGO_PKG_VERSION"), "settings": s });
     if let Some(w) = wall_entry(&set) {
         b["wallpaper"] = w;
@@ -93,10 +138,20 @@ const MAX_FILE: u64 = 64 << 20;
 
 /// файл yami: не больше 64 МБ, JSON нашего формата
 fn load(file: &Path) -> Result<Value, String> {
-    if std::fs::metadata(file).map(|m| m.len() > MAX_FILE).unwrap_or(false) {
-        return Err(crate::tf!("слишком большой файл: {}", "file too large: {}", file.display()));
+    if std::fs::metadata(file)
+        .map(|m| m.len() > MAX_FILE)
+        .unwrap_or(false)
+    {
+        return Err(crate::tf!(
+            "слишком большой файл: {}",
+            "file too large: {}",
+            file.display()
+        ));
     }
-    let b: Value = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| crate::tf!("не читается: {}", "cannot read: {}", file.display()))?;
+    let b: Value = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .ok_or_else(|| crate::tf!("не читается: {}", "cannot read: {}", file.display()))?;
     if b["format"] != FORMAT {
         return Err(crate::tf!("это не тема yami", "not a yami theme"));
     }
@@ -109,7 +164,11 @@ pub fn themes_dir() -> PathBuf {
 
 /// имя темы (оно же имя файла): буквы, цифры, пробел, «-», «_»; не больше 40 знаков
 pub fn theme_name(s: &str) -> String {
-    let n: String = s.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(40).collect();
+    let n: String = s
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " -_".contains(*c))
+        .take(40)
+        .collect();
     n.trim().to_string()
 }
 
@@ -121,8 +180,10 @@ fn theme_path(name: &str) -> Option<PathBuf> {
 /// файл темы из библиотеки: карточка зовёт его по имени файла, а файл, положенный руками, может
 /// зваться иначе, чем дал бы theme_name («Nord (dark).json»): сначала как есть, потом очищенное
 fn theme_file(name: &str) -> Option<PathBuf> {
-    let raw = (!name.is_empty() && !name.contains('/') && !name.starts_with('.')).then(|| themes_dir().join(format!("{name}.json")));
-    raw.filter(|p| p.is_file()).or_else(|| theme_path(name).filter(|p| p.is_file()))
+    let raw = (!name.is_empty() && !name.contains('/') && !name.starts_with('.'))
+        .then(|| themes_dir().join(format!("{name}.json")));
+    raw.filter(|p| p.is_file())
+        .or_else(|| theme_path(name).filter(|p| p.is_file()))
 }
 
 /// карточка темы для настроек: имя, цвет акцента, светлая ли, есть ли своя картинка
@@ -137,7 +198,13 @@ pub struct Card {
 /// цвет акцента темы: свой (#rrggbb) или пресета палитры
 fn accent_of(s: &Value) -> u32 {
     let own = s["accent"].as_str().and_then(yami_px::theme::parse_hex);
-    own.or_else(|| yami_px::theme::PRESETS.iter().find(|p| Some(p.id) == s["palette"].as_str()).map(|p| p.accent)).unwrap_or(yami_px::theme::PRESETS[0].accent)
+    own.or_else(|| {
+        yami_px::theme::PRESETS
+            .iter()
+            .find(|p| Some(p.id) == s["palette"].as_str())
+            .map(|p| p.accent)
+    })
+    .unwrap_or(yami_px::theme::PRESETS[0].accent)
 }
 
 /// что карточке нужно из файла темы: картинку обоев (base64, мегабайты) разбор пропускает, не собирая
@@ -156,18 +223,28 @@ struct Head {
 /// сохранённые темы в естественном порядке имён (не больше 48). Файлы с картинкой весят мегабайты:
 /// шелл зовёт это из нити, файл читается потоком, без копии в памяти
 pub fn cards() -> Vec<Card> {
-    let Ok(rd) = std::fs::read_dir(themes_dir()) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(themes_dir()) else {
+        return vec![];
+    };
     let mut v: Vec<Card> = rd
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == "json"))
         .filter_map(|p| {
             let name = p.file_stem()?.to_str()?.to_string();
-            let f = std::fs::File::open(&p).ok().filter(|f| f.metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE))?;
+            let f = std::fs::File::open(&p).ok().filter(|f| {
+                f.metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE)
+            })?;
             let b: Head = serde_json::from_reader(std::io::BufReader::new(f)).ok()?;
             (b.format == FORMAT && b.kind == "theme").then_some(())?;
             let s = &b.settings;
-            Some(Card { name, accent: accent_of(s), light: s["light"].as_bool().unwrap_or(false), wall: b.wallpaper.is_some() })
+            Some(Card {
+                name,
+                accent: accent_of(s),
+                light: s["light"].as_bool().unwrap_or(false),
+                wall: b.wallpaper.is_some(),
+            })
         })
         .collect();
     v.sort_by(|a, b| yami_px::paths::natural(&a.name.to_lowercase(), &b.name.to_lowercase()));
@@ -190,17 +267,31 @@ fn same(p: &Path, b: &Value) -> bool {
 /// иначе свободное имя: name, name-2, name-3… (та же тема под этим именем — её имя)
 fn put(name: &str, b: &mut Value, overwrite: bool) -> Result<String, String> {
     let base = theme_name(name);
-    let base = if base.is_empty() { "theme".to_string() } else { base };
+    let base = if base.is_empty() {
+        "theme".to_string()
+    } else {
+        base
+    };
     let n = if overwrite {
         base
     } else {
-        (1..200).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|n| theme_path(n).is_some_and(|p| !p.exists() || same(&p, b))).unwrap_or(base)
+        (1..200)
+            .map(|n| {
+                if n == 1 {
+                    base.clone()
+                } else {
+                    format!("{base}-{n}")
+                }
+            })
+            .find(|n| theme_path(n).is_some_and(|p| !p.exists() || same(&p, b)))
+            .unwrap_or(base)
     };
     b["name"] = Value::String(n.clone());
     let text = serde_json::to_string_pretty(&*b).unwrap_or_default() + "\n";
     let p = theme_path(&n).ok_or_else(|| crate::tf!("нужно имя темы", "a theme needs a name"))?;
     std::fs::create_dir_all(themes_dir()).map_err(|e| e.to_string())?;
-    write_atomic(&p, &text).map_err(|_| crate::tf!("не могу записать {}", "cannot write {}", p.display()))?;
+    write_atomic(&p, &text)
+        .map_err(|_| crate::tf!("не могу записать {}", "cannot write {}", p.display()))?;
     Ok(n)
 }
 
@@ -209,19 +300,33 @@ fn put(name: &str, b: &mut Value, overwrite: bool) -> Result<String, String> {
 pub fn save(name: &str) -> Result<String, String> {
     let mut b = bundle();
     let s = &b["settings"];
-    let auto = format!("{}-{}", if s["accent"].as_str().unwrap_or("").is_empty() { s["palette"].as_str().unwrap_or("theme") } else { "custom" }, if s["light"].as_bool() == Some(true) { "light" } else { "dark" });
+    let auto = format!(
+        "{}-{}",
+        if s["accent"].as_str().unwrap_or("").is_empty() {
+            s["palette"].as_str().unwrap_or("theme")
+        } else {
+            "custom"
+        },
+        if s["light"].as_bool() == Some(true) {
+            "light"
+        } else {
+            "dark"
+        }
+    );
     let given = !theme_name(name).is_empty();
     put(if given { name } else { &auto }, &mut b, given)
 }
 
 pub fn remove(name: &str) -> Result<(), String> {
-    let p = theme_file(name).ok_or_else(|| crate::tf!("нет такой темы: {}", "no such theme: {}", name))?;
+    let p = theme_file(name)
+        .ok_or_else(|| crate::tf!("нет такой темы: {}", "no such theme: {}", name))?;
     std::fs::remove_file(p).map_err(|e| e.to_string())
 }
 
 /// применить тему из библиотеки (шелл: молча, ответ — ошибкой)
 pub fn apply(name: &str) -> Result<(), String> {
-    let p = theme_file(name).ok_or_else(|| crate::tf!("нет такой темы: {}", "no such theme: {}", name))?;
+    let p = theme_file(name)
+        .ok_or_else(|| crate::tf!("нет такой темы: {}", "no such theme: {}", name))?;
     let b = load(&p)?;
     let mut set = settings_value();
     for (k, v) in b["settings"].as_object().into_iter().flatten() {
@@ -230,13 +335,23 @@ pub fn apply(name: &str) -> Result<(), String> {
         }
     }
     // своя картинка — в папку обоев; темы без картинки — пиксельные обои из её палитры
-    let wall = b.get("wallpaper").and_then(|w| Some((w["name"].as_str()?, w["data"].as_str().and_then(unb64)?))).and_then(|(n, d)| wall_file(n, &d));
-    set.insert("wallpaper".into(), Value::String(wall.map(|p| p.to_string_lossy().to_string()).unwrap_or_default()));
+    let wall = b
+        .get("wallpaper")
+        .and_then(|w| Some((w["name"].as_str()?, w["data"].as_str().and_then(unb64)?)))
+        .and_then(|(n, d)| wall_file(n, &d));
+    set.insert(
+        "wallpaper".into(),
+        Value::String(
+            wall.map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default(),
+        ),
+    );
     // через Settings: чужие строки чистятся (sanitize), негодные значения — по умолчанию
     let raw = serde_json::to_string(&Value::Object(set)).unwrap_or_default();
     let mut merged = crate::config::Settings::lenient(&raw);
     merged.sanitize();
-    write_atomic(&settings_path(), &merged.to_json()).map_err(|_| crate::tf!("не могу записать настройки", "cannot write the settings"))
+    write_atomic(&settings_path(), &merged.to_json())
+        .map_err(|_| crate::tf!("не могу записать настройки", "cannot write the settings"))
 }
 
 /// картинка обоев из темы → ~/.local/share/yami-lite/wallpapers: имя — только имя файла (без пути и
@@ -252,12 +367,27 @@ fn wall_file(name: &str, data: &[u8]) -> Option<PathBuf> {
     } else {
         return None;
     };
-    let stem: String = Path::new(name).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default().chars().filter(|c| c.is_alphanumeric() || "._- ".contains(*c)).take(64).collect();
+    let stem: String = Path::new(name)
+        .file_stem()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || "._- ".contains(*c))
+        .take(64)
+        .collect();
     let stem = stem.trim_start_matches('.').trim();
     let stem = if stem.is_empty() { "wallpaper" } else { stem };
     let dir = crate::config::data_dir().join("yami-lite/wallpapers");
     std::fs::create_dir_all(&dir).ok()?;
-    let p = (0..100).map(|n| dir.join(if n == 0 { format!("{stem}.{ext}") } else { format!("{stem}-{n}.{ext}") })).find(|p| std::fs::read(p).map(|d| d == data).unwrap_or(true))?;
+    let p = (0..100)
+        .map(|n| {
+            dir.join(if n == 0 {
+                format!("{stem}.{ext}")
+            } else {
+                format!("{stem}-{n}.{ext}")
+            })
+        })
+        .find(|p| std::fs::read(p).map(|d| d == data).unwrap_or(true))?;
     if !p.exists() {
         std::fs::write(&p, data).ok()?;
     }
@@ -287,21 +417,67 @@ pub fn run(y: &Sty, cmd: &str, args: &[&str]) -> i32 {
             y.section(&crate::tf!("темы", "themes"));
             println!("   {}", y.dim(&themes_dir().display().to_string()));
             if list.is_empty() {
-                println!("   {}", y.dim(&crate::tf!("пусто: yami-lite theme save ИМЯ сохранит текущий вид", "empty: yami-lite theme save NAME keeps the current look")));
+                println!(
+                    "   {}",
+                    y.dim(&crate::tf!(
+                        "пусто: yami-lite theme save ИМЯ сохранит текущий вид",
+                        "empty: yami-lite theme save NAME keeps the current look"
+                    ))
+                );
             }
             for c in &list {
-                println!("   {} {}{}", y.bold(&c.name), y.dim(&format!("#{:06x} {}", c.accent, if c.light { "light" } else { "dark" })), if c.wall { y.dim(&crate::tf!(" + обои", " + wallpaper")) } else { String::new() });
+                println!(
+                    "   {} {}{}",
+                    y.bold(&c.name),
+                    y.dim(&format!(
+                        "#{:06x} {}",
+                        c.accent,
+                        if c.light { "light" } else { "dark" }
+                    )),
+                    if c.wall {
+                        y.dim(&crate::tf!(" + обои", " + wallpaper"))
+                    } else {
+                        String::new()
+                    }
+                );
             }
             println!();
             0
         }
-        "save" => report(y, save(&name).map(|n| format!("{n} → {}", y.dim(&themes_dir().display().to_string())))),
-        "apply" if !name.is_empty() => report(y, apply(&name).map(|_| crate::tf!("{} — шелл перечитает сам", "{}: the shell reloads by itself", name))),
-        "remove" if !name.is_empty() => report(y, remove(&name).map(|_| crate::tf!("{} удалена", "{} removed", name))),
+        "save" => report(
+            y,
+            save(&name).map(|n| format!("{n} → {}", y.dim(&themes_dir().display().to_string()))),
+        ),
+        "apply" if !name.is_empty() => report(
+            y,
+            apply(&name).map(|_| {
+                crate::tf!(
+                    "{} — шелл перечитает сам",
+                    "{}: the shell reloads by itself",
+                    name
+                )
+            }),
+        ),
+        "remove" if !name.is_empty() => report(
+            y,
+            remove(&name).map(|_| crate::tf!("{} удалена", "{} removed", name)),
+        ),
         _ => {
             y.section("yami-lite theme");
-            y.row("theme save [NAME]", &crate::tf!("текущий вид — в свои темы", "keep the current look in your themes"));
-            y.row("theme list | apply NAME | remove NAME", &crate::tf!("свои темы: список, применить, удалить", "your themes: list, apply, remove"));
+            y.row(
+                "theme save [NAME]",
+                &crate::tf!(
+                    "текущий вид — в свои темы",
+                    "keep the current look in your themes"
+                ),
+            );
+            y.row(
+                "theme list | apply NAME | remove NAME",
+                &crate::tf!(
+                    "свои темы: список, применить, удалить",
+                    "your themes: list, apply, remove"
+                ),
+            );
             println!();
             2
         }
@@ -312,15 +488,31 @@ pub fn run(y: &Sty, cmd: &str, args: &[&str]) -> i32 {
 mod tests {
     #[test]
     fn base64_round_trip() {
-        for d in [&b""[..], b"f", b"fo", b"foo", b"foob", b"fooba", b"foobar", &[0, 255, 128, 7]] {
+        for d in [
+            &b""[..],
+            b"f",
+            b"fo",
+            b"foo",
+            b"foob",
+            b"fooba",
+            b"foobar",
+            &[0, 255, 128, 7],
+        ] {
             assert_eq!(super::unb64(&super::b64(d)).unwrap(), d);
         }
         assert_eq!(super::b64(b"foobar"), "Zm9vYmFy");
     }
     #[test]
     fn keys() {
-        assert!(super::is_look("barLeft") && super::is_look("light") && super::is_look("fontShell"));
-        assert!(!super::is_look("launcherCmd") && !super::is_look("dockPins") && !super::is_look("wallDir") && !super::is_look("wallpaper"));
+        assert!(
+            super::is_look("barLeft") && super::is_look("light") && super::is_look("fontShell")
+        );
+        assert!(
+            !super::is_look("launcherCmd")
+                && !super::is_look("dockPins")
+                && !super::is_look("wallDir")
+                && !super::is_look("wallpaper")
+        );
         assert_eq!(super::theme_name(" ash/../dark: 2 "), "ashdark 2");
     }
 }

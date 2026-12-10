@@ -16,18 +16,42 @@ impl App {
         // всплывашки, меню и окна открываются отовсюду: плашка обзора сверяется с ними перед кадром
         self.ovmedia_sync();
         // окно на весь экран (игра): что под ним, не рисуем — останется грязным до выхода из него
-        let covered = if self.st.game.fullscreen { Some(self.focus_out()) } else { None };
+        let covered = if self.st.game.fullscreen {
+            Some(self.focus_out())
+        } else {
+            None
+        };
         // в обзоре окно уже не на весь экран: кайма в его фоне видна
         let overview = self.st.wm.overview;
         // бар поднят поверх полноэкранного (peek.rs) — виден, рисуется
         let peek = self.st.peek.on;
-        let under = |s: &Surf| covered.as_deref() == Some(s.output.as_str()) && ((s.kind == SKind::Bar && !peek) || matches!(s.kind, SKind::Widget(_) | SKind::Dock | SKind::Wall) || (matches!(s.kind, SKind::Edge) && !overview));
+        let under = |s: &Surf| {
+            covered.as_deref() == Some(s.output.as_str())
+                && ((s.kind == SKind::Bar && !peek)
+                    || matches!(s.kind, SKind::Widget(_) | SKind::Dock | SKind::Wall)
+                    || (matches!(s.kind, SKind::Edge) && !overview))
+        };
         // всплывашка перерисовывается — значит, её данные поменялись, и размер (строки сетей, устройств,
         // программ трея, время трека) мог тоже; resize_popup ничего не делает, если он тот же
-        if self.surfs.values().any(|s| s.kind == SKind::Popup && s.dirty && !s.closing) {
+        if self
+            .surfs
+            .values()
+            .any(|s| s.kind == SKind::Popup && s.dirty && !s.closing)
+        {
             self.resize_popup();
         }
-        let mut ids: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.dirty && s.configured && !s.frame_pending && !under(s) && !matches!(s.kind, SKind::Snow | SKind::Atmo)).map(|(i, _)| *i).collect();
+        let mut ids: Vec<u32> = self
+            .surfs
+            .iter()
+            .filter(|(_, s)| {
+                s.dirty
+                    && s.configured
+                    && !s.frame_pending
+                    && !under(s)
+                    && !matches!(s.kind, SKind::Snow | SKind::Atmo)
+            })
+            .map(|(i, _)| *i)
+            .collect();
         // обои отложены в копии (wall_park): поверхность обоев ждёт полную картинку
         if self.st.wall_parked && ids.iter().any(|i| self.surfs[i].kind == SKind::Wall) {
             self.wall_need();
@@ -46,7 +70,9 @@ impl App {
     }
 
     pub(crate) fn draw(&mut self, id: u32) {
-        let Some(mut s) = self.surfs.remove(&id) else { return };
+        let Some(mut s) = self.surfs.remove(&id) else {
+            return;
+        };
         s.dirty = false;
         if s.fresh {
             s.fresh = false;
@@ -59,8 +85,14 @@ impl App {
             self.surfs.insert(id, s);
             return;
         }
-        // HiDPI: буфер в физических пикселях, холст — логический, потом увеличение
-        let (pw, ph) = if scaled || s.viewport.is_none() || s.scale == 1.0 { (bw, bh) } else { crate::gfx::phys(bw, bh, s.scale) };
+        // HiDPI: буфер в физических пикселях, холст — логический, потом увеличение. Застывший экран
+        // скриншота — не пиксель-арт: буфер логический, растягивает композитор
+        let (pw, ph) = if scaled || s.viewport.is_none() || s.scale == 1.0 || s.kind == SKind::Snap
+        {
+            (bw, bh)
+        } else {
+            crate::gfx::phys(bw, bh, s.scale)
+        };
         let up = (pw, ph) != (bw, bh);
         let need = (pw * ph * 4) as usize;
         if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
@@ -70,7 +102,8 @@ impl App {
             self.surfs.insert(id, s);
             return;
         };
-        let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888) else {
+        let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)
+        else {
             self.surfs.insert(id, s);
             return;
         };
@@ -84,7 +117,11 @@ impl App {
             unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) }
         };
         let ptr = self.ptr.filter(|p| p.0 == id).map(|p| (p.1, p.2));
-        let down = self.press.as_ref().map(|p| p.sid == id && p.button == 0x110).unwrap_or(false);
+        let down = self
+            .press
+            .as_ref()
+            .map(|p| p.sid == id && p.button == 0x110)
+            .unwrap_or(false);
         let mut done_closing = false;
         let band = (s.kind == SKind::Edge).then(|| crate::edge::thick(&self.st).min(bh / 2));
         let blur: Vec<R>;
@@ -92,7 +129,11 @@ impl App {
             let mut ui = Ui {
                 cv: Canvas::new(buf, bw, bh),
                 // виджеты стола — своим шрифтом (fontWidgets)
-                f: if matches!(s.kind, SKind::Widget(_) | SKind::WallClock) { &mut self.res.wfonts } else { &mut self.res.fonts },
+                f: if matches!(s.kind, SKind::Widget(_) | SKind::WallClock) {
+                    &mut self.res.wfonts
+                } else {
+                    &mut self.res.fonts
+                },
                 ic: &mut self.res.icons,
                 t: self.st.t,
                 zones: vec![],
@@ -115,7 +156,17 @@ impl App {
             // появление: пиксельное проявление по Байеру + плавное всплытие
             let (k, finished) = match s.kind {
                 // бар тоже проявляется и рассыпается: смена бар ↔ островок, автоскрытие
-                SKind::Modal | SKind::Popup | SKind::Menu | SKind::Dim | SKind::Catcher | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::Bar | SKind::OvMedia => {
+                SKind::Modal
+                | SKind::Popup
+                | SKind::Menu
+                | SKind::Dim
+                | SKind::Catcher
+                | SKind::Osd
+                | SKind::EditBar
+                | SKind::Widget(_)
+                | SKind::Dock
+                | SKind::Bar
+                | SKind::OvMedia => {
                     let dur = match s.kind {
                         SKind::Bar => 200.0,
                         SKind::Dock => 200.0,
@@ -132,9 +183,19 @@ impl App {
                 _ => (1.0, true),
             };
             // лаунчер с выключенными анимациями (launcher.view.animations): сразу целиком
-            let (k, finished) = if s.anchor_side.starts_with("launcher") && !crate::launcher::view(st).anim { (if s.closing { 0.0 } else { 1.0 }, true) } else { (k, finished) };
+            let (k, finished) =
+                if s.anchor_side.starts_with("launcher") && !crate::launcher::view(st).anim {
+                    (if s.closing { 0.0 } else { 1.0 }, true)
+                } else {
+                    (k, finished)
+                };
             // островок свернулся сам (island::draw_panel): поверхность уходит без своего растворения
-            let (k, finished) = if s.closing && s.kind == SKind::Popup && s.anchor_side == "island" { (0.0, true) } else { (k, finished) };
+            let (k, finished) = if s.closing && s.kind == SKind::Popup && s.anchor_side == "island"
+            {
+                (0.0, true)
+            } else {
+                (k, finished)
+            };
             if !finished {
                 ui.anim = true;
             }
@@ -151,7 +212,11 @@ impl App {
                 SKind::Menu => 4,
                 _ => 0,
             };
-            ui.cv.opacity = if island && !s.closing { 1.0 } else { (0.35 + 0.65 * k).min(1.0) };
+            ui.cv.opacity = if island && !s.closing {
+                1.0
+            } else {
+                (0.35 + 0.65 * k).min(1.0)
+            };
             ui.cv.oy = rise - ((1.0 - k) * rise as f32).round() as i32;
             let (w, h) = (s.w, s.h - rise);
             // закрывается: последний кадр (снят со всплытием rise) — с тем же погружением
@@ -166,10 +231,16 @@ impl App {
                 SKind::WallClock => crate::wallclock::draw(&mut ui, st, w, h),
                 SKind::Halo => crate::halo::draw(&mut ui, st, w, h),
                 SKind::WallObj => crate::wallobj::draw(&mut ui, st, w, h),
-                SKind::Bar => s.input = crate::bar::draw(&mut ui, st, &s.output, w, h).map(|r| vec![r]),
+                SKind::Bar => {
+                    s.input = crate::bar::draw(&mut ui, st, &s.output, w, h).map(|r| vec![r])
+                }
                 SKind::Dim => {
                     // затемнение цветом фона темы, а не чёрным: стол остаётся виден
-                    let a = if st.modal == Some(crate::app::Modal::Walls) { st.set.dim * 0.7 } else { st.set.dim };
+                    let a = if st.modal == Some(crate::app::Modal::Walls) {
+                        st.set.dim * 0.7
+                    } else {
+                        st.set.dim
+                    };
                     ui.cv.opacity = 1.0;
                     ui.cv.oy = 0;
                     ui.cv.clear(st.t.bg.alpha(a * k));
@@ -197,7 +268,9 @@ impl App {
                 SKind::Popup => crate::popups::draw(&mut ui, st, w, h),
                 SKind::Menu => s.input = crate::menu::draw(&mut ui, st, w, h).map(|r| vec![r]),
                 // ввод — только над живыми карточками: поля под въезд и распадающиеся — насквозь
-                SKind::Notifs => s.input = Some(crate::notif::draw(&mut ui, st, w, h).into_iter().collect()),
+                SKind::Notifs => {
+                    s.input = Some(crate::notif::draw(&mut ui, st, w, h).into_iter().collect())
+                }
                 SKind::Osd => crate::notif::draw_osd(&mut ui, st, w, h),
                 SKind::Widget(wid) => crate::widgets::draw(&mut ui, st, *wid, w, h),
                 SKind::EditBar => crate::widgets::draw_editbar(&mut ui, st, w, h),
@@ -208,11 +281,41 @@ impl App {
                 SKind::OvMedia => crate::ovmedia::draw(&mut ui, st, w, h),
                 // снег рисует себя сам (snow.rs)
                 SKind::Snow | SKind::Atmo => {}
+                SKind::Snap => crate::snap::draw(&mut ui, st, &s.output, w, h),
             }
             // готовый кадр панели — для анимации закрытия (без проявления: оно наложится заново)
-            let keep = !s.closing && finished && matches!(s.kind, SKind::Modal | SKind::Popup | SKind::Menu | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::Bar | SKind::OvMedia);
+            let keep = !s.closing
+                && finished
+                && matches!(
+                    s.kind,
+                    SKind::Modal
+                        | SKind::Popup
+                        | SKind::Menu
+                        | SKind::Osd
+                        | SKind::EditBar
+                        | SKind::Widget(_)
+                        | SKind::Dock
+                        | SKind::Bar
+                        | SKind::OvMedia
+                );
             // развёртка — только панели, не обои; у снимка она уже есть
-            if st.set.scanlines && snap.is_none() && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::WallClock | SKind::Halo | SKind::WallObj | SKind::EditGrid | SKind::DockEdge | SKind::PeekEdge | SKind::Edge) {
+            if st.set.scanlines
+                && snap.is_none()
+                && !matches!(
+                    s.kind,
+                    SKind::Dim
+                        | SKind::Catcher
+                        | SKind::Wall
+                        | SKind::WallClock
+                        | SKind::Halo
+                        | SKind::WallObj
+                        | SKind::EditGrid
+                        | SKind::DockEdge
+                        | SKind::PeekEdge
+                        | SKind::Edge
+                        | SKind::Snap
+                )
+            {
                 ui.cv.scanlines(if st.t.light { 0.06 } else { 0.22 });
             }
             if keep {
@@ -220,14 +323,21 @@ impl App {
                 let px = &ui.cv.buf[..(bw * bh) as usize];
                 match s.last.as_mut().filter(|l| l.w == bw && l.h == bh) {
                     Some(l) => l.px.copy_from_slice(px),
-                    None => s.last = Some(crate::gfx::Img { w: bw, h: bh, px: px.to_vec() }),
+                    None => {
+                        s.last = Some(crate::gfx::Img {
+                            w: bw,
+                            h: bh,
+                            px: px.to_vec(),
+                        })
+                    }
                 }
             }
             let replay = snap.is_some();
             if let Some(img) = snap {
                 s.last = Some(img);
             }
-            if k < 1.0 && !matches!(s.kind, SKind::Dim | SKind::Catcher) && !(island && !s.closing) {
+            if k < 1.0 && !matches!(s.kind, SKind::Dim | SKind::Catcher) && !(island && !s.closing)
+            {
                 ui.cv.dissolve(k, 2);
             }
             // размытие — с первой трети проявления (#18: раньше ждало конца анимации и появлялось
@@ -247,10 +357,22 @@ impl App {
         // тот же кадр, что уже у композитора (часы без секунд, датчики не сдвинулись): не отдавать —
         // композитору нечего пересобирать. Обои рисуются один раз и так
         // кайму будят только новые уровни (Edge::feed): кадр всегда новый, весь экран не считаем
-        let hash = if s.anim || done_closing || s.kind == SKind::Wall || band.is_some() { 0 } else { frame_hash(buf, [s.w, s.h, pw, ph]) };
+        let hash = if s.anim
+            || done_closing
+            || matches!(s.kind, SKind::Wall | SKind::Snap)
+            || band.is_some()
+        {
+            0
+        } else {
+            frame_hash(buf, [s.w, s.h, pw, ph])
+        };
         if hash != 0 && hash == s.drawn && s.input == s.input_set && blur == s.blur_set {
             drop(buffer);
-            self.scratch = if scratch.capacity() > 1 << 20 { Vec::new() } else { scratch };
+            self.scratch = if scratch.capacity() > 1 << 20 {
+                Vec::new()
+            } else {
+                scratch
+            };
             self.surfs.insert(id, s);
             return;
         }
@@ -260,7 +382,11 @@ impl App {
             crate::gfx::upscale(&scratch, bw, bh, dst, pw, ph);
         }
         // большой холст (обои, скриншот) не держим
-        self.scratch = if scratch.capacity() > 1 << 20 { Vec::new() } else { scratch };
+        self.scratch = if scratch.capacity() > 1 << 20 {
+            Vec::new()
+        } else {
+            scratch
+        };
         let surf = s.layer.wl_surface().clone();
         if let Some(vp) = &s.viewport {
             vp.set_destination(s.w.max(1), s.h.max(1));
@@ -289,7 +415,8 @@ impl App {
         }
         if blur != s.blur_set {
             if let Some(mgr) = &self.fx_mgr {
-                let fx = s.fx.get_or_insert_with(|| mgr.get_background_effect(&surf, &self.qh, ()));
+                let fx =
+                    s.fx.get_or_insert_with(|| mgr.get_background_effect(&surf, &self.qh, ()));
                 if blur.is_empty() {
                     fx.set_blur_region(None);
                 } else if let Ok(r) = Region::new(&self.compositor) {
@@ -322,7 +449,12 @@ impl App {
 
 /// кайма толщиной t по краям холста: верх и низ во всю ширину, бока между ними
 fn band_rects(w: i32, h: i32, t: i32) -> [R; 4] {
-    [R::new(0, 0, w, t), R::new(0, h - t, w, t), R::new(0, t, t, h - 2 * t), R::new(w - t, t, t, h - 2 * t)]
+    [
+        R::new(0, 0, w, t),
+        R::new(0, h - t, w, t),
+        R::new(0, t, t, h - 2 * t),
+        R::new(w - t, t, t, h - 2 * t),
+    ]
 }
 
 /// отпечаток кадра: размер и пиксели (FNV по 64-битным словам — на бар ~30 мкс)
@@ -348,7 +480,12 @@ pub fn reveal_of(st: &State, s: &Surf, dur_ms: f32) -> (f32, bool) {
 }
 
 /// то же по времени начала: и для частей поверхности (карточки уведомлений)
-pub fn reveal_at(set: &crate::config::Settings, born: Instant, closing: bool, dur_ms: f32) -> (f32, bool) {
+pub fn reveal_at(
+    set: &crate::config::Settings,
+    born: Instant,
+    closing: bool,
+    dur_ms: f32,
+) -> (f32, bool) {
     if !set.anim() {
         return (if closing { 0.0 } else { 1.0 }, true);
     }
@@ -356,6 +493,10 @@ pub fn reveal_at(set: &crate::config::Settings, born: Instant, closing: bool, du
     let dur = dur_ms * set.anim_speed.max(0.1) * if closing { 0.7 } else { 1.0 };
     let t = (born.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0);
     // открытие: быстро и мягко садится (ease-out cubic); закрытие: разгоняется (ease-in)
-    let k = if closing { 1.0 - t * t } else { 1.0 - (1.0 - t).powi(3) };
+    let k = if closing {
+        1.0 - t * t
+    } else {
+        1.0 - (1.0 - t).powi(3)
+    };
     (k, t >= 1.0)
 }

@@ -20,14 +20,19 @@ const ROW: i32 = 26;
 
 /// всего два варианта: кнопка просто переключает, без списка
 pub fn pair(key: &str) -> bool {
-    matches!(key, "bar_center_align" | "bar_pos" | "ws_style" | "temp_style" | "wall_fit" | "snow_color")
+    matches!(
+        key,
+        "bar_center_align" | "bar_pos" | "ws_style" | "temp_style" | "wall_fit" | "snow_color"
+    )
 }
 const SHOWN: usize = 10;
 
 type Opts = Vec<(String, String)>;
 
 fn list(l: &[(&str, &str)]) -> Opts {
-    l.iter().map(|(v, n)| (v.to_string(), crate::i18n::tr(n).to_string())).collect()
+    l.iter()
+        .map(|(v, n)| (v.to_string(), crate::i18n::tr(n).to_string()))
+        .collect()
 }
 
 fn nums(l: &[u32]) -> Opts {
@@ -45,19 +50,76 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
         "osd_pos" => (list(crate::notif::OSD_POS), s.osd_pos.clone()),
         "notif_max" => (nums(&[1, 2, 3, 4, 5, 6, 8]), s.notif_max.to_string()),
         "clip_pos" => (list(crate::clipboard::POSITIONS), s.clip_pos.clone()),
-        "clip_limit" => (nums(&[25, 50, 100, 200, 500, 1000]), s.clip_limit.to_string()),
+        "shot_save" => (list(crate::snap::SAVES), s.shot_save.clone()),
+        "shot_confirm" => (list(crate::snap::CONFIRMS), s.shot_confirm.clone()),
+        "clip_limit" => (
+            nums(&[25, 50, 100, 200, 500, 1000]),
+            s.clip_limit.to_string(),
+        ),
         "notif_history" => (nums(&[10, 20, 50, 100, 200]), s.notif_history.to_string()),
-        "reveal" => (list(&[("dither", "дизеринг"), ("scan", "развёртка"), ("noise", "шум"), ("wipe", "диагональ"), ("blocks", "блоки")]), s.reveal.clone()),
-        "lang" => (vec![(String::new(), crate::i18n::tr("авто").to_string()), ("ru".into(), "Русский".into()), ("en".into(), "English".into())], s.lang.clone()), // i18n-ok: language names
-        "dock_side" => (list(&[("bottom", "снизу"), ("left", "слева"), ("right", "справа"), ("top", "сверху")]), s.dock_side.clone()),
+        "reveal" => (
+            list(&[
+                ("dither", "дизеринг"),
+                ("scan", "развёртка"),
+                ("noise", "шум"),
+                ("wipe", "диагональ"),
+                ("blocks", "блоки"),
+            ]),
+            s.reveal.clone(),
+        ),
+        "lang" => (
+            vec![
+                (String::new(), crate::i18n::tr("авто").to_string()),
+                ("ru".into(), "Русский".into()),
+                ("en".into(), "English".into()),
+            ],
+            s.lang.clone(),
+        ), // i18n-ok: language names
+        "dock_side" => (
+            list(&[
+                ("bottom", "снизу"),
+                ("left", "слева"),
+                ("right", "справа"),
+                ("top", "сверху"),
+            ]),
+            s.dock_side.clone(),
+        ),
         "ovm_side" => (list(crate::ovmedia::SIDES), s.ovm_side.clone()),
         "ovm_width" => (list(crate::ovmedia::WIDTHS), s.ovm_width.clone()),
         "island_edge" => (list(crate::island::EDGES), s.island_edge.clone()),
-        "bar_hide" => (list(&[("never", "никогда (занимает место)"), ("smart", "умно — виден на пустом столе"), ("always", "всегда — выезжает у края")]), s.bar_hide.clone()),
-        "dock_hide" => (list(&[("smart", "умно — виден на пустом столе"), ("always", "всегда — выезжает у края"), ("never", "никогда (занимает место)")]), s.dock_hide.clone()),
-        "dock_anim" => (list(&[("grow", "рост и подъём"), ("wave", "волна — соседи тоже растут"), ("lift", "подъём без роста"), ("none", "нет")]), s.dock_anim.clone()),
-        "bar_center_align" => (list(&[("center", "по центру"), ("after-left", "за началом")]), s.bar_center_align.clone()),
-        "bar_pos" => (list(&[("top", "сверху"), ("bottom", "снизу")]), s.bar_pos.clone()),
+        "bar_hide" => (
+            list(&[
+                ("never", "никогда (занимает место)"),
+                ("smart", "умно — виден на пустом столе"),
+                ("always", "всегда — выезжает у края"),
+            ]),
+            s.bar_hide.clone(),
+        ),
+        "dock_hide" => (
+            list(&[
+                ("smart", "умно — виден на пустом столе"),
+                ("always", "всегда — выезжает у края"),
+                ("never", "никогда (занимает место)"),
+            ]),
+            s.dock_hide.clone(),
+        ),
+        "dock_anim" => (
+            list(&[
+                ("grow", "рост и подъём"),
+                ("wave", "волна — соседи тоже растут"),
+                ("lift", "подъём без роста"),
+                ("none", "нет"),
+            ]),
+            s.dock_anim.clone(),
+        ),
+        "bar_center_align" => (
+            list(&[("center", "по центру"), ("after-left", "за началом")]),
+            s.bar_center_align.clone(),
+        ),
+        "bar_pos" => (
+            list(&[("top", "сверху"), ("bottom", "снизу")]),
+            s.bar_pos.clone(),
+        ),
         "wall_fit" => (list(crate::wall::FITS), s.wall_fit.clone()),
         "wall_tone" => (list(crate::wall::TONES), s.wall_tone.clone()),
         "wall_fade" => (list(crate::wall::FADES), s.wall_fade.clone()),
@@ -70,50 +132,138 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
         k if k.ends_with(".color") => {
             let id = &k[..k.len() - 6];
             let c = crate::fxset::color(s, id);
-            (crate::fxset::color_opts(id), if c.starts_with('#') { "custom".into() } else { c.clone() })
+            (
+                crate::fxset::color_opts(id),
+                if c.starts_with('#') {
+                    "custom".into()
+                } else {
+                    c.clone()
+                },
+            )
         }
         "halo_size" => (list(crate::halo::SIZES), s.halo_size.clone()),
-        "cut_tier" => (crate::cutout::TIERS.iter().map(|t| (t.id.to_string(), crate::cutout::tier_label(t))).collect(), s.cut_tier.clone()),
+        "cut_tier" => (
+            crate::cutout::TIERS
+                .iter()
+                .map(|t| (t.id.to_string(), crate::cutout::tier_label(t)))
+                .collect(),
+            s.cut_tier.clone(),
+        ),
         "snow_skin" => (list(crate::snow::SKINS), s.snow_skin.clone()),
         "snow_fps" => (list(crate::snow::FPS), s.snow_fps.to_string()),
         "cursor_theme" => {
-            let cur = if s.cursor_theme.is_empty() { crate::cursor::current().0 } else { s.cursor_theme.clone() };
-            (crate::cursor::themes().into_iter().map(|t| (t.clone(), t)).collect(), cur)
+            let cur = if s.cursor_theme.is_empty() {
+                crate::cursor::current().0
+            } else {
+                s.cursor_theme.clone()
+            };
+            (
+                crate::cursor::themes()
+                    .into_iter()
+                    .map(|t| (t.clone(), t))
+                    .collect(),
+                cur,
+            )
         }
-        "ws_style" => (list(&[("boxes", "квадраты с номером"), ("dots", "точки")]), s.ws_style.clone()),
-        "cpu_style" => (list(&[("gauge", "шкала"), ("graph", "график"), ("number", "число")]), s.cpu_style.clone()),
-        "fan_style" => (list(&[("gauge", "шкала"), ("graph", "график"), ("number", "число"), ("rpm", "значок и обороты")]), s.fan_style.clone()),
-        "temp_style" => (list(&[("full", "как у процессора"), ("compact", "коротко")]), s.temp_style.clone()),
-        "tray_mode" => (list(&[("icons", "все значки в баре"), ("hybrid", "закреплённые в баре, остальные под стрелкой"), ("arrow", "всё под стрелкой")]), s.tray_mode.clone()),
+        "ws_style" => (
+            list(&[("boxes", "квадраты с номером"), ("dots", "точки")]),
+            s.ws_style.clone(),
+        ),
+        "cpu_style" => (
+            list(&[("gauge", "шкала"), ("graph", "график"), ("number", "число")]),
+            s.cpu_style.clone(),
+        ),
+        "jobs_pct" => (list(crate::bartab::JOBS_PCT), s.jobs_pct.clone()),
+        "jobs_label" => (list(crate::bartab::JOBS_LABEL), s.jobs_label.clone()),
+        "jobs_idle" => (list(crate::bartab::JOBS_IDLE), s.jobs_idle.clone()),
+        "jobs_speed" => (list(crate::bartab::JOBS_SPEED), s.jobs_speed.clone()),
+        "jobs_color" => (list(crate::bartab::JOBS_COLOR), s.jobs_color.clone()),
+        "fan_style" => (
+            list(&[
+                ("gauge", "шкала"),
+                ("graph", "график"),
+                ("number", "число"),
+                ("rpm", "значок и обороты"),
+            ]),
+            s.fan_style.clone(),
+        ),
+        "temp_style" => (
+            list(&[("full", "как у процессора"), ("compact", "коротко")]),
+            s.temp_style.clone(),
+        ),
+        "tray_mode" => (
+            list(&[
+                ("icons", "все значки в баре"),
+                ("hybrid", "закреплённые в баре, остальные под стрелкой"),
+                ("arrow", "всё под стрелкой"),
+            ]),
+            s.tray_mode.clone(),
+        ),
         "media_viz" => (list(&eq), s.media_viz.clone()),
-        "bar_sep" => (list(&[("dots", "точки"), ("line", "черта"), ("blocks", "клетки"), ("gap", "пусто")]), s.bar_sep.clone()),
-        "bar_sep_color" => (list(&[("border", "рамка"), ("accent", "акцент"), ("dim", "тусклый")]), s.bar_sep_color.clone()),
+        "bar_sep" => (
+            list(&[
+                ("dots", "точки"),
+                ("line", "черта"),
+                ("blocks", "клетки"),
+                ("gap", "пусто"),
+            ]),
+            s.bar_sep.clone(),
+        ),
+        "bar_sep_color" => (
+            list(&[
+                ("border", "рамка"),
+                ("accent", "акцент"),
+                ("dim", "тусклый"),
+            ]),
+            s.bar_sep_color.clone(),
+        ),
         "w_source" => (list(crate::widgets::SOURCES), w?.source.clone()),
         "w_style" => (list(crate::widgets::STYLES), w?.style.clone()),
         "w_anim" => (list(crate::widgets::ANIMS), w?.anim.clone()),
         "w_size" => (list(crate::widgets::sizes_of(&w?.kind)), w?.size.clone()),
         "w_color" => (list(crate::widgets::COLORS), w?.color.clone()),
-        "wh_sort" => (list(crate::wallhaven::SORTS), crate::wallhaven::SORTS[st.wh.sort].0.to_string()),
-        "wh_ratio" => (list(crate::wallhaven::RATIOS), crate::wallhaven::RATIOS[st.wh.ratio].0.to_string()),
+        "wh_sort" => (
+            list(crate::wallhaven::SORTS),
+            crate::wallhaven::SORTS[st.wh.sort].0.to_string(),
+        ),
+        "wh_ratio" => (
+            list(crate::wallhaven::RATIOS),
+            crate::wallhaven::RATIOS[st.wh.ratio].0.to_string(),
+        ),
         _ => return None,
     })
 }
 
 /// список поверх поверхности: под кнопкой (или над ней, если внизу не влезает)
 pub fn draw(ui: &mut Ui, st: &State, kind: &SKind, w: i32, h: i32) {
-    let Some(d) = st.drop.as_ref().filter(|d| &d.kind == kind) else { return };
-    let Some((opts, cur)) = spec(st, d.key) else { return };
+    let Some(d) = st.drop.as_ref().filter(|d| &d.kind == kind) else {
+        return;
+    };
+    let Some((opts, cur)) = spec(st, d.key) else {
+        return;
+    };
     let t = ui.t;
     // щелчок мимо — закрыть
     ui.zone(R::new(0, 0, w, h), Act::DropClose, Cur::Default);
     let n = opts.len().min(SHOWN);
     let lh = n as i32 * ROW + 8;
     let below = d.at.bottom() + 4 + lh <= h - 4;
-    let y = if below { d.at.bottom() + 4 } else { (d.at.y - 4 - lh).max(4) };
-    let lw = opts.iter().map(|o| ui.w(PX, &o.1) + 50).max().unwrap_or(0).max(d.at.w).min(w - 8);
+    let y = if below {
+        d.at.bottom() + 4
+    } else {
+        (d.at.y - 4 - lh).max(4)
+    };
+    let lw = opts
+        .iter()
+        .map(|o| ui.w(PX, &o.1) + 50)
+        .max()
+        .unwrap_or(0)
+        .max(d.at.w)
+        .min(w - 8);
     let x = d.at.x.min(w - lw - 4).max(4);
     let r = R::new(x, y, lw, lh);
-    ui.cv.pxbox(r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
+    ui.cv
+        .pxbox(r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
     ui.zone(r, Act::DropScroll, Cur::Default);
     let top = d.top.min(opts.len().saturating_sub(SHOWN));
     for (i, (v, name)) in opts.iter().enumerate().skip(top).take(SHOWN) {
@@ -125,7 +275,13 @@ pub fn draw(ui: &mut Ui, st: &State, kind: &SKind, w: i32, h: i32) {
         if on {
             ui.cv.icon("check", rr.x + 6, rr.cy() - 7, 2, t.ember);
         }
-        ui.cv.text_in(ui.f, PX, R::new(rr.x + 28, rr.y, rr.w - 32, rr.h), name, if on { t.text_hi } else { t.text });
+        ui.cv.text_in(
+            ui.f,
+            PX,
+            R::new(rr.x + 28, rr.y, rr.w - 32, rr.h),
+            name,
+            if on { t.text_hi } else { t.text },
+        );
         ui.zone(rr, Act::DropPick(v.clone()), Cur::Pointer);
     }
     if opts.len() > SHOWN {
@@ -138,18 +294,34 @@ pub fn draw(ui: &mut Ui, st: &State, kind: &SKind, w: i32, h: i32) {
 impl App {
     /// открыть список у кнопки (zone — её прямоугольник на поверхности sid)
     pub fn drop_open(&mut self, key: &'static str, sid: u32, zone: R) {
-        let Some(kind) = self.surf_kind(sid) else { return };
+        let Some(kind) = self.surf_kind(sid) else {
+            return;
+        };
         // из двух — сразу другое
         if let Some((opts, cur)) = spec(&self.st, key).filter(|s| s.0.len() == 2) {
-            let other = opts.into_iter().map(|o| o.0).find(|v| *v != cur).unwrap_or_default();
-            self.st.drop = Some(Drop { key, at: zone, kind, top: 0 });
+            let other = opts
+                .into_iter()
+                .map(|o| o.0)
+                .find(|v| *v != cur)
+                .unwrap_or_default();
+            self.st.drop = Some(Drop {
+                key,
+                at: zone,
+                kind,
+                top: 0,
+            });
             return self.drop_pick(other);
         }
         if self.st.drop.as_ref().is_some_and(|d| d.key == key) {
             self.drop_close();
             return;
         }
-        self.st.drop = Some(Drop { key, at: zone, kind, top: 0 });
+        self.st.drop = Some(Drop {
+            key,
+            at: zone,
+            kind,
+            top: 0,
+        });
         self.st.field_focus = None;
         self.dirty_where(|k| matches!(k, SKind::Settings | SKind::Popup | SKind::Modal));
     }
@@ -161,7 +333,9 @@ impl App {
     }
 
     pub fn drop_scroll(&mut self, d: i32) {
-        let Some(key) = self.st.drop.as_ref().map(|x| x.key) else { return };
+        let Some(key) = self.st.drop.as_ref().map(|x| x.key) else {
+            return;
+        };
         let n = spec(&self.st, key).map_or(0, |s| s.0.len());
         if let Some(dr) = self.st.drop.as_mut() {
             dr.top = (dr.top as i32 + d).clamp(0, n.saturating_sub(SHOWN) as i32) as usize;
@@ -171,7 +345,9 @@ impl App {
 
     /// выбор из списка: значение в настройки (или в окно Wallhaven), всё зависящее — следом
     pub fn drop_pick(&mut self, v: String) {
-        let Some(key) = self.st.drop.take().map(|d| d.key) else { return };
+        let Some(key) = self.st.drop.take().map(|d| d.key) else {
+            return;
+        };
         let s = &mut self.st.set;
         let num = v.parse::<u32>().unwrap_or(0);
         match key {
@@ -179,6 +355,8 @@ impl App {
             "osd_pos" => s.osd_pos = v,
             "notif_max" => s.notif_max = num.max(1),
             "clip_pos" => s.clip_pos = v,
+            "shot_save" => s.shot_save = v,
+            "shot_confirm" => s.shot_confirm = v,
             "clip_limit" => s.clip_limit = num.clamp(10, 1000),
             "notif_history" => s.notif_history = num.max(1),
             "reveal" => s.reveal = v,
@@ -210,6 +388,11 @@ impl App {
             "cursor_theme" => s.cursor_theme = v,
             "ws_style" => s.ws_style = v,
             "cpu_style" => s.cpu_style = v,
+            "jobs_pct" => s.jobs_pct = v,
+            "jobs_label" => s.jobs_label = v,
+            "jobs_idle" => s.jobs_idle = v,
+            "jobs_speed" => s.jobs_speed = v,
+            "jobs_color" => s.jobs_color = v,
             "fan_style" => s.fan_style = v,
             "temp_style" => s.temp_style = v,
             "tray_mode" => s.tray_mode = v,
@@ -223,7 +406,11 @@ impl App {
                 }
             }
             "wh_sort" | "wh_ratio" => {
-                let l = if key == "wh_sort" { crate::wallhaven::SORTS } else { crate::wallhaven::RATIOS };
+                let l = if key == "wh_sort" {
+                    crate::wallhaven::SORTS
+                } else {
+                    crate::wallhaven::RATIOS
+                };
                 let i = l.iter().position(|x| x.0 == v).unwrap_or(0);
                 if key == "wh_sort" {
                     self.st.wh.sort = i;

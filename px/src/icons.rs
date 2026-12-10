@@ -36,7 +36,11 @@ pub struct Icons {
 pub fn icon_roots() -> Vec<PathBuf> {
     let h = crate::paths::home();
     let mut v = vec![crate::paths::data_dir().join("icons"), h.join(".icons")];
-    v.extend(crate::paths::data_dirs().into_iter().map(|d| d.join("icons")));
+    v.extend(
+        crate::paths::data_dirs()
+            .into_iter()
+            .map(|d| d.join("icons")),
+    );
     v.push("/var/lib/flatpak/exports/share/icons".into());
     v
 }
@@ -49,7 +53,9 @@ pub fn parse_ini(text: &str) -> Vec<(String, HashMap<String, String>)> {
             out.push((l[1..l.len() - 1].to_string(), HashMap::new()));
         } else if let Some((k, v)) = l.split_once('=') {
             if let Some(last) = out.last_mut() {
-                last.1.entry(k.trim().to_string()).or_insert_with(|| v.trim().to_string());
+                last.1
+                    .entry(k.trim().to_string())
+                    .or_insert_with(|| v.trim().to_string());
             }
         }
     }
@@ -62,28 +68,65 @@ pub fn system_theme() -> String {
     let cfg = crate::paths::config_dir();
     let mut got = None;
     for v in ["gtk-4.0", "gtk-3.0"] {
-        let Ok(t) = std::fs::read_to_string(cfg.join(v).join("settings.ini")) else { continue };
-        got = t.lines().find_map(|l| l.trim().strip_prefix("gtk-icon-theme-name").map(|r| r.trim_start().trim_start_matches('=').trim().trim_matches('"').to_string())).filter(|s| !s.is_empty());
+        let Ok(t) = std::fs::read_to_string(cfg.join(v).join("settings.ini")) else {
+            continue;
+        };
+        got = t
+            .lines()
+            .find_map(|l| {
+                l.trim().strip_prefix("gtk-icon-theme-name").map(|r| {
+                    r.trim_start()
+                        .trim_start_matches('=')
+                        .trim()
+                        .trim_matches('"')
+                        .to_string()
+                })
+            })
+            .filter(|s| !s.is_empty());
         if got.is_some() {
             break;
         }
     }
     if got.is_none() {
         if let Ok(t) = std::fs::read_to_string(cfg.join("kdeglobals")) {
-            got = parse_ini(&t).into_iter().find(|(n, _)| n == "Icons").and_then(|(_, m)| m.get("Theme").cloned()).filter(|s| !s.is_empty());
+            got = parse_ini(&t)
+                .into_iter()
+                .find(|(n, _)| n == "Icons")
+                .and_then(|(_, m)| m.get("Theme").cloned())
+                .filter(|s| !s.is_empty());
         }
     }
     let roots = icon_roots();
     let have = |t: &str| roots.iter().any(|r| r.join(t).join("index.theme").exists());
-    got.filter(|t| have(t)).unwrap_or_else(|| if have("Adwaita") { "Adwaita".into() } else { "hicolor".into() })
+    got.filter(|t| have(t)).unwrap_or_else(|| {
+        if have("Adwaita") {
+            "Adwaita".into()
+        } else {
+            "hicolor".into()
+        }
+    })
 }
 
 impl Icons {
     pub fn new(theme: &str) -> Icons {
-        let mut ic = Icons { dirs: vec![], found: HashMap::new(), imgs: HashMap::new(), ramp: [0xff000000, 0xff404040, 0xff808080, 0xffb0b0b0, 0xffe0e0e0], pixel: false, tint: false, pixeled: HashMap::new(), theme: theme.to_string(), misses: Default::default() };
+        let mut ic = Icons {
+            dirs: vec![],
+            found: HashMap::new(),
+            imgs: HashMap::new(),
+            ramp: [0xff000000, 0xff404040, 0xff808080, 0xffb0b0b0, 0xffe0e0e0],
+            pixel: false,
+            tint: false,
+            pixeled: HashMap::new(),
+            theme: theme.to_string(),
+            misses: Default::default(),
+        };
         let roots = icon_roots();
         let mut order: Vec<String> = vec![];
-        let mut queue: Vec<String> = vec![if theme.is_empty() { system_theme() } else { theme.to_string() }];
+        let mut queue: Vec<String> = vec![if theme.is_empty() {
+            system_theme()
+        } else {
+            theme.to_string()
+        }];
         while let Some(t) = queue.pop() {
             if order.contains(&t) || t.is_empty() || t.contains('/') {
                 continue;
@@ -92,7 +135,10 @@ impl Icons {
             let n = order.len() as u16 - 1;
             // index.theme — из первого корня, где он есть; папки по нему ищутся во всех корнях
             // (свои значки в ~/.local/share/icons/hicolor живут без своего index.theme)
-            let Some(txt) = roots.iter().find_map(|r| std::fs::read_to_string(r.join(&t).join("index.theme")).ok()) else {
+            let Some(txt) = roots
+                .iter()
+                .find_map(|r| std::fs::read_to_string(r.join(&t).join("index.theme")).ok())
+            else {
                 if queue.is_empty() && !order.iter().any(|x| x == "hicolor") {
                     queue.push("hicolor".into());
                 }
@@ -100,26 +146,55 @@ impl Icons {
             };
             let ini = parse_ini(&txt);
             let head = ini.iter().find(|(n, _)| n == "Icon Theme");
-            let mut inherits: Vec<String> = head.and_then(|(_, m)| m.get("Inherits")).map(|s| s.split(',').map(|x| x.trim().to_string()).collect()).unwrap_or_default();
+            let mut inherits: Vec<String> = head
+                .and_then(|(_, m)| m.get("Inherits"))
+                .map(|s| s.split(',').map(|x| x.trim().to_string()).collect())
+                .unwrap_or_default();
             inherits.reverse();
             queue.extend(inherits);
-            let dirs: Vec<String> = head.and_then(|(_, m)| m.get("Directories")).map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+            let dirs: Vec<String> = head
+                .and_then(|(_, m)| m.get("Directories"))
+                .map(|s| {
+                    s.split(',')
+                        .map(|x| x.trim().to_string())
+                        .filter(|x| !x.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
             for d in dirs {
-                let Some((_, m)) = ini.iter().find(|(n, _)| *n == d) else { continue };
+                let Some((_, m)) = ini.iter().find(|(n, _)| *n == d) else {
+                    continue;
+                };
                 let size = m.get("Size").and_then(|s| s.parse().ok()).unwrap_or(48);
                 let scale: i32 = m.get("Scale").and_then(|s| s.parse().ok()).unwrap_or(1);
                 if scale != 1 {
                     continue;
                 }
                 let ctx = m.get("Context").map(|s| s.as_str()).unwrap_or("");
-                if !matches!(ctx, "Applications" | "Apps" | "Status" | "Devices" | "Places" | "Actions" | "Panel" | "Categories" | "") {
+                if !matches!(
+                    ctx,
+                    "Applications"
+                        | "Apps"
+                        | "Status"
+                        | "Devices"
+                        | "Places"
+                        | "Actions"
+                        | "Panel"
+                        | "Categories"
+                        | ""
+                ) {
                     continue;
                 }
                 let scalable = m.get("Type").map(|t| t == "Scalable").unwrap_or(false);
                 for r in &roots {
                     let path = r.join(&t).join(&d);
                     if path.is_dir() {
-                        ic.dirs.push(ThemeDir { path, size, scalable, theme: n });
+                        ic.dirs.push(ThemeDir {
+                            path,
+                            size,
+                            scalable,
+                            theme: n,
+                        });
                     }
                 }
             }
@@ -127,7 +202,12 @@ impl Icons {
                 queue.push("hicolor".into());
             }
         }
-        ic.dirs.push(ThemeDir { path: "/usr/share/pixmaps".into(), size: 48, scalable: false, theme: u16::MAX });
+        ic.dirs.push(ThemeDir {
+            path: "/usr/share/pixmaps".into(),
+            size: 48,
+            scalable: false,
+            theme: u16::MAX,
+        });
         ic
     }
 
@@ -152,9 +232,19 @@ impl Icons {
                         break;
                     }
                 }
-                let Some(p) = ["svg", "png"].iter().map(|e| d.path.join(format!("{name}.{e}"))).find(|p| p.exists()) else { continue };
+                let Some(p) = ["svg", "png"]
+                    .iter()
+                    .map(|e| d.path.join(format!("{name}.{e}")))
+                    .find(|p| p.exists())
+                else {
+                    continue;
+                };
                 let score = if d.scalable {
-                    if want > 24 { 0 } else { 3 }
+                    if want > 24 {
+                        0
+                    } else {
+                        3
+                    }
                 } else if d.size == want {
                     0
                 } else if d.size > want {
@@ -178,7 +268,10 @@ impl Icons {
         if let Some(i) = self.imgs.get(&key) {
             return i.clone();
         }
-        let img = self.find(name, size).and_then(|p| load_file(&p, size)).map(std::rc::Rc::new);
+        let img = self
+            .find(name, size)
+            .and_then(|p| load_file(&p, size))
+            .map(std::rc::Rc::new);
         self.imgs.insert(key, img.clone());
         img
     }
@@ -208,7 +301,12 @@ impl Icons {
     /// готовая картинка (значок трея) пиксельной, как значки программ; копии помнятся по
     /// отпечатку пикселей и вида, чтобы бар не пересчитывал их каждую секунду
     pub fn pixeled(&mut self, img: &Img, size: i32) -> std::rc::Rc<Img> {
-        let mut h = crate::fnv(crate::FNV0, &[size as u32, self.tint as u32].map(u32::to_le_bytes).concat());
+        let mut h = crate::fnv(
+            crate::FNV0,
+            &[size as u32, self.tint as u32]
+                .map(u32::to_le_bytes)
+                .concat(),
+        );
         for p in self.ramp.iter().chain(img.px.iter()) {
             h = crate::fnv(h, &p.to_le_bytes());
         }
@@ -237,7 +335,11 @@ impl Icons {
         // исходник крупный и в кэш не идёт: 128² на программу — лишняя память
         let (g, _) = grid(size);
         let src = (g * 4).clamp(64, 128);
-        let img = self.app_path(name, src).and_then(|p| load_file(&p, src)).map(|r| std::rc::Rc::new(pixelate(&r, size, &self.ramp, self.tint))).or_else(|| self.generic(size));
+        let img = self
+            .app_path(name, src)
+            .and_then(|p| load_file(&p, src))
+            .map(|r| std::rc::Rc::new(pixelate(&r, size, &self.ramp, self.tint)))
+            .or_else(|| self.generic(size));
         self.imgs.insert(key, img.clone());
         img
     }
@@ -254,7 +356,13 @@ impl Icons {
 
     fn app_path(&mut self, name: &str, size: i32) -> Option<PathBuf> {
         let low = name.to_lowercase();
-        let own = self.find(name, size).or_else(|| if low != name { self.find(&low, size) } else { None });
+        let own = self.find(name, size).or_else(|| {
+            if low != name {
+                self.find(&low, size)
+            } else {
+                None
+            }
+        });
         if own.is_none() {
             self.misses.insert(name.to_string());
         }
@@ -266,14 +374,30 @@ impl Icons {
         if let Some(i) = self.imgs.get(&key) {
             return i.clone();
         }
-        let img = self.app_path(name, size).and_then(|p| load_file(&p, size)).map(std::rc::Rc::new);
+        let img = self
+            .app_path(name, size)
+            .and_then(|p| load_file(&p, size))
+            .map(std::rc::Rc::new);
         self.imgs.insert(key, img.clone());
         img
     }
 
     /// запасной значок: окошко с полосой заголовка, клетками и в тонах палитры
     fn generic(&mut self, size: i32) -> Option<std::rc::Rc<Img>> {
-        const ART: [&str; 12] = ["oooooooooooo", "o3333333232o", "o3333333333o", "oooooooooooo", "o1111111111o", "o1222222221o", "o1211111121o", "o1211111121o", "o1222222221o", "o1111111111o", "o1111111111o", "oooooooooooo"];
+        const ART: [&str; 12] = [
+            "oooooooooooo",
+            "o3333333232o",
+            "o3333333333o",
+            "oooooooooooo",
+            "o1111111111o",
+            "o1222222221o",
+            "o1211111121o",
+            "o1211111121o",
+            "o1222222221o",
+            "o1111111111o",
+            "o1111111111o",
+            "oooooooooooo",
+        ];
         let key = ("\0\0generic".to_string(), size);
         if let Some(i) = self.imgs.get(&key) {
             return i.clone();
@@ -299,7 +423,13 @@ impl Icons {
                 }
             }
         }
-        let img = (size > 0).then(|| std::rc::Rc::new(Img { w: size, h: size, px }));
+        let img = (size > 0).then(|| {
+            std::rc::Rc::new(Img {
+                w: size,
+                h: size,
+                px,
+            })
+        });
         self.imgs.insert(key, img.clone());
         img
     }
@@ -319,7 +449,8 @@ impl Icons {
         self.dirs = Icons::new(&self.theme).dirs;
         self.found.retain(|_, p| p.is_some());
         let misses = std::mem::take(&mut self.misses);
-        self.imgs.retain(|(n, _), _| !misses.contains(n.trim_start_matches('\0')));
+        self.imgs
+            .retain(|(n, _), _| !misses.contains(n.trim_start_matches('\0')));
         true
     }
 }
@@ -367,8 +498,14 @@ pub fn pixelate(src: &Img, size: i32, ramp: &[u32; 5], tint: bool) -> Img {
     }
     // 2. силуэт: половина покрытия; одиночные выступы срезать, одиночные дырки залить
     let raw: Vec<bool> = cells.iter().map(|c| c[0] >= 128).collect();
-    let at = |m: &[bool], x: i32, y: i32| x >= 0 && y >= 0 && x < g && y < g && m[(y * g + x) as usize];
-    let n4 = |m: &[bool], x: i32, y: i32| at(m, x - 1, y) as u8 + at(m, x + 1, y) as u8 + at(m, x, y - 1) as u8 + at(m, x, y + 1) as u8;
+    let at =
+        |m: &[bool], x: i32, y: i32| x >= 0 && y >= 0 && x < g && y < g && m[(y * g + x) as usize];
+    let n4 = |m: &[bool], x: i32, y: i32| {
+        at(m, x - 1, y) as u8
+            + at(m, x + 1, y) as u8
+            + at(m, x, y - 1) as u8
+            + at(m, x, y + 1) as u8
+    };
     let mut solid = raw.clone();
     for y in 0..g {
         for x in 0..g {
@@ -406,7 +543,9 @@ pub fn pixelate(src: &Img, size: i32, ramp: &[u32; 5], tint: bool) -> Img {
         }
         t
     } else {
-        pal.iter().map(|c| 0xff000000 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32).collect()
+        pal.iter()
+            .map(|c| 0xff000000 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32)
+            .collect()
     };
     // 4. клетки по cell px, обводка снаружи силуэта
     let edge = ramp[0] | 0xff000000;
@@ -416,8 +555,16 @@ pub fn pixelate(src: &Img, size: i32, ramp: &[u32; 5], tint: bool) -> Img {
         for x in 0..g {
             let i = (y * g + x) as usize;
             let c = if solid[i] {
-                which.get(at_col[i]).and_then(|&j| tone.get(j)).copied().unwrap_or(edge)
-            } else if at(&solid, x - 1, y) || at(&solid, x + 1, y) || at(&solid, x, y - 1) || at(&solid, x, y + 1) {
+                which
+                    .get(at_col[i])
+                    .and_then(|&j| tone.get(j))
+                    .copied()
+                    .unwrap_or(edge)
+            } else if at(&solid, x - 1, y)
+                || at(&solid, x + 1, y)
+                || at(&solid, x, y - 1)
+                || at(&solid, x, y + 1)
+            {
                 edge
             } else {
                 continue;
@@ -432,7 +579,11 @@ pub fn pixelate(src: &Img, size: i32, ramp: &[u32; 5], tint: bool) -> Img {
             }
         }
     }
-    Img { w: size, h: size, px }
+    Img {
+        w: size,
+        h: size,
+        px,
+    }
 }
 
 /// медианное сечение: до k цветов (среднее каждой коробки) и номер коробки у каждого цвета
@@ -443,7 +594,9 @@ fn median_cut(cols: &[[u8; 3]], k: usize) -> (Vec<[u8; 3]>, Vec<usize>) {
     let range = |b: &[usize]| {
         (0..3)
             .map(|ch| {
-                let (lo, hi) = b.iter().fold((255u8, 0u8), |(lo, hi), &i| (lo.min(cols[i][ch]), hi.max(cols[i][ch])));
+                let (lo, hi) = b.iter().fold((255u8, 0u8), |(lo, hi), &i| {
+                    (lo.min(cols[i][ch]), hi.max(cols[i][ch]))
+                });
                 (hi.saturating_sub(lo), ch)
             })
             .max()
@@ -452,7 +605,15 @@ fn median_cut(cols: &[[u8; 3]], k: usize) -> (Vec<[u8; 3]>, Vec<usize>) {
     let mut boxes: Vec<Vec<usize>> = vec![(0..cols.len()).collect()];
     while boxes.len() < k {
         // делится коробка с самым широким разбросом: редкие, но яркие цвета получают свою
-        let Some((bi, (r, ch))) = boxes.iter().enumerate().filter(|(_, b)| b.len() > 1).map(|(i, b)| (i, range(b))).max_by_key(|(_, (r, _))| *r) else { break };
+        let Some((bi, (r, ch))) = boxes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.len() > 1)
+            .map(|(i, b)| (i, range(b)))
+            .max_by_key(|(_, (r, _))| *r)
+        else {
+            break;
+        };
         if r < 8 {
             break;
         }
@@ -493,7 +654,9 @@ fn median_cut(cols: &[[u8; 3]], k: usize) -> (Vec<[u8; 3]>, Vec<usize>) {
             break;
         }
         for (i, c) in cols.iter().enumerate() {
-            which[i] = (0..pal.len()).min_by_key(|&j| dist(c, &pal[j])).unwrap_or(0);
+            which[i] = (0..pal.len())
+                .min_by_key(|&j| dist(c, &pal[j]))
+                .unwrap_or(0);
         }
     }
     (pal, which)
@@ -506,7 +669,9 @@ pub const MAX_DECODE: u64 = 64 << 20;
 /// картинка из байтов с потолком памяти и размеров: «бомба» (100000×100000 в маленьком png) не
 /// раздует процесс, декодер просто откажется
 pub fn decode(data: &[u8], max_alloc: u64) -> Option<image::DynamicImage> {
-    let mut rd = image::ImageReader::new(std::io::Cursor::new(data)).with_guessed_format().ok()?;
+    let mut rd = image::ImageReader::new(std::io::Cursor::new(data))
+        .with_guessed_format()
+        .ok()?;
     let mut lim = image::Limits::default();
     lim.max_alloc = Some(max_alloc);
     lim.max_image_width = Some(8192);
@@ -517,13 +682,22 @@ pub fn decode(data: &[u8], max_alloc: u64) -> Option<image::DynamicImage> {
 
 /// кеш миниатюр: не открытые 120 дней уходят, и всего не больше 512 МБ (раз в сутки, из нити)
 pub fn thumbs_tidy() {
-    crate::paths::tidy(&crate::paths::cache_dir().join("yami-lite/thumbs"), 120, 512 << 20);
+    crate::paths::tidy(
+        &crate::paths::cache_dir().join("yami-lite/thumbs"),
+        120,
+        512 << 20,
+    );
 }
 
 /// где лежит миниатюра (~/.cache/yami/thumbs): ключ — путь, время изменения и размер
 pub fn thumb_path(path: &Path, mtime: i64, size: i32) -> PathBuf {
-    let h = crate::fnv(crate::FNV0, format!("{}|{}|{}", path.display(), mtime, size).as_bytes());
-    crate::paths::cache_dir().join("yami-lite/thumbs").join(format!("{h:016x}.png"))
+    let h = crate::fnv(
+        crate::FNV0,
+        format!("{}|{}|{}", path.display(), mtime, size).as_bytes(),
+    );
+    crate::paths::cache_dir()
+        .join("yami-lite/thumbs")
+        .join(format!("{h:016x}.png"))
 }
 
 /// миниатюра картинки, не больше size по большей стороне. Кеш общий у yami-files и выбора обоев:
@@ -534,22 +708,38 @@ pub fn thumb(path: &Path, mtime: i64, size: i32) -> Option<image::RgbaImage> {
         // нужная миниатюра молодеет (раз в неделю, не на каждое чтение): уборка кеша
         // (paths::tidy) убирает по времени изменения только то, что давно не открывали
         if let Ok(m) = std::fs::metadata(&cp).and_then(|m| m.modified()) {
-            if m.elapsed().map(|d| d.as_secs() > 7 * 86_400).unwrap_or(false) {
-                let _ = std::fs::File::options().write(true).open(&cp).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+            if m.elapsed()
+                .map(|d| d.as_secs() > 7 * 86_400)
+                .unwrap_or(false)
+            {
+                let _ = std::fs::File::options()
+                    .write(true)
+                    .open(&cp)
+                    .and_then(|f| f.set_modified(std::time::SystemTime::now()));
             }
         }
         return Some(img.into_rgba8());
     }
-    let rd = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let rd = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
     let (w, h) = rd.into_dimensions().ok()?;
     if (w as u64) * (h as u64) > 40_000_000 {
         return None;
     }
-    let mut rd = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let mut rd = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
     let mut lim = image::Limits::default();
     lim.max_alloc = Some(256 << 20);
     rd.limits(lim);
-    let t = rd.decode().ok()?.thumbnail(size as u32, size as u32).to_rgba8();
+    let t = rd
+        .decode()
+        .ok()?
+        .thumbnail(size as u32, size as u32)
+        .to_rgba8();
     let _ = std::fs::create_dir_all(cp.parent()?);
     let _ = t.save(&cp);
     Some(t)
@@ -557,7 +747,10 @@ pub fn thumb(path: &Path, mtime: i64, size: i32) -> Option<image::RgbaImage> {
 
 pub fn load_file(p: &Path, size: i32) -> Option<Img> {
     let data = crate::paths::read_capped(p, MAX_FILE)?;
-    if p.extension().map(|e| e == "svg" || e == "svgz").unwrap_or(false) {
+    if p.extension()
+        .map(|e| e == "svg" || e == "svgz")
+        .unwrap_or(false)
+    {
         return svg(&data, size);
     }
     Some(fit(decode(&data, MAX_DECODE)?.to_rgba8(), size))
@@ -571,9 +764,21 @@ pub fn svg(data: &[u8], size: i32) -> Option<Img> {
     let mut pm = tiny_skia::Pixmap::new(size as u32, size as u32)?;
     let dx = (size as f32 - s.width() * k) / 2.0;
     let dy = (size as f32 - s.height() * k) / 2.0;
-    resvg::render(&tree, tiny_skia::Transform::from_row(k, 0.0, 0.0, k, dx, dy), &mut pm.as_mut());
-    let px = pm.data().chunks_exact(4).map(|c| (c[3] as u32) << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32).collect();
-    Some(Img { w: size, h: size, px })
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_row(k, 0.0, 0.0, k, dx, dy),
+        &mut pm.as_mut(),
+    );
+    let px = pm
+        .data()
+        .chunks_exact(4)
+        .map(|c| (c[3] as u32) << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32)
+        .collect();
+    Some(Img {
+        w: size,
+        h: size,
+        px,
+    })
 }
 
 /// вписать в квадрат size без сглаживания (пиксели остаются пикселями)
@@ -581,7 +786,10 @@ pub fn svg(data: &[u8], size: i32) -> Option<Img> {
 pub fn fit_in(img: image::RgbaImage, mw: i32, mh: i32) -> Img {
     let (w, h) = (img.width().max(1) as f32, img.height().max(1) as f32);
     let k = (mw as f32 / w).min(mh as f32 / h).min(1.0);
-    let (nw, nh) = (((w * k).round() as u32).max(1), ((h * k).round() as u32).max(1));
+    let (nw, nh) = (
+        ((w * k).round() as u32).max(1),
+        ((h * k).round() as u32).max(1),
+    );
     let r = image::imageops::resize(&img, nw, nh, image::imageops::FilterType::Triangle);
     let px = r
         .pixels()
@@ -592,14 +800,25 @@ pub fn fit_in(img: image::RgbaImage, mw: i32, mh: i32) -> Img {
             a << 24 | m(cr) << 16 | m(cg) << 8 | m(cb)
         })
         .collect();
-    Img { w: nw as i32, h: nh as i32, px }
+    Img {
+        w: nw as i32,
+        h: nh as i32,
+        px,
+    }
 }
 
 pub fn fit(img: image::RgbaImage, size: i32) -> Img {
     let (w, h) = (img.width() as i32, img.height() as i32);
     let k = size as f32 / w.max(h) as f32;
-    let (nw, nh) = (((w as f32 * k).round() as i32).max(1), ((h as f32 * k).round() as i32).max(1));
-    let filter = if k < 1.0 { image::imageops::FilterType::Triangle } else { image::imageops::FilterType::Nearest };
+    let (nw, nh) = (
+        ((w as f32 * k).round() as i32).max(1),
+        ((h as f32 * k).round() as i32).max(1),
+    );
+    let filter = if k < 1.0 {
+        image::imageops::FilterType::Triangle
+    } else {
+        image::imageops::FilterType::Nearest
+    };
     let r = image::imageops::resize(&img, nw as u32, nh as u32, filter);
     let mut px = vec![0u32; (size * size) as usize];
     let (ox, oy) = ((size - nw) / 2, (size - nh) / 2);
@@ -607,9 +826,14 @@ pub fn fit(img: image::RgbaImage, size: i32) -> Img {
         let [cr, cg, cb, ca] = p.0;
         let a = ca as u32;
         let m = |v: u8| (v as u32 * a + 127) / 255;
-        px[((y as i32 + oy) * size + x as i32 + ox) as usize] = a << 24 | m(cr) << 16 | m(cg) << 8 | m(cb);
+        px[((y as i32 + oy) * size + x as i32 + ox) as usize] =
+            a << 24 | m(cr) << 16 | m(cg) << 8 | m(cb);
     }
-    Img { w: size, h: size, px }
+    Img {
+        w: size,
+        h: size,
+        px,
+    }
 }
 
 /// картинка как есть (обои, обложки), в предумноженный ARGB
@@ -623,7 +847,11 @@ pub fn from_rgba(img: &image::RgbaImage) -> Img {
             a32 << 24 | m(r) << 16 | m(g) << 8 | m(b)
         })
         .collect();
-    Img { w: img.width() as i32, h: img.height() as i32, px }
+    Img {
+        w: img.width() as i32,
+        h: img.height() as i32,
+        px,
+    }
 }
 
 // ── программы ───────────────────────────────────────────────────────────────
@@ -646,7 +874,11 @@ pub struct App {
 
 fn app_dirs() -> Vec<PathBuf> {
     let mut v = vec![crate::paths::data_dir().join("applications")];
-    v.extend(crate::paths::data_dirs().into_iter().map(|d| d.join("applications")));
+    v.extend(
+        crate::paths::data_dirs()
+            .into_iter()
+            .map(|d| d.join("applications")),
+    );
     v.push("/var/lib/flatpak/exports/share/applications".into());
     v.push(crate::paths::data_dir().join("flatpak/exports/share/applications"));
     v
@@ -654,8 +886,15 @@ fn app_dirs() -> Vec<PathBuf> {
 
 fn localized(m: &HashMap<String, String>, key: &str) -> String {
     let lang = std::env::var("LANG").unwrap_or_default();
-    let short: String = lang.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
-    for k in [format!("{key}[{}]", lang.split('.').next().unwrap_or("")), format!("{key}[{short}]"), key.to_string()] {
+    let short: String = lang
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
+    for k in [
+        format!("{key}[{}]", lang.split('.').next().unwrap_or("")),
+        format!("{key}[{short}]"),
+        key.to_string(),
+    ] {
         if let Some(v) = m.get(&k) {
             return v.clone();
         }
@@ -667,7 +906,9 @@ pub fn load_apps() -> Vec<App> {
     let mut seen: HashMap<String, ()> = HashMap::new();
     let mut out = vec![];
     for d in app_dirs() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
         let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
         // подкаталоги (kde4/…) — на один уровень
         let subs: Vec<PathBuf> = files.iter().filter(|p| p.is_dir()).cloned().collect();
@@ -680,14 +921,21 @@ pub fn load_apps() -> Vec<App> {
             if p.extension().map(|e| e != "desktop").unwrap_or(true) {
                 continue;
             }
-            let id = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            let id = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
             if seen.contains_key(&id) {
                 continue;
             }
             seen.insert(id.clone(), ());
-            let Ok(txt) = std::fs::read_to_string(&p) else { continue };
+            let Ok(txt) = std::fs::read_to_string(&p) else {
+                continue;
+            };
             let ini = parse_ini(&txt);
-            let Some((_, m)) = ini.iter().find(|(n, _)| n == "Desktop Entry") else { continue };
+            let Some((_, m)) = ini.iter().find(|(n, _)| n == "Desktop Entry") else {
+                continue;
+            };
             if m.get("Type").map(|t| t != "Application").unwrap_or(false) {
                 continue;
             }
@@ -710,8 +958,19 @@ pub fn load_apps() -> Vec<App> {
                 exec: m.get("Exec").cloned().unwrap_or_default(),
                 terminal: yes("Terminal"),
                 wm_class: m.get("StartupWMClass").cloned().unwrap_or_default(),
-                mime: m.get("MimeType").map(|v| v.split(';').filter(|x| !x.is_empty()).map(|x| x.to_string()).collect()).unwrap_or_default(),
-                takes_files: m.get("Exec").map(|e| ["%f", "%F", "%u", "%U"].iter().any(|c| e.contains(c))).unwrap_or(false),
+                mime: m
+                    .get("MimeType")
+                    .map(|v| {
+                        v.split(';')
+                            .filter(|x| !x.is_empty())
+                            .map(|x| x.to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                takes_files: m
+                    .get("Exec")
+                    .map(|e| ["%f", "%F", "%u", "%U"].iter().any(|c| e.contains(c)))
+                    .unwrap_or(false),
             });
         }
     }
@@ -734,7 +993,10 @@ pub fn icon_for(apps: &[App], app_id: &str) -> String {
         .iter()
         .find(|a| a.id.to_lowercase() == low)
         .or_else(|| apps.iter().find(|a| a.wm_class.to_lowercase() == low))
-        .or_else(|| apps.iter().find(|a| a.id.to_lowercase().rsplit('.').next() == Some(&tail)))
+        .or_else(|| {
+            apps.iter()
+                .find(|a| a.id.to_lowercase().rsplit('.').next() == Some(&tail))
+        })
         .or_else(|| apps.iter().find(|a| a.name.to_lowercase() == low));
     match hit {
         Some(a) if !a.icon.is_empty() => a.icon.clone(),
@@ -773,7 +1035,11 @@ fn exec_words(exec: &str) -> Vec<String> {
 
 /// команда из Exec без %-кодов
 pub fn exec_argv(exec: &str) -> Vec<String> {
-    exec_words(exec).into_iter().filter(|a| !(a.len() == 2 && a.starts_with('%'))).map(|a| a.replace("%%", "%")).collect()
+    exec_words(exec)
+        .into_iter()
+        .filter(|a| !(a.len() == 2 && a.starts_with('%')))
+        .map(|a| a.replace("%%", "%"))
+        .collect()
 }
 
 /// команда из Exec с файлами: %f/%u — по одному (вернёт несколько команд), %F/%U — все разом;
@@ -801,7 +1067,10 @@ pub fn exec_with(exec: &str, files: &[PathBuf]) -> Vec<Vec<String>> {
     if multi || files.is_empty() {
         vec![build(files)]
     } else if single {
-        files.iter().map(|f| build(std::slice::from_ref(f))).collect()
+        files
+            .iter()
+            .map(|f| build(std::slice::from_ref(f)))
+            .collect()
     } else {
         let mut v = build(&[]);
         v.extend(files.iter().map(path));
@@ -827,7 +1096,11 @@ pub fn file_uri(p: &Path) -> String {
 /// обратно из file:// (другие схемы — None)
 pub fn uri_path(u: &str) -> Option<PathBuf> {
     let rest = u.trim().strip_prefix("file://")?;
-    let rest = if rest.starts_with('/') { rest } else { rest.split_once('/').map(|(_, r)| r).unwrap_or("") };
+    let rest = if rest.starts_with('/') {
+        rest
+    } else {
+        rest.split_once('/').map(|(_, r)| r).unwrap_or("")
+    };
     let b = rest.as_bytes();
     let mut out = Vec::with_capacity(b.len() + 1);
     if !rest.starts_with('/') {
@@ -836,7 +1109,9 @@ pub fn uri_path(u: &str) -> Option<PathBuf> {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16) {
+            if let Ok(v) =
+                u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16)
+            {
                 out.push(v);
                 i += 3;
                 continue;
@@ -855,8 +1130,13 @@ mod tests {
     #[test]
     fn svg_with_embedded_png() {
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
-        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image width="10" height="10" xlink:href="data:image/png;base64,{png}"/></svg>"#);
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10" height="10"><image width="10" height="10" xlink:href="data:image/png;base64,{png}"/></svg>"#
+        );
         let img = super::svg(svg.as_bytes(), 16).expect("svg");
-        assert!(img.px.iter().any(|p| p >> 24 > 0), "embedded PNG was not drawn");
+        assert!(
+            img.px.iter().any(|p| p >> 24 > 0),
+            "embedded PNG was not drawn"
+        );
     }
 }

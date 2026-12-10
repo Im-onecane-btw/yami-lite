@@ -30,7 +30,10 @@ fn img_size(img: &Img) -> (i32, i32) {
         return (w, h);
     }
     let k = (IMG_W as f32 / w as f32).min(IMG_H as f32 / h as f32);
-    (((w as f32 * k).round() as i32).max(1), ((h as f32 * k).round() as i32).max(1))
+    (
+        ((w as f32 * k).round() as i32).max(1),
+        ((h as f32 * k).round() as i32).max(1),
+    )
 }
 
 #[derive(Clone)]
@@ -79,14 +82,22 @@ impl Notifs {
     }
     /// есть уведомления, пришедшие после того, как историю смотрели
     pub fn unread(&self) -> bool {
-        self.history.iter().any(|n| self.seen.is_none_or(|s| n.born > s))
+        self.history
+            .iter()
+            .any(|n| self.seen.is_none_or(|s| n.born > s))
     }
     /// карточку — с экрана: распадается на своём месте (sync_notifs убирает дошедшие)
     pub fn leave(&mut self, id: u32) {
-        let Some(slot) = self.popups.iter().position(|x| *x == id) else { return };
+        let Some(slot) = self.popups.iter().position(|x| *x == id) else {
+            return;
+        };
         self.popups.remove(slot);
         if let Some(n) = self.get(id) {
-            self.leaving.push(Leaving { note: n.clone(), at: Instant::now(), slot });
+            self.leaving.push(Leaving {
+                note: n.clone(),
+                at: Instant::now(),
+                slot,
+            });
         }
     }
     pub fn resume(&mut self) {
@@ -112,14 +123,25 @@ fn card_h(ui_f: &mut font::Fonts, n: &Note) -> i32 {
 
 /// откуда въезжает карточка: (-1 слева, 1 справа, 0 — по центру; -1 сверху, 1 снизу)
 fn side(pos: &str) -> (i32, i32) {
-    let dx = if pos.ends_with("left") { -1 } else if pos.ends_with("right") { 1 } else { 0 };
+    let dx = if pos.ends_with("left") {
+        -1
+    } else if pos.ends_with("right") {
+        1
+    } else {
+        0
+    };
     (dx, if pos.starts_with("bottom") { 1 } else { -1 })
 }
 
 /// карточки сверху вниз и когда начали уходить (None — живая); новые — у края: снизу — внизу
 fn cards(st: &State) -> Vec<(&Note, Option<Instant>)> {
     let ns = &st.notifs;
-    let mut v: Vec<(&Note, Option<Instant>)> = ns.popups.iter().filter_map(|id| ns.get(*id)).map(|n| (n, None)).collect();
+    let mut v: Vec<(&Note, Option<Instant>)> = ns
+        .popups
+        .iter()
+        .filter_map(|id| ns.get(*id))
+        .map(|n| (n, None))
+        .collect();
     // места уходящих записаны по ленте без тех, что ушли до них: вставлять с последнего
     for l in ns.leaving.iter().rev() {
         v.insert(l.slot.min(v.len()), (&l.note, Some(l.at)));
@@ -153,7 +175,11 @@ pub fn draw(ui: &mut Ui, st: &State, _w: i32, _h: i32) -> Option<R> {
         y += ch + 8;
     }
     // с промежутками: курсор, переходящий с карточки на карточку, не уходит с поверхности
-    let live = slots.iter().filter(|s| !s.1).map(|s| s.2).reduce(|a, b| R::new(a.x, a.y, a.w, b.bottom() - a.y));
+    let live = slots
+        .iter()
+        .filter(|s| !s.1)
+        .map(|s| s.2)
+        .reduce(|a, b| R::new(a.x, a.y, a.w, b.bottom() - a.y));
     // анимированные — первыми: въезжающая заходит на соседнюю, а распад стёр бы её пиксели
     slots.sort_by_key(|s| s.4);
     for (n, gone, r, k, fin) in slots {
@@ -162,20 +188,50 @@ pub fn draw(ui: &mut Ui, st: &State, _w: i32, _h: i32) -> Option<R> {
         }
         // появление — как у панелей (проявление и всплытие), но со своего края и угла;
         // уход — распад на месте
-        let off = if gone { 0 } else { ((1.0 - k) * PAD as f32).round() as i32 };
+        let off = if gone {
+            0
+        } else {
+            ((1.0 - k) * PAD as f32).round() as i32
+        };
         (ui.cv.ox, ui.cv.oy) = (dx * off, dy * off);
         ui.cv.opacity = (0.35 + 0.65 * k).min(1.0);
         let (z, b) = (ui.zones.len(), ui.cv.blur.len());
         let hov = !gone && ui.hover(r);
-        ui.cv.pxbox(r, &BoxStyle::new(t.glass_panel(), if n.critical { t.ember } else if hov { t.red } else { t.border }).shadow(4));
-        ui.cv.fill(R::new(r.x + 2, r.y + 2, 3, r.h - 4), if n.critical { t.ember } else { t.red });
+        ui.cv.pxbox(
+            r,
+            &BoxStyle::new(
+                t.glass_panel(),
+                if n.critical {
+                    t.ember
+                } else if hov {
+                    t.red
+                } else {
+                    t.border
+                },
+            )
+            .shadow(4),
+        );
+        ui.cv.fill(
+            R::new(r.x + 2, r.y + 2, 3, r.h - 4),
+            if n.critical { t.ember } else { t.red },
+        );
         if !gone && (!n.critical || !st.set.notif_critical_stay) && n.life > 0.0 {
             // остаток — по часам, а не по тику (100 мс): полоса идёт шагами по 2 px каждый кадр;
             // под курсором время стоит, и перерисовывать нечего
             let ticking = !(st.set.notif_hover_pause && st.notifs.hover);
-            let left = n.left - if ticking { st.notifs.last.map(|l| l.elapsed().as_secs_f32()).unwrap_or(0.0) } else { 0.0 };
-            let lw = (((r.w - 9) as f32 * (left / n.life).clamp(0.0, 1.0)) / 2.0).round() as i32 * 2;
-            ui.cv.fill(R::new(r.x + 5, r.bottom() - 4, lw, 2), t.red.fade(0.6));
+            let left = n.left
+                - if ticking {
+                    st.notifs
+                        .last
+                        .map(|l| l.elapsed().as_secs_f32())
+                        .unwrap_or(0.0)
+                } else {
+                    0.0
+                };
+            let lw =
+                (((r.w - 9) as f32 * (left / n.life).clamp(0.0, 1.0)) / 2.0).round() as i32 * 2;
+            ui.cv
+                .fill(R::new(r.x + 5, r.bottom() - 4, lw, 2), t.red.fade(0.6));
             if ticking {
                 ui.anim = true;
             }
@@ -189,7 +245,8 @@ pub fn draw(ui: &mut Ui, st: &State, _w: i32, _h: i32) -> Option<R> {
         if k < 0.35 {
             ui.cv.blur.truncate(b);
         }
-        ui.cv.dissolve_rect(R::new(r.x, r.y, r.w + 4, r.h + 4), k, 2);
+        ui.cv
+            .dissolve_rect(R::new(r.x, r.y, r.w + 4, r.h + 4), k, 2);
     }
     (ui.cv.ox, ui.cv.oy) = (0, 0);
     ui.cv.opacity = 1.0;
@@ -205,11 +262,28 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
         ui.app_icon(&icon, x, r.y + 1, 16, 1.0);
         x += 22;
     }
-    let app = if n.app.is_empty() { "система".to_string() } else { n.app.to_lowercase() };
-    let aw = ui.text_in(PX, R::new(x, r.y, r.w / 2, 18), &app, if n.critical { t.ember } else { t.red });
+    let app = if n.app.is_empty() {
+        "система".to_string()
+    } else {
+        n.app.to_lowercase()
+    };
+    let aw = ui.text_in(
+        PX,
+        R::new(x, r.y, r.w / 2, 18),
+        &app,
+        if n.critical { t.ember } else { t.red },
+    );
     ui.text_in(PX, R::new(x + aw + 8, r.y, 60, 18), &n.time, t.text_faint);
     if close {
-        ui.button(R::new(r.right() - 18, r.y, 18, 18), "", "close", Tone::Ghost, false, true, Act::NotifDel(n.id));
+        ui.button(
+            R::new(r.right() - 18, r.y, 18, 18),
+            "",
+            "close",
+            Tone::Ghost,
+            false,
+            true,
+            Act::NotifDel(n.id),
+        );
     }
     let mut y = r.y + 24;
     let mut tx = r.x;
@@ -235,7 +309,15 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
         let mut ax = r.x;
         for (k, label) in acts {
             let bw = ui.w(PX, label) + 20;
-            ui.button(R::new(ax, y, bw, 22), label, "", Tone::Plain, false, true, Act::NotifAct(n.id, k.clone()));
+            ui.button(
+                R::new(ax, y, bw, 22),
+                label,
+                "",
+                Tone::Plain,
+                false,
+                true,
+                Act::NotifAct(n.id, k.clone()),
+            );
             ax += bw + 6;
         }
     }
@@ -245,29 +327,87 @@ pub fn draw_osd(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let t = ui.t;
     let Some((kind, _)) = st.osd else { return };
     let fr = R::new(0, 0, w - 8, 56);
-    ui.cv.pxbox(fr, &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
+    ui.cv
+        .pxbox(fr, &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
     // шкала: значок, подпись, значение справа, полоса
     let gauge = |ui: &mut Ui, icon: &str, label: &str, val: &str, k: f32, off: bool| {
-        ui.cv.icon(icon, 12, 11, 2, if off { t.text_faint } else { t.red });
+        ui.cv
+            .icon(icon, 12, 11, 2, if off { t.text_faint } else { t.red });
         ui.text_in(PX, R::new(34, 8, 140, 20), label, t.text_dim);
-        ui.text_right(PX, R::new(12, 8, fr.w - 24, 20), val, if off { t.text_faint } else { t.text });
-        ui.cv.gauge(R::new(12, 34, fr.w - 24, 10), 20, if off { 0.0 } else { k.min(1.0) }, if k > 1.0 { t.ember } else { t.red }, t.surface_hi.lerp(t.border, 0.45), 2);
+        ui.text_right(
+            PX,
+            R::new(12, 8, fr.w - 24, 20),
+            val,
+            if off { t.text_faint } else { t.text },
+        );
+        ui.cv.gauge(
+            R::new(12, 34, fr.w - 24, 10),
+            20,
+            if off { 0.0 } else { k.min(1.0) },
+            if k > 1.0 { t.ember } else { t.red },
+            t.surface_hi.lerp(t.border, 0.45),
+            2,
+        );
     };
     // вкл/выкл: значок в плашке и надпись
     let state = |ui: &mut Ui, icon: &str, label: &str, on: bool| {
         let b = R::new(10, 12, 44, 32);
-        ui.cv.pxbox(b, &BoxStyle::new(if on { t.red } else { t.surface }, if on { t.ember } else { t.border }).bevel(true));
-        ui.cv.icon(icon, b.x + 15, b.y + 9, 2, if on { t.on_accent } else { t.text_faint });
+        ui.cv.pxbox(
+            b,
+            &BoxStyle::new(
+                if on { t.red } else { t.surface },
+                if on { t.ember } else { t.border },
+            )
+            .bevel(true),
+        );
+        ui.cv.icon(
+            icon,
+            b.x + 15,
+            b.y + 9,
+            2,
+            if on { t.on_accent } else { t.text_faint },
+        );
         ui.text_in(PX, R::new(66, 10, fr.w - 76, 20), label, t.text);
-        ui.text_in(PX, R::new(66, 30, fr.w - 76, 18), if on { "включён" } else { "выключен" }, if on { t.red } else { t.text_faint });
+        ui.text_in(
+            PX,
+            R::new(66, 30, fr.w - 76, 18),
+            if on {
+                "включён"
+            } else {
+                "выключен"
+            },
+            if on { t.red } else { t.text_faint },
+        );
     };
     let pct = |v: f64| format!("{}%", (v * 100.0).round());
     if kind == "volume" {
         let a = &st.audio;
-        gauge(ui, if a.muted { "mute" } else { "speaker" }, "звук", &if a.muted { crate::i18n::tr("тишина").to_string() } else { pct(a.volume) }, a.volume as f32, a.muted);
+        gauge(
+            ui,
+            if a.muted { "mute" } else { "speaker" },
+            "звук",
+            &if a.muted {
+                crate::i18n::tr("тишина").to_string()
+            } else {
+                pct(a.volume)
+            },
+            a.volume as f32,
+            a.muted,
+        );
     } else if kind == "mic" {
         let a = &st.audio;
-        gauge(ui, "mic", "микрофон", &if a.mic_muted { crate::i18n::tr("выключен").to_string() } else { pct(a.mic) }, a.mic as f32, a.mic_muted);
+        gauge(
+            ui,
+            "mic",
+            "микрофон",
+            &if a.mic_muted {
+                crate::i18n::tr("выключен").to_string()
+            } else {
+                pct(a.mic)
+            },
+            a.mic as f32,
+            a.mic_muted,
+        );
     } else if kind == "bright" {
         let b = st.leds.bright.unwrap_or(0.0);
         gauge(ui, "sun", "яркость", &pct(b as f64), b, false);
@@ -279,12 +419,20 @@ pub fn draw_osd(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         let b = R::new(10, 12, 44, 32);
         ui.cv.pxbox(b, &BoxStyle::new(t.red, t.ember).bevel(true));
         ui.text_center(font::PX24, b, &st.wm.kb_short(), t.on_accent);
-        let name = st.wm.kb_names.get(st.wm.kb_idx).cloned().unwrap_or_default();
+        let name = st
+            .wm
+            .kb_names
+            .get(st.wm.kb_idx)
+            .cloned()
+            .unwrap_or_default();
         ui.text_in(PX, R::new(66, 10, fr.w - 76, 20), &name, t.text);
         let mut x = 66;
         for i in 0..st.wm.kb_names.len() {
             let on = i == st.wm.kb_idx;
-            ui.cv.fill(R::new(x, 36, if on { 16 } else { 8 }, 4), if on { t.red } else { t.border });
+            ui.cv.fill(
+                R::new(x, 36, if on { 16 } else { 8 }, 4),
+                if on { t.red } else { t.border },
+            );
             x += if on { 20 } else { 12 };
         }
     }
@@ -293,7 +441,17 @@ pub fn draw_osd(ui: &mut Ui, st: &State, w: i32, _h: i32) {
 impl App {
     /// своё уведомление шелла (батарея, ошибки): в общий поток, как пришедшее по D-Bus
     pub fn toast_note(&mut self, summary: &str, body: &str) {
-        let n = crate::dbus::Incoming { id: 9_000_000 + (self.st.started.elapsed().as_millis() % 1_000_000) as u32, app: "yami-lite".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 1, image: None, timeout: -1 };
+        let n = crate::dbus::Incoming {
+            id: 9_000_000 + (self.st.started.elapsed().as_millis() % 1_000_000) as u32,
+            app: "yami-lite".into(),
+            icon: String::new(),
+            summary: crate::i18n::tr(summary).into(),
+            body: crate::i18n::tr(body).into(),
+            actions: vec![],
+            urgency: 1,
+            image: None,
+            timeout: -1,
+        };
         self.on_notif(n);
     }
 
@@ -301,7 +459,8 @@ impl App {
         let tm = local_now();
         let critical = n.urgency >= 2;
         // своё время программы — только если так выбрано, и не дольше минуты
-        let own = (self.st.set.notif_app_timeout && n.timeout > 0).then(|| (n.timeout as f32 / 1000.0).min(60.0));
+        let own = (self.st.set.notif_app_timeout && n.timeout > 0)
+            .then(|| (n.timeout as f32 / 1000.0).min(60.0));
         let life = own.unwrap_or(self.st.set.notif_timeout as f32);
         let note = Note {
             id: n.id,
@@ -328,7 +487,8 @@ impl App {
             x.born = born;
         } else {
             ns.history.insert(0, note);
-            ns.history.truncate(self.st.set.notif_history.clamp(10, 500) as usize);
+            ns.history
+                .truncate(self.st.set.notif_history.clamp(10, 500) as usize);
         }
         if (!quiet || critical) && !self.st.locked {
             ns.popups.retain(|x| *x != id);
@@ -361,15 +521,24 @@ impl App {
             return false;
         }
         let now = Instant::now();
-        let dt = ns.last.map(|l| now.duration_since(l).as_secs_f32()).unwrap_or(0.0);
+        let dt = ns
+            .last
+            .map(|l| now.duration_since(l).as_secs_f32())
+            .unwrap_or(0.0);
         ns.last = Some(now);
         let mut gone = vec![];
         // «наведено» — только пока курсор правда над карточками: карточка, пропавшая под курсором,
         // не присылает выхода, и таймер стоял бы у всех навсегда
-        let over = self.ptr.and_then(|p| self.surfs.get(&p.0)).is_some_and(|s| s.kind == SKind::Notifs);
+        let over = self
+            .ptr
+            .and_then(|p| self.surfs.get(&p.0))
+            .is_some_and(|s| s.kind == SKind::Notifs);
         let ns = &mut self.st.notifs;
         ns.hover &= over;
-        let (pause, stay) = (self.st.set.notif_hover_pause, self.st.set.notif_critical_stay);
+        let (pause, stay) = (
+            self.st.set.notif_hover_pause,
+            self.st.set.notif_critical_stay,
+        );
         if !(pause && ns.hover) {
             for id in ns.popups.clone() {
                 if let Some(n) = ns.history.iter_mut().find(|n| n.id == id) {
@@ -397,7 +566,10 @@ impl App {
         // сверху или снизу — notifOffset (бар niri вычитает сам: исключительная зона), от боковой
         // кромки экрана — notifOffsetX и 4; поле PAD (и тень справа и снизу) — за счёт отступа:
         // он может уйти в минус, поле прозрачно и ввод пропускает
-        let (o, x) = (self.st.set.num("notif_offset"), self.st.set.num("notif_offset_x"));
+        let (o, x) = (
+            self.st.set.num("notif_offset"),
+            self.st.set.num("notif_offset_x"),
+        );
         let (t, b, l, r) = (o - PAD, o - PAD - 4, x + 4 - PAD, x - PAD);
         match self.st.set.notif_pos.as_str() {
             "top-left" => (Anchor::TOP | Anchor::LEFT, (t, 0, 0, l)),
@@ -424,7 +596,8 @@ impl App {
         // распад дошёл до конца (или закрытие без анимации) — карточки больше нет
         let close = self.st.set.anim() && self.st.set.anim_close && !self.st.locked;
         let (set, ns) = (&self.st.set, &mut self.st.notifs);
-        ns.leaving.retain(|l| close && !crate::render::reveal_at(set, l.at, true, DUR).1);
+        ns.leaving
+            .retain(|l| close && !crate::render::reveal_at(set, l.at, true, DUR).1);
         let empty = (ns.popups.is_empty() && ns.leaving.is_empty()) || self.st.locked;
         let ids = self.find(&SKind::Notifs);
         if empty {
@@ -438,7 +611,17 @@ impl App {
         if ids.is_empty() {
             let out = self.focus_out();
             let (anchor, margin) = self.notif_place();
-            self.mk(SKind::Notifs, &out, Layer::Overlay, "yami-notif", anchor, (w, h), margin, 0, KeyboardInteractivity::None);
+            self.mk(
+                SKind::Notifs,
+                &out,
+                Layer::Overlay,
+                "yami-notif",
+                anchor,
+                (w, h),
+                margin,
+                0,
+                KeyboardInteractivity::None,
+            );
         } else {
             for id in ids {
                 if let Some(s) = self.surfs.get_mut(&id) {
@@ -455,7 +638,9 @@ impl App {
     pub fn notif_click(&mut self, id: u32, default: bool) {
         if default {
             if let Some(n) = self.st.notifs.get(id) {
-                if n.actions.iter().any(|a| a.0 == "default") {
+                if n.actions.iter().any(|a| a.0 == "default")
+                    && !self.own_note_action(id, "default")
+                {
                     crate::dbus::notif_action(id, "default");
                 }
             }
@@ -467,8 +652,14 @@ impl App {
 }
 
 /// места карточек уведомлений (notifPos) и OSD (osdPos) по кругу в настройках: значение, подпись
-pub const POS: &[(&str, &str)] =
-    &[("top-right", "справа сверху"), ("top-left", "слева сверху"), ("top", "сверху по центру"), ("bottom-right", "справа снизу"), ("bottom-left", "слева снизу"), ("bottom", "снизу по центру")];
+pub const POS: &[(&str, &str)] = &[
+    ("top-right", "справа сверху"),
+    ("top-left", "слева сверху"),
+    ("top", "сверху по центру"),
+    ("bottom-right", "справа снизу"),
+    ("bottom-left", "слева снизу"),
+    ("bottom", "снизу по центру"),
+];
 pub const OSD_POS: &[(&str, &str)] = &[
     ("bottom", "снизу по центру"),
     ("bottom-left", "слева снизу"),
@@ -479,7 +670,14 @@ pub const OSD_POS: &[(&str, &str)] = &[
     ("center", "в центре экрана"),
 ];
 /// на что OSD может отвечать: ключ, подпись в настройках
-pub const OSD_KINDS: &[(&str, &str)] = &[("volume", "громкость"), ("mic", "микрофон"), ("bright", "яркость"), ("layout", "раскладка"), ("caps", "Caps Lock"), ("num", "Num Lock")];
+pub const OSD_KINDS: &[(&str, &str)] = &[
+    ("volume", "громкость"),
+    ("mic", "микрофон"),
+    ("bright", "яркость"),
+    ("layout", "раскладка"),
+    ("caps", "Caps Lock"),
+    ("num", "Num Lock"),
+];
 
 impl App {
     /// OSD громкости, микрофона, яркости, раскладки, Caps и Num Lock — если включён (osdKinds, osdPos)
@@ -488,7 +686,9 @@ impl App {
             return;
         }
         // громкость и яркость меняют в панели управления: она сама их показывает
-        if matches!(kind, "volume" | "bright") && (self.ctl_holding() || self.st.popup_is("control")) {
+        if matches!(kind, "volume" | "bright")
+            && (self.ctl_holding() || self.st.popup_is("control"))
+        {
             return;
         }
         // островок показывает это сам, раздвигаясь (свои события — island_events)
@@ -505,7 +705,10 @@ impl App {
             // osdPos: край и угол; отступ — от бара (или низа) по вертикали и от края экрана в углах
             let off = self.st.set.num("osd_offset");
             let pos = self.st.set.osd_pos.clone();
-            let (top, bottom) = (self.bar_bottom(&out) + off, self.bar_reserve_bottom(&out) + off);
+            let (top, bottom) = (
+                self.bar_bottom(&out) + off,
+                self.bar_reserve_bottom(&out) + off,
+            );
             let side = off.max(12);
             let (anchor, margin) = match pos.as_str() {
                 "center" => (Anchor::empty(), (0, 0, 0, 0)),
@@ -516,7 +719,17 @@ impl App {
                 "bottom-right" => (Anchor::BOTTOM | Anchor::RIGHT, (0, side, bottom, 0)),
                 _ => (Anchor::BOTTOM, (0, 0, bottom, 0)),
             };
-            let id = self.mk(SKind::Osd, &out, Layer::Overlay, "yami-osd", anchor, (308, 64 + 8), margin, -1, KeyboardInteractivity::None);
+            let id = self.mk(
+                SKind::Osd,
+                &out,
+                Layer::Overlay,
+                "yami-osd",
+                anchor,
+                (308, 64 + 8),
+                margin,
+                -1,
+                KeyboardInteractivity::None,
+            );
             if let Some(s) = self.surfs.get(&id) {
                 if let Ok(r) = smithay_client_toolkit::compositor::Region::new(&self.compositor) {
                     s.layer.wl_surface().set_input_region(Some(r.wl_region()));

@@ -34,7 +34,21 @@ pub struct MediaState {
 
 impl Default for MediaState {
     fn default() -> Self {
-        MediaState { inst: String::new(), player: String::new(), status: String::new(), artist: String::new(), title: String::new(), album: String::new(), art: String::new(), length: 0.0, pos: 0.0, at: Instant::now(), played: None, repeat: String::new(), shuffle: None }
+        MediaState {
+            inst: String::new(),
+            player: String::new(),
+            status: String::new(),
+            artist: String::new(),
+            title: String::new(),
+            album: String::new(),
+            art: String::new(),
+            length: 0.0,
+            pos: 0.0,
+            at: Instant::now(),
+            played: None,
+            repeat: String::new(),
+            shuffle: None,
+        }
     }
 }
 
@@ -44,7 +58,11 @@ impl MediaState {
     }
     /// позиция сейчас, с; пока играет — идёт сама
     pub fn now_pos(&self) -> f64 {
-        let p = if self.playing() { self.pos + self.at.elapsed().as_secs_f64() } else { self.pos };
+        let p = if self.playing() {
+            self.pos + self.at.elapsed().as_secs_f64()
+        } else {
+            self.pos
+        };
         if self.length > 0.0 {
             p.min(self.length)
         } else {
@@ -90,7 +108,10 @@ pub fn shuffle_toggle(inst: &str) {
 
 /// перемотать на позицию, с (плеер без CanSeek просто не послушается)
 pub fn seek(inst: &str, secs: f64) {
-    playerctl(inst, vec!["position".into(), format!("{:.2}", secs.max(0.0))]);
+    playerctl(
+        inst,
+        vec!["position".into(), format!("{:.2}", secs.max(0.0))],
+    );
 }
 
 const MPRIS: &str = "org.mpris.MediaPlayer2.";
@@ -101,7 +122,13 @@ fn watch_players(tx: Sender<Msg>) {
     use zbus::blocking::{fdo::DBusProxy, Connection, MessageIterator};
     let Ok(c) = Connection::session() else { return };
     let list = |c: &Connection| -> Vec<String> {
-        DBusProxy::new(c).ok().and_then(|p| p.list_names().ok()).unwrap_or_default().iter().filter_map(|n| n.as_str().strip_prefix(MPRIS).map(String::from)).collect()
+        DBusProxy::new(c)
+            .ok()
+            .and_then(|p| p.list_names().ok())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|n| n.as_str().strip_prefix(MPRIS).map(String::from))
+            .collect()
     };
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -109,8 +136,12 @@ fn watch_players(tx: Sender<Msg>) {
         .and_then(|b| b.interface("org.freedesktop.DBus"))
         .and_then(|b| b.member("NameOwnerChanged"))
         .and_then(|b| b.arg0ns(MPRIS.trim_end_matches('.')));
-    let Ok(rule) = rule.map(|b| b.build()) else { return };
-    let Ok(it) = MessageIterator::for_match_rule(rule, &c, Some(16)) else { return };
+    let Ok(rule) = rule.map(|b| b.build()) else {
+        return;
+    };
+    let Ok(it) = MessageIterator::for_match_rule(rule, &c, Some(16)) else {
+        return;
+    };
     let _ = tx.send(Msg::Players(list(&c)));
     for m in it {
         if m.is_err() {
@@ -124,7 +155,10 @@ fn watch_players(tx: Sender<Msg>) {
 
 pub fn spawn(tx: Sender<Msg>) {
     let t = tx.clone();
-    std::thread::Builder::new().name("mpris".into()).spawn(move || watch_players(t)).ok();
+    std::thread::Builder::new()
+        .name("mpris".into())
+        .spawn(move || watch_players(t))
+        .ok();
     std::thread::Builder::new()
         .name("media".into())
         .spawn(move || {
@@ -166,9 +200,20 @@ pub fn spawn(tx: Sender<Msg>) {
 /// умеет ли плеер повтор и перемешивание: playerctl без этих свойств печатает `None` и `false`, как
 /// будто они есть (Firefox), поэтому спрашиваем сам плеер. Шины нет — считаем, что умеет
 fn player_caps(bus: Option<&zbus::blocking::Connection>, inst: &str) -> (bool, bool) {
-    let Some(c) = bus.filter(|_| !inst.is_empty()) else { return (true, true) };
+    let Some(c) = bus.filter(|_| !inst.is_empty()) else {
+        return (true, true);
+    };
     let dest = format!("{MPRIS}{inst}");
-    let has = |prop: &str| c.call_method(Some(dest.as_str()), "/org/mpris/MediaPlayer2", Some("org.freedesktop.DBus.Properties"), "Get", &("org.mpris.MediaPlayer2.Player", prop)).is_ok();
+    let has = |prop: &str| {
+        c.call_method(
+            Some(dest.as_str()),
+            "/org/mpris/MediaPlayer2",
+            Some("org.freedesktop.DBus.Properties"),
+            "Get",
+            &("org.mpris.MediaPlayer2.Player", prop),
+        )
+        .is_ok()
+    };
     (has("LoopStatus"), has("Shuffle"))
 }
 
@@ -203,12 +248,29 @@ pub fn fetch_art(url: String, net: bool, tx: Sender<Msg>) {
     std::thread::spawn(move || {
         let data = if let Some(p) = url.strip_prefix("file://") {
             // путь даёт плеер: только обычный файл и не больше потолка (не /dev/zero)
-            crate::icons::uri_path(&url).or_else(|| Some(p.into())).and_then(|p| yami_px::paths::read_capped(&p, crate::icons::MAX_FILE))
+            crate::icons::uri_path(&url)
+                .or_else(|| Some(p.into()))
+                .and_then(|p| yami_px::paths::read_capped(&p, crate::icons::MAX_FILE))
         } else if net && (url.starts_with("https://") || url.starts_with("http://")) {
             // только http(s) и при переадресации, размер с потолком, без чужих конфигов curl (-q)
             let max = crate::icons::MAX_FILE.to_string();
             Command::new("curl")
-                .args(["-q", "-sfL", "--max-time", "8", "--max-redirs", "3", "--proto", "=http,https", "--proto-redir", "=https", "--max-filesize", &max, "--", &url])
+                .args([
+                    "-q",
+                    "-sfL",
+                    "--max-time",
+                    "8",
+                    "--max-redirs",
+                    "3",
+                    "--proto",
+                    "=http,https",
+                    "--proto-redir",
+                    "=https",
+                    "--max-filesize",
+                    &max,
+                    "--",
+                    &url,
+                ])
                 .output()
                 .ok()
                 .map(|o| o.stdout)
@@ -216,14 +278,23 @@ pub fn fetch_art(url: String, net: bool, tx: Sender<Msg>) {
         } else {
             None
         };
-        let img = data.and_then(|d| crate::icons::decode(&d, crate::icons::MAX_DECODE)).map(|i| {
-            let rgba = i.to_rgba8();
-            let small = image::imageops::resize(&rgba, 32, 32, image::imageops::FilterType::Triangle);
-            let big = image::imageops::resize(&small, 64, 64, image::imageops::FilterType::Nearest);
-            // гладкая — для плашки в обзоре (ovmedia.rs): там обложка не пикселизуется
-            let hd = image::imageops::resize(&rgba, crate::ovmedia::ART, crate::ovmedia::ART, image::imageops::FilterType::Lanczos3);
-            (crate::icons::from_rgba(&big), crate::icons::from_rgba(&hd))
-        });
+        let img = data
+            .and_then(|d| crate::icons::decode(&d, crate::icons::MAX_DECODE))
+            .map(|i| {
+                let rgba = i.to_rgba8();
+                let small =
+                    image::imageops::resize(&rgba, 32, 32, image::imageops::FilterType::Triangle);
+                let big =
+                    image::imageops::resize(&small, 64, 64, image::imageops::FilterType::Nearest);
+                // гладкая — для плашки в обзоре (ovmedia.rs): там обложка не пикселизуется
+                let hd = image::imageops::resize(
+                    &rgba,
+                    crate::ovmedia::ART,
+                    crate::ovmedia::ART,
+                    image::imageops::FilterType::Lanczos3,
+                );
+                (crate::icons::from_rgba(&big), crate::icons::from_rgba(&hd))
+            });
         let _ = tx.send(Msg::Art(url, img));
     });
 }
@@ -232,7 +303,11 @@ pub fn fetch_art(url: String, net: bool, tx: Sender<Msg>) {
 /// стирает, иначе бар перепрыгнул бы на другой играющий и следующая play/pause ушла бы ему. true — заиграл
 fn mark_played(old: Option<&MediaState>, m: &mut MediaState, now: Instant) -> bool {
     let started = m.playing() && !old.is_some_and(|o| o.playing());
-    m.played = if started { Some(now) } else { old.and_then(|o| o.played) };
+    m.played = if started {
+        Some(now)
+    } else {
+        old.and_then(|o| o.played)
+    };
     started
 }
 
@@ -241,7 +316,11 @@ fn mark_played(old: Option<&MediaState>, m: &mut MediaState, now: Instant) -> bo
 fn pick<'a>(ps: &'a [MediaState], picked: &str) -> Option<&'a MediaState> {
     ps.iter()
         .find(|p| !picked.is_empty() && p.inst == picked)
-        .or_else(|| ps.iter().filter(|p| p.played.is_some()).max_by_key(|p| p.played))
+        .or_else(|| {
+            ps.iter()
+                .filter(|p| p.played.is_some())
+                .max_by_key(|p| p.played)
+        })
         .or_else(|| ps.iter().max_by_key(|p| p.at))
 }
 
@@ -254,7 +333,9 @@ impl App {
         } else {
             let old = ps.iter().position(|p| p.inst == m.inst);
             // заиграл другой плеер — ручной выбор отпускаем: показан тот, кого только что включили
-            if mark_played(old.map(|i| &ps[i]), &mut m, Instant::now()) && m.inst != self.st.media_pick {
+            if mark_played(old.map(|i| &ps[i]), &mut m, Instant::now())
+                && m.inst != self.st.media_pick
+            {
                 self.st.media_pick.clear();
             }
             match old {
@@ -278,7 +359,10 @@ impl App {
             return;
         }
         let n = ps.len() as i32;
-        let i = ps.iter().position(|p| p.inst == self.st.media.inst).unwrap_or(0) as i32;
+        let i = ps
+            .iter()
+            .position(|p| p.inst == self.st.media.inst)
+            .unwrap_or(0) as i32;
         self.st.media_pick = ps[(i + d).rem_euclid(n) as usize].inst.clone();
         self.media_pick_sync();
     }
@@ -309,12 +393,19 @@ impl App {
         self.island_track(&old.title);
         self.viz_sync();
         self.ovmedia_sync();
-        self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup | SKind::Widget(_) | SKind::OvMedia));
+        self.dirty_where(|k| {
+            matches!(
+                k,
+                SKind::Bar | SKind::Popup | SKind::Widget(_) | SKind::OvMedia
+            )
+        });
     }
 
     /// эквалайзер где-то виден: захвату звука (parec) есть для кого работать
     pub fn media_visible(&self) -> bool {
-        self.st.set.viz_placed() || crate::popups::shows_viz(&self.st) || crate::island::shows_viz(&self.st)
+        self.st.set.viz_placed()
+            || crate::popups::shows_viz(&self.st)
+            || crate::island::shows_viz(&self.st)
     }
 
     /// захват звука для эквалайзера — пока тот где-то виден и музыка играет; для каймы по краям —
@@ -350,7 +441,11 @@ mod tests {
     use std::time::Duration;
 
     fn pl(inst: &str, status: &str) -> MediaState {
-        MediaState { inst: inst.into(), status: status.into(), ..Default::default() }
+        MediaState {
+            inst: inst.into(),
+            status: status.into(),
+            ..Default::default()
+        }
     }
     // строка playerctl: как media_got, без App
     fn got(ps: &mut Vec<MediaState>, picked: &mut String, mut m: MediaState, now: Instant) {
@@ -372,14 +467,46 @@ mod tests {
         let t = Instant::now();
         let (mut ps, mut picked) = (vec![], String::new());
         got(&mut ps, &mut picked, pl("spotify", "Playing"), t);
-        got(&mut ps, &mut picked, pl("firefox", "Paused"), t + Duration::from_secs(1));
-        assert_eq!(shown(&ps, &picked), "spotify", "a paused tab does not take over");
-        got(&mut ps, &mut picked, pl("firefox", "Playing"), t + Duration::from_secs(2));
+        got(
+            &mut ps,
+            &mut picked,
+            pl("firefox", "Paused"),
+            t + Duration::from_secs(1),
+        );
+        assert_eq!(
+            shown(&ps, &picked),
+            "spotify",
+            "a paused tab does not take over"
+        );
+        got(
+            &mut ps,
+            &mut picked,
+            pl("firefox", "Playing"),
+            t + Duration::from_secs(2),
+        );
         assert_eq!(shown(&ps, &picked), "firefox", "the one started last");
-        got(&mut ps, &mut picked, pl("firefox", "Paused"), t + Duration::from_secs(3));
-        assert_eq!(shown(&ps, &picked), "firefox", "paused, it stays: play-pause resumes it");
-        got(&mut ps, &mut picked, pl("spotify", "Playing"), t + Duration::from_secs(4));
-        assert_eq!(shown(&ps, &picked), "firefox", "a new track of a player still playing is no start");
+        got(
+            &mut ps,
+            &mut picked,
+            pl("firefox", "Paused"),
+            t + Duration::from_secs(3),
+        );
+        assert_eq!(
+            shown(&ps, &picked),
+            "firefox",
+            "paused, it stays: play-pause resumes it"
+        );
+        got(
+            &mut ps,
+            &mut picked,
+            pl("spotify", "Playing"),
+            t + Duration::from_secs(4),
+        );
+        assert_eq!(
+            shown(&ps, &picked),
+            "firefox",
+            "a new track of a player still playing is no start"
+        );
     }
 
     #[test]
@@ -387,11 +514,26 @@ mod tests {
         let t = Instant::now();
         let (mut ps, mut picked) = (vec![], String::new());
         got(&mut ps, &mut picked, pl("spotify", "Playing"), t);
-        got(&mut ps, &mut picked, pl("firefox", "Playing"), t + Duration::from_secs(1));
+        got(
+            &mut ps,
+            &mut picked,
+            pl("firefox", "Playing"),
+            t + Duration::from_secs(1),
+        );
         picked = "spotify".into();
         assert_eq!(shown(&ps, &picked), "spotify");
-        got(&mut ps, &mut picked, pl("firefox", "Paused"), t + Duration::from_secs(2));
-        got(&mut ps, &mut picked, pl("firefox", "Playing"), t + Duration::from_secs(3));
+        got(
+            &mut ps,
+            &mut picked,
+            pl("firefox", "Paused"),
+            t + Duration::from_secs(2),
+        );
+        got(
+            &mut ps,
+            &mut picked,
+            pl("firefox", "Playing"),
+            t + Duration::from_secs(3),
+        );
         assert_eq!(shown(&ps, &picked), "firefox", "started again: shown");
         assert!(picked.is_empty());
         assert_eq!(shown(&[], ""), "");

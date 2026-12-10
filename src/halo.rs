@@ -77,7 +77,9 @@ fn bake(st: &State, ow: i32, oh: i32) -> Option<(R, Img)> {
     let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
     for y in (0..oh).step_by(step) {
         for x in (0..ow).step_by(step) {
-            let Some((u, v)) = m.uv(x as f32, y as f32) else { continue };
+            let Some((u, v)) = m.uv(x as f32, y as f32) else {
+                continue;
+            };
             if c.mask[(v as i32 * c.w + u as i32) as usize] > 127 {
                 x0 = x0.min(x);
                 y0 = y0.min(y);
@@ -97,7 +99,8 @@ fn bake(st: &State, ow: i32, oh: i32) -> Option<(R, Img)> {
     let mut mask = vec![0f32; w * h];
     for j in 0..h {
         for i in 0..w {
-            if let Some((u, v)) = m.uv((r.x + i as i32) as f32 + 0.5, (r.y + j as i32) as f32 + 0.5) {
+            if let Some((u, v)) = m.uv((r.x + i as i32) as f32 + 0.5, (r.y + j as i32) as f32 + 0.5)
+            {
                 mask[j * w + i] = crate::cutout::mask_at(c, u, v) as f32;
             }
         }
@@ -131,7 +134,11 @@ pub fn draw(ui: &mut Ui, st: &State, _w: i32, _h: i32) {
     ui.cv.clear(C(0));
     let Some(g) = &st.halo.glow else { return };
     // с басом: от приглушённого к полному; без музыки — ровный
-    let k = if breathing(st) { 0.45 + 0.55 * st.halo.bass } else { 1.0 };
+    let k = if breathing(st) {
+        0.45 + 0.55 * st.halo.bass
+    } else {
+        1.0
+    };
     ui.cv.image(g, 0, 0, k);
 }
 
@@ -152,7 +159,10 @@ impl App {
         }
         let (ow, oh) = self.output_size(&out);
         let s = &self.st.set;
-        let key = format!("{out}|{ow}x{oh}|{}|{}|{}|{:x}|{}", self.st.wall_stamp, self.st.cut.job, s.halo_size, self.st.t.red.0, s.wall_fit);
+        let key = format!(
+            "{out}|{ow}x{oh}|{}|{}|{}|{:x}|{}",
+            self.st.wall_stamp, self.st.cut.job, s.halo_size, self.st.t.red.0, s.wall_fit
+        );
         let fresh = key != self.st.halo.key;
         if fresh {
             self.st.halo.key = key;
@@ -171,7 +181,10 @@ impl App {
             }
         }
         let r = self.st.halo.rect;
-        let cur = have.iter().copied().find(|id| self.surfs.get(id).is_some_and(|s| s.output == out));
+        let cur = have
+            .iter()
+            .copied()
+            .find(|id| self.surfs.get(id).is_some_and(|s| s.output == out));
         for id in have.iter().copied().filter(|id| Some(*id) != cur) {
             self.destroy(id);
         }
@@ -189,7 +202,17 @@ impl App {
                 self.dirty(&SKind::Halo);
             }
             None => {
-                let id = self.mk(SKind::Halo, &out, Layer::Background, crate::atmo::WALL_NS, Anchor::TOP | Anchor::LEFT, (r.w, r.h), (r.y, 0, 0, r.x), -1, KeyboardInteractivity::None);
+                let id = self.mk(
+                    SKind::Halo,
+                    &out,
+                    Layer::Background,
+                    crate::atmo::WALL_NS,
+                    Anchor::TOP | Anchor::LEFT,
+                    (r.w, r.h),
+                    (r.y, 0, 0, r.x),
+                    -1,
+                    KeyboardInteractivity::None,
+                );
                 if let Some(s) = self.surfs.get_mut(&id) {
                     s.margin = (r.x, r.y);
                     s.applied = (r.x, r.y);
@@ -211,9 +234,17 @@ impl App {
         if !breathing(&self.st) {
             return;
         }
-        let bass = if bands.is_empty() { 0.0 } else { bands.iter().take(3).sum::<f32>() / bands.len().min(3) as f32 };
+        let bass = if bands.is_empty() {
+            0.0
+        } else {
+            bands.iter().take(3).sum::<f32>() / bands.len().min(3) as f32
+        };
         let h = &mut self.st.halo;
-        h.bass = if bass > h.bass { bass } else { h.bass * 0.85 + bass * 0.15 };
+        h.bass = if bass > h.bass {
+            bass
+        } else {
+            h.bass * 0.85 + bass * 0.15
+        };
         if h.at.is_some_and(|t| t.elapsed().as_millis() < 33) {
             return;
         }
@@ -230,12 +261,40 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
     let half = (b.w - 20) / 2;
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = crate::settings::title(ui, b.x, b.y, b.w, "ореол");
-    let sub = if st.cut.data.is_some() { "мягкое свечение цветом акцента вокруг объекта" } else { "нужны найденные объекты (выше)" };
-    ui.toggle(R::new(b.x, y, b.w, 40), "ореол вокруг объекта", sub, s.halo, Act::SBool("halo"));
+    let sub = if st.cut.data.is_some() {
+        "мягкое свечение цветом акцента вокруг объекта"
+    } else {
+        "нужны найденные объекты (выше)"
+    };
+    ui.toggle(
+        R::new(b.x, y, b.w, 40),
+        "ореол вокруг объекта",
+        sub,
+        s.halo,
+        Act::SBool("halo"),
+    );
     y += 50;
-    opt_btn(ui, R::new(lx, y, half, 26), "ширина", crate::i18n::tr(SIZES.iter().find(|x| x.0 == s.halo_size).map(|x| x.1).unwrap_or("средний")), Act::Drop("halo_size"));
+    opt_btn(
+        ui,
+        R::new(lx, y, half, 26),
+        "ширина",
+        crate::i18n::tr(
+            SIZES
+                .iter()
+                .find(|x| x.0 == s.halo_size)
+                .map(|x| x.1)
+                .unwrap_or("средний"),
+        ),
+        Act::Drop("halo_size"),
+    );
     y += 38;
-    ui.toggle(R::new(b.x, y, b.w, 40), "дышит с басом", "яркость ореола идёт за низкими частотами любого звука", s.halo_bass, Act::SBool("halo_bass"));
+    ui.toggle(
+        R::new(b.x, y, b.w, 40),
+        "дышит с басом",
+        "яркость ореола идёт за низкими частотами любого звука",
+        s.halo_bass,
+        Act::SBool("halo_bass"),
+    );
     let _ = rx;
     y + 40
 }

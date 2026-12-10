@@ -32,7 +32,13 @@ const OPEN_WITH_LIMIT: usize = 10;
 const FADE_IN: f32 = 0.07;
 const FADE_OUT: f32 = 0.22;
 /// значок, когда своего у типа в теме нет
-pub const FALLBACK: [&str; 5] = ["text-x-generic", "application-x-generic", "unknown", "empty", "gtk-file"];
+pub const FALLBACK: [&str; 5] = [
+    "text-x-generic",
+    "application-x-generic",
+    "unknown",
+    "empty",
+    "gtk-file",
+];
 
 #[derive(Clone, Debug, Default)]
 pub struct Item {
@@ -58,7 +64,13 @@ impl Item {
         self.exec.is_some()
     }
     fn image(&self) -> bool {
-        self.mime.starts_with("image/") && self.size <= if self.mime == "image/svg+xml" { 2 << 20 } else { 64 << 20 }
+        self.mime.starts_with("image/")
+            && self.size
+                <= if self.mime == "image/svg+xml" {
+                    2 << 20
+                } else {
+                    64 << 20
+                }
     }
     fn video(&self) -> bool {
         self.mime.starts_with("video/")
@@ -100,7 +112,14 @@ impl Grid {
         let ch = size + 22 + lines.max(1) * LINE;
         let cols = ((area.w - 2 * MARGIN) / cw).max(1);
         let rows = ((area.h - 2 * MARGIN) / ch).max(1);
-        Grid { x0: area.x + MARGIN, y0: area.y + MARGIN, cw, ch, cols, rows }
+        Grid {
+            x0: area.x + MARGIN,
+            y0: area.y + MARGIN,
+            cw,
+            ch,
+            cols,
+            rows,
+        }
     }
 
     pub fn origin(&self, c: (i32, i32)) -> (i32, i32) {
@@ -114,7 +133,10 @@ impl Grid {
 
     /// клетка под точкой (за краями — крайняя)
     pub fn at(&self, x: i32, y: i32) -> (i32, i32) {
-        (((x - self.x0).div_euclid(self.cw)).clamp(0, self.cols - 1), ((y - self.y0).div_euclid(self.ch)).clamp(0, self.rows - 1))
+        (
+            ((x - self.x0).div_euclid(self.cw)).clamp(0, self.cols - 1),
+            ((y - self.y0).div_euclid(self.ch)).clamp(0, self.rows - 1),
+        )
     }
 
     /// клетки по столбцам: сверху вниз, слева направо
@@ -137,7 +159,12 @@ fn blocked_cell(g: &Grid, c: (i32, i32), blocked: &[R]) -> bool {
 }
 
 /// ближайшая свободная клетка к cell (по расстоянию, при равенстве — раньше по столбцам)
-pub fn nearest_free(g: &Grid, cell: (i32, i32), occupied: &[(i32, i32)], blocked: &[R]) -> (i32, i32) {
+pub fn nearest_free(
+    g: &Grid,
+    cell: (i32, i32),
+    occupied: &[(i32, i32)],
+    blocked: &[R],
+) -> (i32, i32) {
     let mut best: Option<((i32, i32), i32)> = None;
     for c in g.order() {
         if occupied.contains(&c) || blocked_cell(g, c, blocked) {
@@ -148,12 +175,18 @@ pub fn nearest_free(g: &Grid, cell: (i32, i32), occupied: &[(i32, i32)], blocked
             best = Some((c, d));
         }
     }
-    best.map(|b| b.0).unwrap_or((cell.0.clamp(0, g.cols - 1), cell.1.clamp(0, g.rows - 1)))
+    best.map(|b| b.0)
+        .unwrap_or((cell.0.clamp(0, g.cols - 1), cell.1.clamp(0, g.rows - 1)))
 }
 
 /// места всех значков: сохранённые (cells) — первыми, остальные по имени — в свободные клетки по
 /// столбцам; новые места дописываются в cells
-pub fn layout(items: &[Item], cells: &mut HashMap<String, (i32, i32)>, g: &Grid, blocked: &[R]) -> HashMap<String, (i32, i32)> {
+pub fn layout(
+    items: &[Item],
+    cells: &mut HashMap<String, (i32, i32)>,
+    g: &Grid,
+    blocked: &[R],
+) -> HashMap<String, (i32, i32)> {
     let mut placement = HashMap::new();
     let mut occupied: Vec<(i32, i32)> = vec![];
     let mut names: Vec<&Item> = items.iter().collect();
@@ -166,11 +199,16 @@ pub fn layout(items: &[Item], cells: &mut HashMap<String, (i32, i32)>, g: &Grid,
             }
         }
     }
-    let mut pending: Vec<&Item> = names.into_iter().filter(|i| !placement.contains_key(&i.name)).collect();
+    let mut pending: Vec<&Item> = names
+        .into_iter()
+        .filter(|i| !placement.contains_key(&i.name))
+        .collect();
     pending.sort_by(|a, b| a.sort_key("name").cmp(&b.sort_key("name")));
     let last = (g.cols - 1, g.rows - 1);
     for it in pending {
-        let free = g.order().find(|c| !occupied.contains(c) && !blocked_cell(g, *c, blocked));
+        let free = g
+            .order()
+            .find(|c| !occupied.contains(c) && !blocked_cell(g, *c, blocked));
         let c = free.unwrap_or(last);
         occupied.push(c);
         placement.insert(it.name.clone(), c);
@@ -183,11 +221,24 @@ pub fn layout(items: &[Item], cells: &mut HashMap<String, (i32, i32)>, g: &Grid,
 }
 
 /// куда встанет группа, если anchor бросить в drop: сдвиг тот же, занятое — ближайшая свободная
-pub fn plan_move(placement: &HashMap<String, (i32, i32)>, names: &[String], anchor: &str, drop: (i32, i32), g: &Grid) -> Vec<(String, (i32, i32))> {
+pub fn plan_move(
+    placement: &HashMap<String, (i32, i32)>,
+    names: &[String],
+    anchor: &str,
+    drop: (i32, i32),
+    g: &Grid,
+) -> Vec<(String, (i32, i32))> {
     let start = placement.get(anchor).copied().unwrap_or(drop);
     let (dc, dr) = (drop.0 - start.0, drop.1 - start.1);
-    let mut occupied: Vec<(i32, i32)> = placement.iter().filter(|(n, _)| !names.contains(n)).map(|(_, c)| *c).collect();
-    let mut rest: Vec<&String> = names.iter().filter(|n| n.as_str() != anchor && placement.contains_key(*n)).collect();
+    let mut occupied: Vec<(i32, i32)> = placement
+        .iter()
+        .filter(|(n, _)| !names.contains(n))
+        .map(|(_, c)| *c)
+        .collect();
+    let mut rest: Vec<&String> = names
+        .iter()
+        .filter(|n| n.as_str() != anchor && placement.contains_key(*n))
+        .collect();
     rest.sort_by_key(|n| {
         let c = placement[*n];
         (c.0 - start.0).abs() + (c.1 - start.1).abs()
@@ -195,7 +246,9 @@ pub fn plan_move(placement: &HashMap<String, (i32, i32)>, names: &[String], anch
     let anchor_s = anchor.to_string();
     let mut plan = vec![];
     for n in std::iter::once(&anchor_s).chain(rest) {
-        let Some(&(c, r)) = placement.get(n) else { continue };
+        let Some(&(c, r)) = placement.get(n) else {
+            continue;
+        };
         let mut t = ((c + dc).clamp(0, g.cols - 1), (r + dr).clamp(0, g.rows - 1));
         if occupied.contains(&t) {
             t = nearest_free(g, t, &occupied, &[]);
@@ -282,16 +335,32 @@ impl Desk {
     }
 
     pub fn selected(&self) -> Vec<Item> {
-        self.items.iter().filter(|i| self.sel.contains(&i.name)).cloned().collect()
+        self.items
+            .iter()
+            .filter(|i| self.sel.contains(&i.name))
+            .cloned()
+            .collect()
     }
 }
 
 /// ярлык .desktop: имя, значок, команда и действия
 fn read_launcher(it: &mut Item) {
-    let Ok(t) = std::fs::read_to_string(&it.path) else { return };
+    let Ok(t) = std::fs::read_to_string(&it.path) else {
+        return;
+    };
     let ini = yami_px::icons::parse_ini(&t);
-    let get = |m: &HashMap<String, String>, k: &str| if crate::i18n::en() { None } else { m.get(&format!("{k}[ru]")) }.or_else(|| m.get(k)).cloned();
-    let Some((_, e)) = ini.iter().find(|(s, _)| s == "Desktop Entry") else { return };
+    let get = |m: &HashMap<String, String>, k: &str| {
+        if crate::i18n::en() {
+            None
+        } else {
+            m.get(&format!("{k}[ru]"))
+        }
+        .or_else(|| m.get(k))
+        .cloned()
+    };
+    let Some((_, e)) = ini.iter().find(|(s, _)| s == "Desktop Entry") else {
+        return;
+    };
     if let Some(n) = get(e, "Name") {
         it.label = n;
     }
@@ -299,9 +368,20 @@ fn read_launcher(it: &mut Item) {
         it.icons.insert(0, i.clone());
     }
     it.exec = e.get("Exec").cloned();
-    let acts: Vec<String> = e.get("Actions").map(|s| s.split(';').filter(|x| !x.is_empty()).map(String::from).collect()).unwrap_or_default();
+    let acts: Vec<String> = e
+        .get("Actions")
+        .map(|s| {
+            s.split(';')
+                .filter(|x| !x.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
     for a in acts {
-        if let Some((_, s)) = ini.iter().find(|(n, _)| *n == format!("Desktop Action {a}")) {
+        if let Some((_, s)) = ini
+            .iter()
+            .find(|(n, _)| *n == format!("Desktop Action {a}"))
+        {
             if let (Some(n), Some(x)) = (get(s, "Name"), s.get("Exec")) {
                 it.actions.push((n, x.clone()));
             }
@@ -312,7 +392,9 @@ fn read_launcher(it: &mut Item) {
 /// список папки: скрытые (с точки и «~» в конце) — по настройке
 fn list(dir: &Path, hidden: bool, mime: &crate::fileops::Mime) -> Vec<Item> {
     let mut out = vec![];
-    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return out;
+    };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         if !hidden && (name.starts_with('.') || name.ends_with('~')) {
@@ -320,11 +402,29 @@ fn list(dir: &Path, hidden: bool, mime: &crate::fileops::Mime) -> Vec<Item> {
         }
         let path = e.path();
         let link = e.file_type().map(|t| t.is_symlink()).unwrap_or(false);
-        let Ok(md) = std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path)) else { continue };
+        let Ok(md) = std::fs::metadata(&path).or_else(|_| std::fs::symlink_metadata(&path)) else {
+            continue;
+        };
         let dir = md.is_dir();
         let m = mime.of(&name, dir);
-        let mtime = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0);
-        let mut it = Item { label: name.clone(), icons: mime.icons(&m), name, path, dir, link, mime: m, mtime, size: md.len(), ..Default::default() };
+        let mtime = md
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let mut it = Item {
+            label: name.clone(),
+            icons: mime.icons(&m),
+            name,
+            path,
+            dir,
+            link,
+            mime: m,
+            mtime,
+            size: md.len(),
+            ..Default::default()
+        };
         if it.name.ends_with(".desktop") && !dir {
             read_launcher(&mut it);
         }
@@ -344,9 +444,17 @@ fn events(buf: &[u8]) -> Vec<(u32, u32, String)> {
     let head = std::mem::size_of::<libc::inotify_event>();
     while i + head <= buf.len() {
         // SAFETY: в буфере не меньше head байт с i; read_unaligned не требует выравнивания
-        let ev: libc::inotify_event = unsafe { std::ptr::read_unaligned(buf[i..].as_ptr() as *const libc::inotify_event) };
+        let ev: libc::inotify_event =
+            unsafe { std::ptr::read_unaligned(buf[i..].as_ptr() as *const libc::inotify_event) };
         let len = ev.len as usize;
-        let name = buf.get(i + head..i + head + len).map(|b| String::from_utf8_lossy(b).trim_end_matches('\0').to_string()).unwrap_or_default();
+        let name = buf
+            .get(i + head..i + head + len)
+            .map(|b| {
+                String::from_utf8_lossy(b)
+                    .trim_end_matches('\0')
+                    .to_string()
+            })
+            .unwrap_or_default();
         out.push((ev.mask, ev.cookie, name));
         i += head + len;
     }
@@ -364,7 +472,12 @@ pub fn spawn(dir: PathBuf, hidden: bool, tx: Sender<Msg>) {
             let _ = std::fs::create_dir_all(&dir);
             let mime = crate::fileops::Mime::load();
             let alive = || GEN.load(Ordering::SeqCst) == me;
-            let send = |tx: &Sender<Msg>| alive() && tx.send(Msg::Desk(dir.clone(), list(&dir, hidden, &mime))).is_ok();
+            let send = |tx: &Sender<Msg>| {
+                alive()
+                    && tx
+                        .send(Msg::Desk(dir.clone(), list(&dir, hidden, &mime)))
+                        .is_ok()
+            };
             if !send(&tx) {
                 return;
             }
@@ -373,8 +486,17 @@ pub fn spawn(dir: PathBuf, hidden: bool, tx: Sender<Msg>) {
             if fd < 0 {
                 return;
             }
-            let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else { return };
-            let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_FROM | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE | libc::IN_ATTRIB | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF;
+            let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else {
+                return;
+            };
+            let mask = libc::IN_CREATE
+                | libc::IN_DELETE
+                | libc::IN_MOVED_FROM
+                | libc::IN_MOVED_TO
+                | libc::IN_CLOSE_WRITE
+                | libc::IN_ATTRIB
+                | libc::IN_DELETE_SELF
+                | libc::IN_MOVE_SELF;
             if unsafe { libc::inotify_add_watch(fd, c.as_ptr(), mask) } < 0 {
                 unsafe { libc::close(fd) };
                 return;
@@ -387,17 +509,35 @@ pub fn spawn(dir: PathBuf, hidden: bool, tx: Sender<Msg>) {
                 }
                 let mut evs = events(&buf[..n as usize]);
                 std::thread::sleep(Duration::from_millis(150));
-                let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+                let mut pfd = libc::pollfd {
+                    fd,
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
                 while unsafe { libc::poll(&mut pfd, 1, 0) } > 0 {
-                    let n = unsafe { libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) };
+                    let n =
+                        unsafe { libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) };
                     if n <= 0 {
                         break;
                     }
                     evs.extend(events(&buf[..n as usize]));
                 }
-                let from: Vec<&(u32, u32, String)> = evs.iter().filter(|e| e.0 & libc::IN_MOVED_FROM != 0).collect();
-                let pairs: Vec<(String, String)> = evs.iter().filter(|e| e.0 & libc::IN_MOVED_TO != 0).filter_map(|t| from.iter().find(|f| f.1 == t.1).map(|f| (f.2.clone(), t.2.clone()))).collect();
-                if !pairs.is_empty() && (!alive() || tx.send(Msg::DeskRenamed(dir.clone(), pairs)).is_err()) {
+                let from: Vec<&(u32, u32, String)> = evs
+                    .iter()
+                    .filter(|e| e.0 & libc::IN_MOVED_FROM != 0)
+                    .collect();
+                let pairs: Vec<(String, String)> = evs
+                    .iter()
+                    .filter(|e| e.0 & libc::IN_MOVED_TO != 0)
+                    .filter_map(|t| {
+                        from.iter()
+                            .find(|f| f.1 == t.1)
+                            .map(|f| (f.2.clone(), t.2.clone()))
+                    })
+                    .collect();
+                if !pairs.is_empty()
+                    && (!alive() || tx.send(Msg::DeskRenamed(dir.clone(), pairs)).is_err())
+                {
                     break;
                 }
                 if !send(&tx) {
@@ -427,12 +567,22 @@ fn thumb_key(it: &Item, size: i32) -> String {
 
 /// подпись: строки по ширине; одна выделенная — целиком, остальные — в lines строк
 fn label_lines(ui: &mut Ui, it: &Item, w: i32, expanded: bool, lines: i32) -> Vec<String> {
-    wrap_label(&it.label, w, if expanded { 8 } else { lines as usize }, &mut |s| ui.w(PX, s))
+    wrap_label(
+        &it.label,
+        w,
+        if expanded { 8 } else { lines as usize },
+        &mut |s| ui.w(PX, s),
+    )
 }
 
 /// перенос имени файла: рвать после пробела, точки, «-» и «_» (а не посреди слова: «st5icker.» +
 /// «webp», а не «st5icker.web» + «p»); слово длиннее строки — по буквам; не влезло — «…» в конце
-pub fn wrap_label(s: &str, max: i32, lines: usize, width: &mut dyn FnMut(&str) -> i32) -> Vec<String> {
+pub fn wrap_label(
+    s: &str,
+    max: i32,
+    lines: usize,
+    width: &mut dyn FnMut(&str) -> i32,
+) -> Vec<String> {
     let mut tokens: Vec<String> = vec![];
     let mut cur = String::new();
     for ch in s.chars() {
@@ -473,7 +623,11 @@ pub fn wrap_label(s: &str, max: i32, lines: usize, width: &mut dyn FnMut(&str) -
     }
     if out.len() > lines {
         out.truncate(lines);
-        let mut last = out.pop().unwrap_or_default().trim_end_matches([' ', '.', '-', '_']).to_string();
+        let mut last = out
+            .pop()
+            .unwrap_or_default()
+            .trim_end_matches([' ', '.', '-', '_'])
+            .to_string();
         while !last.is_empty() && width(&format!("{last}…")) > max {
             last.pop();
         }
@@ -486,7 +640,11 @@ pub fn wrap_label(s: &str, max: i32, lines: usize, width: &mut dyn FnMut(&str) -
 fn tile_rect(g: &Grid, cell: (i32, i32), size: i32, nlines: i32, expanded: bool) -> R {
     let (x, y) = g.origin(cell);
     let natural = 6 + size + 4 + nlines * LINE + 6;
-    let h = if expanded { natural.max(g.ch - 4) } else { g.ch - 4 };
+    let h = if expanded {
+        natural.max(g.ch - 4)
+    } else {
+        g.ch - 4
+    };
     R::new(x + 4, y + 2, g.cw - 8, h)
 }
 
@@ -517,14 +675,36 @@ fn shadowed(ui: &mut Ui, r: R, s: &str, c: C) {
 
 /// картинка значка: миниатюра или значок типа из темы
 pub fn tile_img(ui: &mut Ui, st: &State, it: &Item, size: i32) -> (Option<Rc<Img>>, bool) {
-    let thumb = if st.set.desk_thumbs { st.desk.thumbs.get(&thumb_key(it, size)).cloned().flatten() } else { None };
+    let thumb = if st.set.desk_thumbs {
+        st.desk.thumbs.get(&thumb_key(it, size)).cloned().flatten()
+    } else {
+        None
+    };
     let is_thumb = thumb.is_some();
-    (thumb.or_else(|| it.icons.iter().map(String::as_str).chain(FALLBACK).find_map(|n| ui.ic.get(n, size))), is_thumb)
+    (
+        thumb.or_else(|| {
+            it.icons
+                .iter()
+                .map(String::as_str)
+                .chain(FALLBACK)
+                .find_map(|n| ui.ic.get(n, size))
+        }),
+        is_thumb,
+    )
 }
 
 /// один значок: плашка (наведение, выделение, цель броска), картинка, подпись
 #[allow(clippy::too_many_arguments)]
-pub fn draw_tile(ui: &mut Ui, st: &State, it: &Item, r: R, sel: f32, expanded: bool, target: bool, hover: bool) {
+pub fn draw_tile(
+    ui: &mut Ui,
+    st: &State,
+    it: &Item,
+    r: R,
+    sel: f32,
+    expanded: bool,
+    target: bool,
+    hover: bool,
+) {
     let t = ui.t;
     let size = icon_size(st);
     if target {
@@ -534,31 +714,55 @@ pub fn draw_tile(ui: &mut Ui, st: &State, it: &Item, r: R, sel: f32, expanded: b
         if hover && sel < 0.99 {
             ui.cv.fill(r, C::hex(0xffffff).alpha(0.10 * (1.0 - sel)));
         }
-        ui.cv.pxbox(r, &BoxStyle::new(t.red.alpha(0.32 * sel), t.red.alpha(0.75 * sel)));
+        ui.cv.pxbox(
+            r,
+            &BoxStyle::new(t.red.alpha(0.32 * sel), t.red.alpha(0.75 * sel)),
+        );
     } else if hover {
         ui.cv.fill(r, C::hex(0xffffff).alpha(0.10));
     }
     let (ix, iy) = (r.x + (r.w - size) / 2, r.y + 6);
     let (img, thumb) = tile_img(ui, st, it, size);
     if let Some(img) = img {
-        let ir = R::new(ix + (size - img.w) / 2, iy + (size - img.h) / 2, img.w, img.h);
-        ui.cv.fill(R::new(ir.x + 2, ir.bottom(), ir.w - 4, 1), C::hex(0x000000).alpha(0.25));
+        let ir = R::new(
+            ix + (size - img.w) / 2,
+            iy + (size - img.h) / 2,
+            img.w,
+            img.h,
+        );
+        ui.cv.fill(
+            R::new(ir.x + 2, ir.bottom(), ir.w - 4, 1),
+            C::hex(0x000000).alpha(0.25),
+        );
         ui.cv.image_scaled(&img, ir, 1.0);
         if thumb {
             ui.cv.outline(ir, C::hex(0x000000).alpha(0.35), 1);
         }
         if it.link {
-            ui.cv.icon("right", ir.right() - 9, ir.bottom() - 9, 1, t.text_hi);
+            ui.cv
+                .icon("right", ir.right() - 9, ir.bottom() - 9, 1, t.text_hi);
         }
     }
     let ty = iy + size + 4;
     if st.desk.rename.as_deref() == Some(&it.name) {
-        ui.field(R::new(r.x - 2, ty - 4, r.w + 4, 28), &st.desk.field, "", true, false, Act::Block);
+        ui.field(
+            R::new(r.x - 2, ty - 4, r.w + 4, 28),
+            &st.desk.field,
+            "",
+            true,
+            false,
+            Act::Block,
+        );
         return;
     }
     let ls = label_lines(ui, it, r.w - 8, expanded, lines(st));
     for (k, l) in ls.iter().enumerate() {
-        shadowed(ui, R::new(r.x + 4, ty + k as i32 * LINE, r.w - 8, LINE), l, C::hex(0xffffff));
+        shadowed(
+            ui,
+            R::new(r.x + 4, ty + k as i32 * LINE, r.w - 8, LINE),
+            l,
+            C::hex(0xffffff),
+        );
     }
 }
 
@@ -580,13 +784,19 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             if dr.names.is_empty() {
                 drop_cells.push(c);
             } else {
-                drop_cells = plan_move(&d.placement, &dr.names, &dr.anchor, c, &g).into_iter().map(|p| p.1).collect();
+                drop_cells = plan_move(&d.placement, &dr.names, &dr.anchor, c, &g)
+                    .into_iter()
+                    .map(|p| p.1)
+                    .collect();
             }
         }
     }
     for c in &drop_cells {
         let r = g.rect(*c);
-        ui.cv.pxbox(R::new(r.x + 4, r.y + 2, r.w - 8, r.h - 4), &BoxStyle::new(t.red.alpha(0.18), t.red.alpha(0.7)));
+        ui.cv.pxbox(
+            R::new(r.x + 4, r.y + 2, r.w - 8, r.h - 4),
+            &BoxStyle::new(t.red.alpha(0.18), t.red.alpha(0.7)),
+        );
     }
     let base = if st.editing { 0.35 } else { 1.0 };
     let now = Instant::now();
@@ -594,7 +804,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let mut moving = false;
     // яркость плашки: от прежней к цели за FADE_IN (появление) или FADE_OUT (исчезание)
     let mut fade = |name: &str, on: bool| -> f32 {
-        let e = fades.entry(name.to_string()).or_insert((on, if on { 1.0 } else { 0.0 }, now - Duration::from_secs(1)));
+        let e = fades.entry(name.to_string()).or_insert((
+            on,
+            if on { 1.0 } else { 0.0 },
+            now - Duration::from_secs(1),
+        ));
         let cur = |e: &(bool, f32, Instant)| {
             let dur = if e.0 { FADE_IN } else { FADE_OUT };
             let k = (now.duration_since(e.2).as_secs_f32() / dur).min(1.0);
@@ -615,12 +829,21 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     order.sort_by_key(|i| d.sel.contains(&i.name));
     let mut hit: Vec<(R, String)> = vec![];
     for it in order {
-        let Some(&cell) = d.placement.get(&it.name) else { continue };
+        let Some(&cell) = d.placement.get(&it.name) else {
+            continue;
+        };
         let sel = d.sel.contains(&it.name);
         let expanded = sel && one;
-        let nl = if expanded { label_lines(ui, it, g.cw - 16, true, lines(st)).len() as i32 } else { lines(st) };
+        let nl = if expanded {
+            label_lines(ui, it, g.cw - 16, true, lines(st)).len() as i32
+        } else {
+            lines(st)
+        };
         let r = tile_rect(&g, cell, size, nl, expanded);
-        let cut = d.cut.contains(&it.path) || d.drag.as_ref().is_some_and(|dr| dr.names.contains(&it.name));
+        let cut = d.cut.contains(&it.path)
+            || d.drag
+                .as_ref()
+                .is_some_and(|dr| dr.names.contains(&it.name));
         let target = d.drag.as_ref().and_then(|dr| dr.drop_tile.as_deref()) == Some(&it.name);
         let hov = ui.hover(r) && d.drag.is_none() && d.band.is_none() && !st.editing;
         ui.cv.opacity = if cut { base * 0.5 } else { base };
@@ -638,8 +861,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     drop(fades);
     // рамка: проявляется, отпущенная — гаснет
     let band = match (d.band, d.band_fade) {
-        (Some(b), _) => Some((b, d.band_at.map_or(1.0, |t| (now.duration_since(t).as_secs_f32() / FADE_IN).min(1.0)))),
-        (None, Some((b, t))) => Some((b, 1.0 - (now.duration_since(t).as_secs_f32() / FADE_OUT).min(1.0))),
+        (Some(b), _) => Some((
+            b,
+            d.band_at.map_or(1.0, |t| {
+                (now.duration_since(t).as_secs_f32() / FADE_IN).min(1.0)
+            }),
+        )),
+        (None, Some((b, t))) => Some((
+            b,
+            1.0 - (now.duration_since(t).as_secs_f32() / FADE_OUT).min(1.0),
+        )),
         _ => None,
     };
     if let Some(((x0, y0, x1, y1), a)) = band {
@@ -675,7 +906,17 @@ impl App {
         }
         if have.is_empty() {
             use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
-            self.mk(SKind::Desk, &out, Layer::Background, "yami-desk", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::OnDemand);
+            self.mk(
+                SKind::Desk,
+                &out,
+                Layer::Background,
+                "yami-desk",
+                Anchor::all(),
+                (0, 0),
+                (0, 0, 0, 0),
+                -1,
+                KeyboardInteractivity::OnDemand,
+            );
             self.desk_watch();
         }
         self.desk_relayout();
@@ -695,12 +936,28 @@ impl App {
 
     /// сетка под монитор, бары, размер; места — заново по ней
     pub fn desk_relayout(&mut self) {
-        let Some(out) = self.surfs.values().find(|s| s.kind == SKind::Desk).map(|s| s.output.clone()) else { return };
+        let Some(out) = self
+            .surfs
+            .values()
+            .find(|s| s.kind == SKind::Desk)
+            .map(|s| s.output.clone())
+        else {
+            return;
+        };
         let (ow, oh) = self.output_size(&out);
         let top = self.bar_bottom(&out);
         let bottom = oh - self.bar_reserve_bottom(&out);
-        self.st.desk.grid = Grid::new(R::new(0, top, ow, bottom - top), icon_size(&self.st), lines(&self.st));
-        self.st.desk.blocked = self.surfs.values().filter(|s| matches!(s.kind, SKind::Widget(_)) && !s.closing && s.output == out).map(|s| R::new(s.margin.0, s.margin.1, s.w, s.h)).collect();
+        self.st.desk.grid = Grid::new(
+            R::new(0, top, ow, bottom - top),
+            icon_size(&self.st),
+            lines(&self.st),
+        );
+        self.st.desk.blocked = self
+            .surfs
+            .values()
+            .filter(|s| matches!(s.kind, SKind::Widget(_)) && !s.closing && s.output == out)
+            .map(|s| R::new(s.margin.0, s.margin.1, s.w, s.h))
+            .collect();
         let d = &mut self.st.desk;
         let (items, g, blocked) = (d.items.clone(), d.grid, d.blocked.clone());
         let before = d.cells().clone();
@@ -718,7 +975,10 @@ impl App {
         }
         let d = &mut self.st.desk;
         d.sel.retain(|n| items.iter().any(|i| &i.name == n));
-        if d.rename.as_ref().is_some_and(|n| !items.iter().any(|i| &i.name == n)) {
+        if d.rename
+            .as_ref()
+            .is_some_and(|n| !items.iter().any(|i| &i.name == n))
+        {
             d.rename = None;
         }
         // удалённые — из мест (пустой список бывает при ошибке чтения — тогда не трогать)
@@ -761,7 +1021,15 @@ impl App {
         }
         let size = icon_size(&self.st);
         let ffmpeg = crate::proc::which("ffmpegthumbnailer");
-        let want: Vec<(String, Item)> = self.st.desk.items.iter().filter(|i| !i.dir && !i.launcher() && (i.image() || (i.video() && ffmpeg))).map(|i| (thumb_key(i, size), i.clone())).filter(|(k, _)| !self.st.desk.thumbs_asked.contains(k)).collect();
+        let want: Vec<(String, Item)> = self
+            .st
+            .desk
+            .items
+            .iter()
+            .filter(|i| !i.dir && !i.launcher() && (i.image() || (i.video() && ffmpeg)))
+            .map(|i| (thumb_key(i, size), i.clone()))
+            .filter(|(k, _)| !self.st.desk.thumbs_asked.contains(k))
+            .collect();
         if want.is_empty() {
             return;
         }
@@ -771,12 +1039,18 @@ impl App {
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             for (k, it) in want {
-                let src = if it.video() { video_thumb(&it) } else { Some(it.path.clone()) };
+                let src = if it.video() {
+                    video_thumb(&it)
+                } else {
+                    Some(it.path.clone())
+                };
                 let img = src.and_then(|p| {
                     if it.mime == "image/svg+xml" {
-                        yami_px::paths::read_capped(&p, 2 << 20).and_then(|d| yami_px::icons::svg(&d, size))
+                        yami_px::paths::read_capped(&p, 2 << 20)
+                            .and_then(|d| yami_px::icons::svg(&d, size))
                     } else {
-                        yami_px::icons::thumb(&p, it.mtime, 256).map(|t| yami_px::icons::fit_in(t, size, size))
+                        yami_px::icons::thumb(&p, it.mtime, 256)
+                            .map(|t| yami_px::icons::fit_in(t, size, size))
                     }
                 });
                 if tx.send(Msg::DeskThumb(k, img)).is_err() {
@@ -829,8 +1103,14 @@ impl App {
             return;
         };
         let d = &mut self.st.desk;
-        let double = d.last_click.as_ref().is_some_and(|(m, t, lx, ly)| *m == n && t.elapsed() < DOUBLE && (x - lx).abs() <= 6 && (y - ly).abs() <= 6);
-        d.last_click = if double { None } else { Some((n.clone(), Instant::now(), x, y)) };
+        let double = d.last_click.as_ref().is_some_and(|(m, t, lx, ly)| {
+            *m == n && t.elapsed() < DOUBLE && (x - lx).abs() <= 6 && (y - ly).abs() <= 6
+        });
+        d.last_click = if double {
+            None
+        } else {
+            Some((n.clone(), Instant::now(), x, y))
+        };
         d.open_on_release = false;
         if ctrl {
             match d.sel.iter().position(|m| *m == n) {
@@ -856,7 +1136,9 @@ impl App {
     /// отпустили без перетаскивания: одиночный щелчок открывает (если так настроено), щелчок по
     /// одному из нескольких выделенных — оставляет только его
     pub fn desk_release(&mut self, a: &Act, button: u32) {
-        let Some(n) = self.st.desk.press.take() else { return };
+        let Some(n) = self.st.desk.press.take() else {
+            return;
+        };
         let open = std::mem::take(&mut self.st.desk.open_on_release);
         if button != crate::click::LMB || *a != Act::DeskItem(n.clone()) {
             return;
@@ -876,13 +1158,21 @@ impl App {
     /// Shift: прямоугольник клеток от опорного до этого
     fn desk_select_range(&mut self, n: &str) {
         let d = &mut self.st.desk;
-        let (Some(a), Some(&b)) = (d.anchor.as_ref().and_then(|a| d.placement.get(a)).copied(), d.placement.get(n)) else {
+        let (Some(a), Some(&b)) = (
+            d.anchor.as_ref().and_then(|a| d.placement.get(a)).copied(),
+            d.placement.get(n),
+        ) else {
             d.sel = vec![n.to_string()];
             d.anchor = Some(n.to_string());
             return;
         };
         let (lc, hc, lr, hr) = (a.0.min(b.0), a.0.max(b.0), a.1.min(b.1), a.1.max(b.1));
-        d.sel = d.placement.iter().filter(|(_, c)| c.0 >= lc && c.0 <= hc && c.1 >= lr && c.1 <= hr).map(|(n, _)| n.clone()).collect();
+        d.sel = d
+            .placement
+            .iter()
+            .filter(|(_, c)| c.0 >= lc && c.0 <= hc && c.1 >= lr && c.1 <= hr)
+            .map(|(n, _)| n.clone())
+            .collect();
     }
 
     /// тянут: значок — перетаскиванием Wayland (наружу тоже), пустое место — рамкой
@@ -907,8 +1197,20 @@ impl App {
                 self.st.desk.press = None;
                 self.st.desk.open_on_release = false;
                 self.st.desk.last_click = None;
-                let names: Vec<String> = self.st.desk.items.iter().filter(|i| self.st.desk.sel.contains(&i.name)).map(|i| i.name.clone()).collect();
-                self.st.desk.drag = Some(Drag { names, anchor: name.clone(), drop_cell: None, drop_tile: None });
+                let names: Vec<String> = self
+                    .st
+                    .desk
+                    .items
+                    .iter()
+                    .filter(|i| self.st.desk.sel.contains(&i.name))
+                    .map(|i| i.name.clone())
+                    .collect();
+                self.st.desk.drag = Some(Drag {
+                    names,
+                    anchor: name.clone(),
+                    drop_cell: None,
+                    drop_tile: None,
+                });
                 self.desk_dnd_start(press);
             }
             Act::DeskBg => {
@@ -917,7 +1219,11 @@ impl App {
                         return;
                     }
                     let add = self.mods.ctrl || self.mods.shift;
-                    self.st.desk.band_base = if add { self.st.desk.sel.clone() } else { vec![] };
+                    self.st.desk.band_base = if add {
+                        self.st.desk.sel.clone()
+                    } else {
+                        vec![]
+                    };
                     self.st.desk.band_at = Some(Instant::now());
                     self.st.desk.band_fade = None;
                 }
@@ -958,7 +1264,9 @@ impl App {
             if dragging.contains(&it.name) || !(it.dir || it.launcher()) {
                 continue;
             }
-            let Some(&c) = d.placement.get(&it.name) else { continue };
+            let Some(&c) = d.placement.get(&it.name) else {
+                continue;
+            };
             if tile_rect(&d.grid, c, size, nl, false).contains(x as f64, y as f64) {
                 return (Some(it.name.clone()), None);
             }
@@ -978,7 +1286,11 @@ impl App {
         };
         if let Some(t) = dr.drop_tile.clone() {
             let d = &self.st.desk;
-            let paths: Vec<PathBuf> = dr.names.iter().filter_map(|n| d.item(n).map(|i| i.path.clone())).collect();
+            let paths: Vec<PathBuf> = dr
+                .names
+                .iter()
+                .filter_map(|n| d.item(n).map(|i| i.path.clone()))
+                .collect();
             match d.item(&t).cloned() {
                 Some(it) if it.launcher() => self.desk_launch_with(&it, &paths),
                 Some(it) => self.desk_transfer(paths, it.path.clone(), true, None),
@@ -1007,7 +1319,12 @@ impl App {
     /// новые (вставленные, брошенные) — в свободные клетки поближе к cell, по порядку
     fn desk_place_near(&mut self, names: &[String], cell: (i32, i32)) {
         let d = &mut self.st.desk;
-        let mut occupied: Vec<(i32, i32)> = d.placement.iter().filter(|(n, _)| !names.contains(n)).map(|(_, c)| *c).collect();
+        let mut occupied: Vec<(i32, i32)> = d
+            .placement
+            .iter()
+            .filter(|(n, _)| !names.contains(n))
+            .map(|(_, c)| *c)
+            .collect();
         let (g, blocked) = (d.grid, d.blocked.clone());
         for n in names {
             let c = nearest_free(&g, cell, &occupied, &blocked);
@@ -1022,7 +1339,9 @@ impl App {
     /// открыть: ярлык — его программой, остальное — программой из mimeapps.list (как GIO)
     pub fn desk_open(&mut self, names: &[String]) {
         for n in names {
-            let Some(it) = self.st.desk.item(n).cloned() else { continue };
+            let Some(it) = self.st.desk.item(n).cloned() else {
+                continue;
+            };
             if let Some(e) = &it.exec {
                 App::spawn(&yami_px::icons::exec_argv(e));
                 continue;
@@ -1043,13 +1362,23 @@ impl App {
     fn desk_apps(&self, mime: &str) -> Vec<yami_px::icons::App> {
         let mut out: Vec<yami_px::icons::App> = vec![];
         for id in crate::fileops::default_apps(mime) {
-            if let Some(a) = self.st.apps.iter().find(|a| format!("{}.desktop", a.id) == id || a.id == id) {
+            if let Some(a) = self
+                .st
+                .apps
+                .iter()
+                .find(|a| format!("{}.desktop", a.id) == id || a.id == id)
+            {
                 if !out.iter().any(|o| o.id == a.id) {
                     out.push(a.clone());
                 }
             }
         }
-        for a in self.st.apps.iter().filter(|a| a.mime.iter().any(|m| m == mime)) {
+        for a in self
+            .st
+            .apps
+            .iter()
+            .filter(|a| a.mime.iter().any(|m| m == mime))
+        {
             if !out.iter().any(|o| o.id == a.id) {
                 out.push(a.clone());
             }
@@ -1067,23 +1396,46 @@ impl App {
     }
 
     /// копия или перенос в папку (в нити); в папку стола — новым клеткам поближе к place_at
-    pub fn desk_transfer(&mut self, src: Vec<PathBuf>, dest: PathBuf, mv: bool, place_at: Option<(i32, i32)>) {
+    pub fn desk_transfer(
+        &mut self,
+        src: Vec<PathBuf>,
+        dest: PathBuf,
+        mv: bool,
+        place_at: Option<(i32, i32)>,
+    ) {
         if src.is_empty() {
             return;
         }
-        let at = if dest == self.st.desk.dir { place_at } else { None };
+        let at = if dest == self.st.desk.dir {
+            place_at
+        } else {
+            None
+        };
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let mut placed = vec![];
             let mut err = vec![];
             for s in &src {
-                let r = if mv { crate::fileops::move_into(s, &dest) } else { crate::fileops::copy_into(s, &dest) };
+                let r = if mv {
+                    crate::fileops::move_into(s, &dest)
+                } else {
+                    crate::fileops::copy_into(s, &dest)
+                };
                 match r {
                     Ok(d) => placed.extend(d.file_name().map(|n| n.to_string_lossy().to_string())),
-                    Err(e) => err.push(format!("{}: {e}", s.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())),
+                    Err(e) => err.push(format!(
+                        "{}: {e}",
+                        s.file_name()
+                            .map(|n| n.to_string_lossy().to_string())
+                            .unwrap_or_default()
+                    )),
                 }
             }
-            let _ = tx.send(Msg::DeskPlaced(placed, at, err.into_iter().take(6).collect::<Vec<_>>().join("\n")));
+            let _ = tx.send(Msg::DeskPlaced(
+                placed,
+                at,
+                err.into_iter().take(6).collect::<Vec<_>>().join("\n"),
+            ));
         });
     }
 
@@ -1112,8 +1464,16 @@ impl App {
     fn desk_new(&mut self, folder: bool, template: Option<PathBuf>, cell: Option<(i32, i32)>) {
         let dir = self.st.desk.dir.clone();
         let name = match &template {
-            Some(t) => t.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
-            None => crate::i18n::tr(if folder { "Новая папка" } else { "Новый документ" }).to_string(),
+            Some(t) => t
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            None => crate::i18n::tr(if folder {
+                "Новая папка"
+            } else {
+                "Новый документ"
+            })
+            .to_string(),
         };
         let p = crate::fileops::unique(&dir, &name);
         let r = match (folder, &template) {
@@ -1121,7 +1481,9 @@ impl App {
             (false, Some(t)) => std::fs::copy(t, &p).map(|_| ()),
             (false, None) => std::fs::write(&p, ""),
         };
-        let Some(n) = p.file_name().map(|n| n.to_string_lossy().to_string()) else { return };
+        let Some(n) = p.file_name().map(|n| n.to_string_lossy().to_string()) else {
+            return;
+        };
         match r {
             Ok(()) => {
                 if let Some(c) = cell {
@@ -1145,7 +1507,9 @@ impl App {
 
     /// применить имя (Enter или щелчок мимо); пустое и занятое — как было
     fn desk_rename_apply(&mut self) {
-        let Some(old) = self.st.desk.rename.take() else { return };
+        let Some(old) = self.st.desk.rename.take() else {
+            return;
+        };
         self.st.field_focus = None;
         let new = self.st.desk.field.text.trim().to_string();
         self.dirty(&SKind::Desk);
@@ -1179,7 +1543,11 @@ impl App {
         let mut items = d.items.clone();
         items.sort_by(|a, b| a.sort_key(mode).cmp(&b.sort_key(mode)));
         let g = d.grid;
-        *d.cells() = items.iter().zip(g.order()).map(|(i, c)| (i.name.clone(), c)).collect();
+        *d.cells() = items
+            .iter()
+            .zip(g.order())
+            .map(|(i, c)| (i.name.clone(), c))
+            .collect();
         save_places(&d.places);
         self.desk_relayout();
     }
@@ -1187,12 +1555,26 @@ impl App {
     /// терминал в папке
     fn desk_terminal(&mut self, dir: &Path) {
         let term = crate::proc::term();
-        let _ = std::process::Command::new("setsid").arg("-f").arg(&term).current_dir(dir).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+        let _ = std::process::Command::new("setsid")
+            .arg("-f")
+            .arg(&term)
+            .current_dir(dir)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
     }
 
     fn desk_menu(&mut self, on_item: bool, x: i32, y: i32) {
-        let out = self.surfs.values().find(|s| s.kind == SKind::Desk).map(|s| s.output.clone()).unwrap_or_default();
-        let op = |label: &str, icon: &str, k: &'static str| MItem::new(label, icon, MAct::Desk(k, String::new()));
+        let out = self
+            .surfs
+            .values()
+            .find(|s| s.kind == SKind::Desk)
+            .map(|s| s.output.clone())
+            .unwrap_or_default();
+        let op = |label: &str, icon: &str, k: &'static str| {
+            MItem::new(label, icon, MAct::Desk(k, String::new()))
+        };
         let has_files = self.clip_has_files();
         let cell = self.st.desk.grid.at(x, y);
         let cs = format!("{},{}", cell.0, cell.1);
@@ -1200,13 +1582,26 @@ impl App {
             let sel = self.st.desk.selected();
             let single = (sel.len() == 1).then(|| sel[0].clone());
             let app = single.as_ref().is_some_and(|i| i.launcher());
-            let mut v = vec![op(if app { "запустить" } else { "открыть" }, "play", "open")];
+            let mut v = vec![op(
+                if app {
+                    "запустить"
+                } else {
+                    "открыть"
+                },
+                "play",
+                "open",
+            )];
             if let (true, Some(s)) = (app, &single) {
                 for (n, e) in &s.actions {
                     v.push(MItem::new(n, "play", MAct::Desk("action", e.clone())));
                 }
             } else if !sel.is_empty() && sel.iter().all(|i| i.mime == sel[0].mime) {
-                let with: Vec<MItem> = self.desk_apps(&sel[0].mime).iter().take(OPEN_WITH_LIMIT).map(|a| MItem::new(&a.name, "play", MAct::Desk("with", a.exec.clone()))).collect();
+                let with: Vec<MItem> = self
+                    .desk_apps(&sel[0].mime)
+                    .iter()
+                    .take(OPEN_WITH_LIMIT)
+                    .map(|a| MItem::new(&a.name, "play", MAct::Desk("with", a.exec.clone())))
+                    .collect();
                 if !with.is_empty() {
                     v.push(MItem::sub("открыть в", "menu", with));
                 }
@@ -1237,23 +1632,58 @@ impl App {
             (title, v)
         } else {
             // шаблоны документов — из XDG_TEMPLATES_DIR (xdg_dir не отдаёт саму домашнюю папку)
-            let mut docs = vec![MItem::new("пустой файл", "pen", MAct::Desk("new_file", cs.clone()))];
+            let mut docs = vec![MItem::new(
+                "пустой файл",
+                "pen",
+                MAct::Desk("new_file", cs.clone()),
+            )];
             if let Some(td) = yami_px::paths::xdg_dir("TEMPLATES").filter(|d| d.is_dir()) {
-                let mut ts: Vec<PathBuf> = std::fs::read_dir(&td).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.is_file() && !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))).collect()).unwrap_or_default();
+                let mut ts: Vec<PathBuf> = std::fs::read_dir(&td)
+                    .map(|r| {
+                        r.flatten()
+                            .map(|e| e.path())
+                            .filter(|p| {
+                                p.is_file()
+                                    && !p
+                                        .file_name()
+                                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 ts.sort();
                 if !ts.is_empty() {
                     docs.push(MItem::sep());
                 }
                 for t in ts {
-                    let stem = t.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                    docs.push(MItem::new(&stem, "pen", MAct::Desk("new_tpl", format!("{cs}\t{}", t.display()))));
+                    let stem = t
+                        .file_stem()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    docs.push(MItem::new(
+                        &stem,
+                        "pen",
+                        MAct::Desk("new_tpl", format!("{cs}\t{}", t.display())),
+                    ));
                 }
             }
-            let sort = [("name", "по имени"), ("type", "по типу"), ("size", "по размеру"), ("modified", "по дате изменения")].iter().map(|(m, l)| MItem::new(l, "menu", MAct::Desk("arrange", m.to_string()))).collect();
+            let sort = [
+                ("name", "по имени"),
+                ("type", "по типу"),
+                ("size", "по размеру"),
+                ("modified", "по дате изменения"),
+            ]
+            .iter()
+            .map(|(m, l)| MItem::new(l, "menu", MAct::Desk("arrange", m.to_string())))
+            .collect();
             let mut paste = MItem::new("вставить", "copy", MAct::Desk("paste", cs.clone()));
             paste.enabled = has_files;
             let v = vec![
-                MItem::new("новая папка", "folder", MAct::Desk("new_folder", cs.clone())),
+                MItem::new(
+                    "новая папка",
+                    "folder",
+                    MAct::Desk("new_folder", cs.clone()),
+                ),
                 MItem::sub("новый документ", "pen", docs),
                 MItem::sep(),
                 paste,
@@ -1277,7 +1707,11 @@ impl App {
         let sel = self.st.desk.sel.clone();
         let items = self.st.desk.selected();
         let paths: Vec<PathBuf> = items.iter().map(|i| i.path.clone()).collect();
-        let cell = arg.split('\t').next().and_then(|s| s.split_once(',')).and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
+        let cell = arg
+            .split('\t')
+            .next()
+            .and_then(|s| s.split_once(','))
+            .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
         match op {
             "open" => self.desk_open(&sel),
             "action" => App::spawn(&yami_px::icons::exec_argv(&arg)),
@@ -1303,7 +1737,13 @@ impl App {
                 }
             }
             "trash" => self.desk_trash(paths),
-            "copy_path" => self.clip_set_text(paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n")),
+            "copy_path" => self.clip_set_text(
+                paths
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
             "terminal_item" => {
                 if let Some(p) = paths.first() {
                     self.desk_terminal(&p.clone());
@@ -1349,7 +1789,9 @@ impl App {
             let Ok(rd) = std::fs::read_dir(p) else { return };
             for e in rd.flatten() {
                 *n += 1;
-                let Ok(md) = e.path().symlink_metadata() else { continue };
+                let Ok(md) = e.path().symlink_metadata() else {
+                    continue;
+                };
                 if md.is_dir() {
                     walk(&e.path(), n, size);
                 } else {
@@ -1371,7 +1813,12 @@ impl App {
                     size += it.size;
                 }
             }
-            let _ = tx.send(Msg::DeskInfo(crate::tf!("{} объектов, {}", "{} items, {}", n, crate::fileops::human(size))));
+            let _ = tx.send(Msg::DeskInfo(crate::tf!(
+                "{} объектов, {}",
+                "{} items, {}",
+                n,
+                crate::fileops::human(size)
+            )));
         });
     }
 
@@ -1448,7 +1895,12 @@ impl App {
     /// клавиша Menu (Shift+F10): меню у опорного значка
     fn desk_menu_key(&mut self, any: bool) {
         let d = &self.st.desk;
-        let at = d.anchor.as_ref().and_then(|a| d.placement.get(a)).map(|c| d.grid.rect(*c)).unwrap_or(R::new(d.grid.x0, d.grid.y0, 0, 0));
+        let at = d
+            .anchor
+            .as_ref()
+            .and_then(|a| d.placement.get(a))
+            .map(|c| d.grid.rect(*c))
+            .unwrap_or(R::new(d.grid.x0, d.grid.y0, 0, 0));
         self.desk_menu(any, at.x + at.w / 2, at.y + at.h / 2);
     }
 
@@ -1497,25 +1949,34 @@ fn desk_run(a: &yami_px::icons::App, paths: &[PathBuf]) {
 
 /// кадр видео ffmpegthumbnailer'ом в свой кеш (ключ — путь и время)
 fn video_thumb(it: &Item) -> Option<PathBuf> {
-    let h = yami_px::fnv(yami_px::FNV0, format!("{}|{}", it.path.display(), it.mtime).as_bytes());
-    let out = yami_px::paths::cache_dir().join("yami-lite/thumbs").join(format!("v{h:016x}.png"));
+    let h = yami_px::fnv(
+        yami_px::FNV0,
+        format!("{}|{}", it.path.display(), it.mtime).as_bytes(),
+    );
+    let out = yami_px::paths::cache_dir()
+        .join("yami-lite/thumbs")
+        .join(format!("v{h:016x}.png"));
     if out.exists() {
         return Some(out);
     }
     let _ = std::fs::create_dir_all(out.parent()?);
-    let st = std::process::Command::new("ffmpegthumbnailer").arg("-i").arg(&it.path).arg("-o").arg(&out).args(["-s", "256", "-f"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    let st = std::process::Command::new("ffmpegthumbnailer")
+        .arg("-i")
+        .arg(&it.path)
+        .arg("-o")
+        .arg(&out)
+        .args(["-s", "256", "-f"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
     (st.is_ok() && out.exists()).then_some(out)
 }
 
 // ── вкладка настроек ────────────────────────────────────────────────────────
+/// значки файлов; визуализатор — своя вкладка (edge::tab)
 pub fn tab(ui: &mut Ui, st: &State, b: R) {
-    let mut y = b.y;
-    if crate::features::DESKTOP {
-        y = tab_icons(ui, st, b) + 46;
-    }
-    if crate::features::VISUALIZER {
-        crate::edge::tab(ui, st, R::new(b.x, y, b.w, b.h));
-    }
+    tab_icons(ui, st, b);
 }
 
 /// значки файлов; возвращает низ
@@ -1524,17 +1985,66 @@ fn tab_icons(ui: &mut Ui, st: &State, b: R) -> i32 {
     let half = (b.w - 20) / 2;
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = crate::settings::title(ui, b.x, b.y, b.w, "значки файлов на обоях");
-    ui.toggle(R::new(lx, y, half, 40), "рабочий стол", "файлы и папки из папки стола", s.desk, Act::SBool("desk"));
-    ui.toggle(R::new(rx, y, half, 40), "скрытые файлы", "имена с точки", s.desk_hidden, Act::SBool("desk_hidden"));
+    ui.toggle(
+        R::new(lx, y, half, 40),
+        "рабочий стол",
+        "файлы и папки из папки стола",
+        s.desk,
+        Act::SBool("desk"),
+    );
+    ui.toggle(
+        R::new(rx, y, half, 40),
+        "скрытые файлы",
+        "имена с точки",
+        s.desk_hidden,
+        Act::SBool("desk_hidden"),
+    );
     y += 50;
-    ui.toggle(R::new(lx, y, half, 40), "миниатюры", "картинки и видео (ffmpegthumbnailer)", s.desk_thumbs, Act::SBool("desk_thumbs"));
-    ui.toggle(R::new(rx, y, half, 40), "открывать одним щелчком", "иначе — двойным", s.desk_single, Act::SBool("desk_single"));
+    ui.toggle(
+        R::new(lx, y, half, 40),
+        "миниатюры",
+        "картинки и видео (ffmpegthumbnailer)",
+        s.desk_thumbs,
+        Act::SBool("desk_thumbs"),
+    );
+    ui.toggle(
+        R::new(rx, y, half, 40),
+        "открывать одним щелчком",
+        "иначе — двойным",
+        s.desk_single,
+        Act::SBool("desk_single"),
+    );
     y += 50;
-    crate::settings::opt_btn(ui, R::new(lx, y, half, 26), "размер значков", &format!("{} px", icon_size(st)), Act::SCycle("desk_size"));
-    crate::settings::opt_btn(ui, R::new(rx, y, half, 26), "строк в подписи", &lines(st).to_string(), Act::SCycle("desk_lines"));
+    crate::settings::opt_btn(
+        ui,
+        R::new(lx, y, half, 26),
+        "размер значков",
+        &format!("{} px", icon_size(st)),
+        Act::SCycle("desk_size"),
+    );
+    crate::settings::opt_btn(
+        ui,
+        R::new(rx, y, half, 26),
+        "строк в подписи",
+        &lines(st).to_string(),
+        Act::SCycle("desk_lines"),
+    );
     y += 34;
-    ui.button(R::new(lx, y, half, 26), "открыть папку", "folder", Tone::Plain, false, true, Act::SCycle("desk_folder"));
-    ui.text_in(PX, R::new(rx, y, half, 26), &yami_px::paths::pretty(&desktop_dir()), ui.t.text_faint);
+    ui.button(
+        R::new(lx, y, half, 26),
+        "открыть папку",
+        "folder",
+        Tone::Plain,
+        false,
+        true,
+        Act::SCycle("desk_folder"),
+    );
+    ui.text_in(
+        PX,
+        R::new(rx, y, half, 26),
+        &yami_px::paths::pretty(&desktop_dir()),
+        ui.t.text_faint,
+    );
     y
 }
 
@@ -1554,21 +2064,60 @@ pub fn draw_info(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.zone(R::new(1, 1, fr.w - 34, 30), Act::MDrag, Cur::Default);
     ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::InfoClose);
     let d = &st.desk;
-    let counting = if d.info_size.is_empty() { crate::i18n::tr("считаю…").to_string() } else { d.info_size.clone() };
+    let counting = if d.info_size.is_empty() {
+        crate::i18n::tr("считаю…").to_string()
+    } else {
+        d.info_size.clone()
+    };
     let mut rows: Vec<(&str, String)> = vec![];
     let icon = if let [it] = d.info.as_slice() {
         rows.push(("имя", it.label.clone()));
-        rows.push(("тип", if it.launcher() { "application/x-desktop".into() } else { it.mime.clone() }));
+        rows.push((
+            "тип",
+            if it.launcher() {
+                "application/x-desktop".into()
+            } else {
+                it.mime.clone()
+            },
+        ));
         if it.link {
-            rows.push(("ведёт в", std::fs::read_link(&it.path).map(|p| p.display().to_string()).unwrap_or_default()));
+            rows.push((
+                "ведёт в",
+                std::fs::read_link(&it.path)
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default(),
+            ));
         }
-        rows.push(("где", yami_px::paths::pretty(it.path.parent().unwrap_or(Path::new("/")))));
+        rows.push((
+            "где",
+            yami_px::paths::pretty(it.path.parent().unwrap_or(Path::new("/"))),
+        ));
         let tm = yami_px::time::local_tm(it.mtime);
-        rows.push(("изменён", format!("{}-{:02}-{:02} {:02}:{:02}", tm.year, tm.mon, tm.day, tm.hour, tm.min)));
-        rows.push(if it.dir { ("внутри", counting) } else { ("размер", format!("{} ({} Б)", crate::fileops::human(it.size), it.size)) });
-        it.icons.iter().map(String::as_str).chain(FALLBACK).find_map(|n| ui.ic.get(n, 48))
+        rows.push((
+            "изменён",
+            format!(
+                "{}-{:02}-{:02} {:02}:{:02}",
+                tm.year, tm.mon, tm.day, tm.hour, tm.min
+            ),
+        ));
+        rows.push(if it.dir {
+            ("внутри", counting)
+        } else {
+            (
+                "размер",
+                format!("{} ({} Б)", crate::fileops::human(it.size), it.size),
+            )
+        });
+        it.icons
+            .iter()
+            .map(String::as_str)
+            .chain(FALLBACK)
+            .find_map(|n| ui.ic.get(n, 48))
     } else {
-        rows.push(("имя", crate::tf!("выбрано: {}", "selected: {}", d.info.len())));
+        rows.push((
+            "имя",
+            crate::tf!("выбрано: {}", "selected: {}", d.info.len()),
+        ));
         rows.push(("где", yami_px::paths::pretty(&d.dir)));
         rows.push(("размер", counting));
         ui.ic.get("folder", 48)
@@ -1579,9 +2128,18 @@ pub fn draw_info(ui: &mut Ui, st: &State, w: i32, h: i32) {
     for (i, (k, v)) in rows.iter().enumerate() {
         let y = 44 + i as i32 * 24;
         ui.text_in(PX, R::new(76, y, 80, 20), k, t.text_faint);
-        ui.cv.text_in(ui.f, PX, R::new(160, y, fr.w - 176, 20), v, t.text);
+        ui.cv
+            .text_in(ui.f, PX, R::new(160, y, fr.w - 176, 20), v, t.text);
     }
-    ui.button(R::new(fr.right() - 134, fr.bottom() - 38, 120, 26), "закрыть", "close", Tone::Plain, false, true, Act::InfoClose);
+    ui.button(
+        R::new(fr.right() - 134, fr.bottom() - 38, 120, 26),
+        "закрыть",
+        "close",
+        Tone::Plain,
+        false,
+        true,
+        Act::InfoClose,
+    );
 }
 
 #[cfg(test)]
@@ -1589,7 +2147,11 @@ mod tests {
     use super::*;
 
     fn it(n: &str) -> Item {
-        Item { name: n.into(), label: n.into(), ..Default::default() }
+        Item {
+            name: n.into(),
+            label: n.into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -1632,16 +2194,28 @@ mod tests {
     fn labels_break_at_dots_and_get_an_ellipsis() {
         // ширина — по 8 точек на букву
         let mut w = |s: &str| s.chars().count() as i32 * 8;
-        assert_eq!(wrap_label("st5icker.webp", 96, 2, &mut w), ["st5icker.", "webp"]);
-        assert_eq!(wrap_label("Папка на рабочем столе", 72, 2, &mut w), ["Папка на", "рабочем…"]);
+        assert_eq!(
+            wrap_label("st5icker.webp", 96, 2, &mut w),
+            ["st5icker.", "webp"]
+        );
+        assert_eq!(
+            wrap_label("Папка на рабочем столе", 72, 2, &mut w),
+            ["Папка на", "рабочем…"]
+        );
         assert_eq!(wrap_label("короткое", 96, 2, &mut w), ["короткое"]);
-        assert_eq!(wrap_label("оченьдлинноеслово", 64, 3, &mut w), ["оченьдли", "нноеслов", "о"]);
+        assert_eq!(
+            wrap_label("оченьдлинноеслово", 64, 3, &mut w),
+            ["оченьдли", "нноеслов", "о"]
+        );
     }
 
     #[test]
     fn inotify_events_parse() {
         let mut b = vec![];
-        for (mask, cookie, name) in [(libc::IN_MOVED_FROM, 7u32, "old.txt"), (libc::IN_MOVED_TO, 7, "new.txt")] {
+        for (mask, cookie, name) in [
+            (libc::IN_MOVED_FROM, 7u32, "old.txt"),
+            (libc::IN_MOVED_TO, 7, "new.txt"),
+        ] {
             b.extend(1i32.to_ne_bytes());
             b.extend(mask.to_ne_bytes());
             b.extend(cookie.to_ne_bytes());
@@ -1650,6 +2224,12 @@ mod tests {
             n.resize(16, 0);
             b.extend(n);
         }
-        assert_eq!(events(&b), vec![(libc::IN_MOVED_FROM, 7, "old.txt".into()), (libc::IN_MOVED_TO, 7, "new.txt".into())]);
+        assert_eq!(
+            events(&b),
+            vec![
+                (libc::IN_MOVED_FROM, 7, "old.txt".into()),
+                (libc::IN_MOVED_TO, 7, "new.txt".into())
+            ]
+        );
     }
 }

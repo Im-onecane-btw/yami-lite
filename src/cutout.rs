@@ -85,7 +85,11 @@ pub fn tier(id: &str) -> &'static Tier {
 
 /// подпись уровня с размером: «норм · 278 МБ»
 pub fn tier_label(t: &Tier) -> String {
-    format!("{} · {}", crate::i18n::tr(t.name), mb(t.files.iter().map(|f| f.size).sum()))
+    format!(
+        "{} · {}",
+        crate::i18n::tr(t.name),
+        mb(t.files.iter().map(|f| f.size).sum())
+    )
 }
 
 fn mb(b: u64) -> String {
@@ -102,25 +106,49 @@ fn cache_dir() -> PathBuf {
 
 /// модели уровня на месте (размер совпал — не обрывок)
 pub fn have(t: &Tier) -> bool {
-    t.files.iter().all(|f| std::fs::metadata(models_dir().join(f.name)).is_ok_and(|m| m.len() == f.size))
+    t.files
+        .iter()
+        .all(|f| std::fs::metadata(models_dir().join(f.name)).is_ok_and(|m| m.len() == f.size))
 }
 
 /// системный onnxruntime: ORT_DYLIB_PATH или обычные места
 pub fn runtime() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("ORT_DYLIB_PATH").map(PathBuf::from).filter(|p| p.is_file()) {
+    if let Some(p) = std::env::var_os("ORT_DYLIB_PATH")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+    {
         return Some(p);
     }
-    ["/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu"]
-        .iter()
-        .flat_map(|d| [Path::new(d).join("libonnxruntime.so"), Path::new(d).join("libonnxruntime.so.1")])
-        .find(|p| p.is_file())
+    [
+        "/usr/lib",
+        "/usr/lib64",
+        "/usr/local/lib",
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib/aarch64-linux-gnu",
+    ]
+    .iter()
+    .flat_map(|d| {
+        [
+            Path::new(d).join("libonnxruntime.so"),
+            Path::new(d).join("libonnxruntime.so.1"),
+        ]
+    })
+    .find(|p| p.is_file())
 }
 
 /// префикс файлов кэша для картинки и уровня; None — файла нет
 fn cache_prefix(src: &Path, t: &Tier) -> Option<PathBuf> {
     let m = std::fs::metadata(src).ok()?;
-    let mt = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
-    let h = yami_px::fnv(yami_px::FNV0, format!("{}|{}|{}|{}", src.display(), mt, m.len(), t.id).as_bytes());
+    let mt = m
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let h = yami_px::fnv(
+        yami_px::FNV0,
+        format!("{}|{}|{}|{}", src.display(), mt, m.len(), t.id).as_bytes(),
+    );
     Some(cache_dir().join(format!("{h:016x}")))
 }
 
@@ -142,13 +170,23 @@ pub struct Cut {
 
 impl Cut {
     fn load(prefix: &Path) -> Option<Cut> {
-        let m = image::open(with_ext(prefix, ".mask.png")).ok()?.into_luma8();
-        let d = image::open(with_ext(prefix, ".depth.png")).ok()?.into_luma8();
+        let m = image::open(with_ext(prefix, ".mask.png"))
+            .ok()?
+            .into_luma8();
+        let d = image::open(with_ext(prefix, ".depth.png"))
+            .ok()?
+            .into_luma8();
         if m.dimensions() != d.dimensions() {
             return None;
         }
         let (w, h) = m.dimensions();
-        Some(Cut { w: w as i32, h: h as i32, mask: m.into_raw(), depth: d.into_raw(), bad: None })
+        Some(Cut {
+            w: w as i32,
+            h: h as i32,
+            mask: m.into_raw(),
+            depth: d.into_raw(),
+            bad: None,
+        })
     }
 }
 
@@ -167,13 +205,22 @@ pub fn quality(c: &Cut) -> Option<&'static str> {
     let down = |src: &[u8]| -> Vec<f32> {
         let mut out = vec![0f32; w * h];
         for y in 0..h {
-            let (y0, y1) = (y * c.h as usize / h, ((y + 1) * c.h as usize / h).max(y * c.h as usize / h + 1));
+            let (y0, y1) = (
+                y * c.h as usize / h,
+                ((y + 1) * c.h as usize / h).max(y * c.h as usize / h + 1),
+            );
             for x in 0..w {
-                let (x0, x1) = (x * c.w as usize / w, ((x + 1) * c.w as usize / w).max(x * c.w as usize / w + 1));
+                let (x0, x1) = (
+                    x * c.w as usize / w,
+                    ((x + 1) * c.w as usize / w).max(x * c.w as usize / w + 1),
+                );
                 let mut s = 0u32;
                 for sy in y0..y1 {
                     let row = sy * c.w as usize;
-                    s += src[row + x0..row + x1].iter().map(|&v| v as u32).sum::<u32>();
+                    s += src[row + x0..row + x1]
+                        .iter()
+                        .map(|&v| v as u32)
+                        .sum::<u32>();
                 }
                 out[y * w + x] = s as f32 / (((y1 - y0) * (x1 - x0)) as f32 * 255.0);
             }
@@ -205,7 +252,10 @@ pub fn quality(c: &Cut) -> Option<&'static str> {
                     if a[i] {
                         continue;
                     }
-                    b[i] = (x > 0 && a[i - 1]) || (x + 1 < w && a[i + 1]) || (y > 0 && a[i - w]) || (y + 1 < h && a[i + w]);
+                    b[i] = (x > 0 && a[i - 1])
+                        || (x + 1 < w && a[i + 1])
+                        || (y > 0 && a[i - w])
+                        || (y + 1 < h && a[i + w]);
                 }
             }
             a = b;
@@ -224,11 +274,27 @@ pub fn quality(c: &Cut) -> Option<&'static str> {
             no += 1.0;
         }
     }
-    let sep = if ni > 0.0 && no > 0.0 { si / ni - so / no } else { 0.0 };
+    let sep = if ni > 0.0 && no > 0.0 {
+        si / ni - so / no
+    } else {
+        0.0
+    };
     // перепад глубины на кромке маски против среднего по картинке
     let g = |i: usize, x: usize, y: usize| -> f32 {
-        let gx = if x == 0 { z[i + 1] - z[i] } else if x + 1 == w { z[i] - z[i - 1] } else { (z[i + 1] - z[i - 1]) / 2.0 };
-        let gy = if y == 0 { z[i + w] - z[i] } else if y + 1 == h { z[i] - z[i - w] } else { (z[i + w] - z[i - w]) / 2.0 };
+        let gx = if x == 0 {
+            z[i + 1] - z[i]
+        } else if x + 1 == w {
+            z[i] - z[i - 1]
+        } else {
+            (z[i + 1] - z[i - 1]) / 2.0
+        };
+        let gy = if y == 0 {
+            z[i + w] - z[i]
+        } else if y + 1 == h {
+            z[i] - z[i - w]
+        } else {
+            (z[i + w] - z[i - w]) / 2.0
+        };
         gx.hypot(gy)
     };
     let inv: Vec<bool> = on.iter().map(|v| !v).collect();
@@ -245,7 +311,11 @@ pub fn quality(c: &Cut) -> Option<&'static str> {
             }
         }
     }
-    let align = if nb > 0.0 { (gb / nb) / (gs / n + 1e-6) } else { 0.0 };
+    let align = if nb > 0.0 {
+        (gb / nb) / (gs / n + 1e-6)
+    } else {
+        0.0
+    };
     if align + 4.0 * sep < 1.9 {
         return Some("похоже на узор, а не на предмет");
     }
@@ -254,7 +324,10 @@ pub fn quality(c: &Cut) -> Option<&'static str> {
 
 /// имя вырезки этих обоев в кэше: ключ ручного решения
 fn cut_name(st: &State) -> String {
-    Path::new(&st.cut.key).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    Path::new(&st.cut.key)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// решение само: годна ли вырезка (или проверка выключена)
@@ -264,7 +337,11 @@ fn auto_use(st: &State) -> bool {
 
 /// использовать вырезку: ручное решение для этих обоев, иначе — само
 fn cut_use(st: &State) -> bool {
-    st.set.cut_over.get(&cut_name(st)).copied().unwrap_or_else(|| auto_use(st))
+    st.set
+        .cut_over
+        .get(&cut_name(st))
+        .copied()
+        .unwrap_or_else(|| auto_use(st))
 }
 
 /// что показывать в настройках
@@ -289,7 +366,14 @@ pub struct CutState {
 /// превью для настроек: картинка в размере маски, объект в полную яркость с каймой акцента,
 /// фон притушен; и глубина серым
 fn previews(src: &Path, c: &Cut, accent: u32) -> Option<(Img, Img)> {
-    let img = image::open(src).ok()?.resize_exact(c.w as u32, c.h as u32, image::imageops::FilterType::Triangle).into_rgb8();
+    let img = image::open(src)
+        .ok()?
+        .resize_exact(
+            c.w as u32,
+            c.h as u32,
+            image::imageops::FilterType::Triangle,
+        )
+        .into_rgb8();
     let (ar, ag, ab) = ((accent >> 16) & 255, (accent >> 8) & 255, accent & 255);
     let n = (c.w * c.h) as usize;
     let mut px = Vec::with_capacity(n);
@@ -307,13 +391,28 @@ fn previews(src: &Path, c: &Cut, accent: u32) -> Option<(Img, Img)> {
         for x in 1..w - 1 {
             let i = y * w + x;
             let on = c.mask[i] > 127;
-            if on && [i - 1, i + 1, i - w, i + w].iter().any(|&j| c.mask[j] <= 127) {
+            if on
+                && [i - 1, i + 1, i - w, i + w]
+                    .iter()
+                    .any(|&j| c.mask[j] <= 127)
+            {
                 px[i] = 0xff00_0000 | accent;
             }
         }
     }
-    let depth = c.depth.iter().map(|&d| 0xff00_0000 | (d as u32) << 16 | (d as u32) << 8 | d as u32).collect();
-    Some((Img { w: c.w, h: c.h, px }, Img { w: c.w, h: c.h, px: depth }))
+    let depth = c
+        .depth
+        .iter()
+        .map(|&d| 0xff00_0000 | (d as u32) << 16 | (d as u32) << 8 | d as u32)
+        .collect();
+    Some((
+        Img { w: c.w, h: c.h, px },
+        Img {
+            w: c.w,
+            h: c.h,
+            px: depth,
+        },
+    ))
 }
 
 // ── заслон для снега ────────────────────────────────────────────────────────
@@ -350,12 +449,22 @@ impl ScreenMap {
             let kf = (iw / cw).min(ih / ch);
             (1.0 / kf, (iw - cw * kf) / 2.0, (ih - ch * kf) / 2.0)
         } else {
-            let (rx, ry, rw, _) = crate::wall::cover_rect(c.w as u32, c.h as u32, img.w as u32, img.h as u32);
+            let (rx, ry, rw, _) =
+                crate::wall::cover_rect(c.w as u32, c.h as u32, img.w as u32, img.h as u32);
             let s = rw as f32 / iw;
             // u = rx + x·s  ⇔  u = (x − bx)·a при a = s, bx = −rx/s
             (s, -(rx as f32) / s, -(ry as f32) / s)
         };
-        Some(ScreenMap { k, ox, oy, a, bx, by, cw: c.w, ch: c.h })
+        Some(ScreenMap {
+            k,
+            ox,
+            oy,
+            a,
+            bx,
+            by,
+            cw: c.w,
+            ch: c.h,
+        })
     }
 
     /// точка маски (дробная) для точки монитора; None — мимо картинки (поля)
@@ -380,14 +489,19 @@ pub fn mask_at(c: &Cut, u: f32, v: f32) -> u8 {
 /// карта заслона монитора w×h: на клетку OCC_CELL — сколько слоёв снега прячется за обоями
 /// (0 — ни один, 1 — дальний, 2 — дальний и средний; ближний всегда спереди). Пусто — заслона нет
 pub fn occlusion(st: &State, w: i32, h: i32) -> (Vec<u8>, i32) {
-    let (Some(m), Some(c)) = (ScreenMap::new(st, w, h), st.cut.data.as_ref()) else { return (vec![], 0) };
+    let (Some(m), Some(c)) = (ScreenMap::new(st, w, h), st.cut.data.as_ref()) else {
+        return (vec![], 0);
+    };
     let cols = (w + OCC_CELL - 1) / OCC_CELL;
     let rows = (h + OCC_CELL - 1) / OCC_CELL;
     let mut lv = vec![0u8; (cols * rows) as usize];
     let half = OCC_CELL as f32 / 2.0;
     for j in 0..rows {
         for i in 0..cols {
-            let Some((u, v)) = m.uv((i * OCC_CELL) as f32 + half, (j * OCC_CELL) as f32 + half) else { continue };
+            let Some((u, v)) = m.uv((i * OCC_CELL) as f32 + half, (j * OCC_CELL) as f32 + half)
+            else {
+                continue;
+            };
             let p = (v as i32 * c.w + u as i32) as usize;
             lv[(j * cols + i) as usize] = if c.mask[p] > 127 {
                 2
@@ -413,7 +527,9 @@ impl App {
         let src = crate::wall::source(&self.st);
         let t = tier(&s.cut_tier);
         let key = match (&src, s.cut_on) {
-            (Some(p), true) => cache_prefix(p, t).map(|c| c.display().to_string()).unwrap_or_default(),
+            (Some(p), true) => cache_prefix(p, t)
+                .map(|c| c.display().to_string())
+                .unwrap_or_default(),
             _ => String::new(),
         };
         if key == self.st.cut.key {
@@ -431,13 +547,19 @@ impl App {
             return;
         };
         let prefix = PathBuf::from(&key);
-        let ready = with_ext(&prefix, ".mask.png").is_file() && with_ext(&prefix, ".depth.png").is_file();
+        let ready =
+            with_ext(&prefix, ".mask.png").is_file() && with_ext(&prefix, ".depth.png").is_file();
         if !ready && (runtime().is_none() || !have(t)) {
             self.dirty(&SKind::Settings);
             return;
         }
         self.st.cut.busy = true;
-        let (n, tx, tid, accent) = (self.st.cut.job, self.tx.clone(), t.id, self.st.t.red.0 & 0xff_ffff);
+        let (n, tx, tid, accent) = (
+            self.st.cut.job,
+            self.tx.clone(),
+            t.id,
+            self.st.t.red.0 & 0xff_ffff,
+        );
         std::thread::spawn(move || {
             let r = (|| {
                 let mut dev = String::new();
@@ -445,16 +567,33 @@ impl App {
                     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
                     let _ = std::fs::create_dir_all(cache_dir());
                     let mut cmd = std::process::Command::new(exe);
-                    cmd.arg("cutout").arg(&src).arg(&prefix).arg(tid).stdin(std::process::Stdio::null());
-                    let out = crate::proc::owned(&mut cmd).output().map_err(|e| e.to_string())?;
+                    cmd.arg("cutout")
+                        .arg(&src)
+                        .arg(&prefix)
+                        .arg(tid)
+                        .stdin(std::process::Stdio::null());
+                    let out = crate::proc::owned(&mut cmd)
+                        .output()
+                        .map_err(|e| e.to_string())?;
                     let text = String::from_utf8_lossy(&out.stdout);
-                    dev = text.lines().find_map(|l| l.strip_prefix("device ")).unwrap_or("").to_string();
+                    dev = text
+                        .lines()
+                        .find_map(|l| l.strip_prefix("device "))
+                        .unwrap_or("")
+                        .to_string();
                     if !out.status.success() {
                         let e = String::from_utf8_lossy(&out.stderr);
-                        return Err(e.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("сбой").trim().to_string());
+                        return Err(e
+                            .lines()
+                            .rev()
+                            .find(|l| !l.trim().is_empty())
+                            .unwrap_or("сбой")
+                            .trim()
+                            .to_string());
                     }
                 }
-                let mut c = Cut::load(&prefix).ok_or_else(|| crate::i18n::tr("кэш не читается").to_string())?;
+                let mut c = Cut::load(&prefix)
+                    .ok_or_else(|| crate::i18n::tr("кэш не читается").to_string())?;
                 c.bad = quality(&c);
                 let pv = previews(&src, &c, accent);
                 Ok((c, pv, dev))
@@ -509,7 +648,8 @@ impl App {
         self.st.cut.dl = Some((0, total));
         self.st.cut.err.clear();
         let tx = self.tx.clone();
-        let files: Vec<(&'static str, &'static str, u64)> = t.files.iter().map(|f| (f.name, f.url, f.size)).collect();
+        let files: Vec<(&'static str, &'static str, u64)> =
+            t.files.iter().map(|f| (f.name, f.url, f.size)).collect();
         std::thread::spawn(move || {
             let dir = models_dir();
             let _ = std::fs::create_dir_all(&dir);
@@ -521,9 +661,17 @@ impl App {
                     continue;
                 }
                 let tmp = p.with_extension("part");
-                let child = crate::proc::curl(3600, size + (1 << 20)).args(["-f", "-L", "--retry", "3", "-o"]).arg(&tmp).arg(url).stdin(std::process::Stdio::null()).spawn();
+                let child = crate::proc::curl(3600, size + (1 << 20))
+                    .args(["-f", "-L", "--retry", "3", "-o"])
+                    .arg(&tmp)
+                    .arg(url)
+                    .stdin(std::process::Stdio::null())
+                    .spawn();
                 let Ok(mut child) = child else {
-                    let _ = tx.send(Msg::CutDl(None, Err(crate::i18n::tr("нужен curl").to_string())));
+                    let _ = tx.send(Msg::CutDl(
+                        None,
+                        Err(crate::i18n::tr("нужен curl").to_string()),
+                    ));
                     return;
                 };
                 let ok = loop {
@@ -534,9 +682,15 @@ impl App {
                     let _ = tx.send(Msg::CutDl(Some(done + got), Ok(())));
                     std::thread::sleep(std::time::Duration::from_millis(400));
                 };
-                if !ok || std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0) != size || std::fs::rename(&tmp, &p).is_err() {
+                if !ok
+                    || std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0) != size
+                    || std::fs::rename(&tmp, &p).is_err()
+                {
                     let _ = std::fs::remove_file(&tmp);
-                    let _ = tx.send(Msg::CutDl(None, Err(crate::tf!("не скачалось: {}", "download failed: {}", name))));
+                    let _ = tx.send(Msg::CutDl(
+                        None,
+                        Err(crate::tf!("не скачалось: {}", "download failed: {}", name)),
+                    ));
                     return;
                 }
                 done += size;
@@ -614,58 +768,128 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
     let mut y = crate::settings::title(ui, b.x, b.y, b.w, "объекты на обоях");
     let faint = t.text_faint;
     if !crate::features::WALLDEPTH {
-        ui.text_in(crate::font::PX, R::new(b.x, y, b.w, 20), &crate::i18n::tr("модуль не собран: install.sh --walldepth"), faint);
+        ui.text_in(
+            crate::font::PX,
+            R::new(b.x, y, b.w, 20),
+            &crate::i18n::tr("модуль не собран: install.sh --walldepth"),
+            faint,
+        );
         return y + 20;
     }
-    ui.toggle(R::new(b.x, y, b.w, 40), "искать объекты", "нейросеть один раз находит объект и глубину на картинке — для эффектов ниже", s.cut_on, Act::SBool("cut_on"));
+    ui.toggle(
+        R::new(b.x, y, b.w, 40),
+        "искать объекты",
+        "нейросеть один раз находит объект и глубину на картинке — для эффектов ниже",
+        s.cut_on,
+        Act::SBool("cut_on"),
+    );
     y += 50;
     let tr = tier(&s.cut_tier);
-    opt_btn(ui, R::new(lx, y, half, 26), "модель", &tier_label(tr), Act::Drop("cut_tier"));
+    opt_btn(
+        ui,
+        R::new(lx, y, half, 26),
+        "модель",
+        &tier_label(tr),
+        Act::Drop("cut_tier"),
+    );
     let got = have(tr);
     match c.dl {
         Some((d, all)) => {
             let k = d as f32 / all.max(1) as f32;
             let r = R::new(rx, y + 9, half, 8);
             ui.cv.fill(r, t.border.alpha(0.6));
-            ui.cv.fill(R::new(r.x, r.y, (r.w as f32 * k) as i32, r.h), t.red);
-            ui.text_in(crate::font::PX, R::new(rx, y - 8, half, 16), &format!("{} / {}", mb(d), mb(all)), faint);
+            ui.cv
+                .fill(R::new(r.x, r.y, (r.w as f32 * k) as i32, r.h), t.red);
+            ui.text_in(
+                crate::font::PX,
+                R::new(rx, y - 8, half, 16),
+                &format!("{} / {}", mb(d), mb(all)),
+                faint,
+            );
         }
         None if got => {
-            ui.button(R::new(rx, y, half, 26), "удалить модель", "trash", Tone::Plain, false, true, Act::SCycle("cut_del"));
+            ui.button(
+                R::new(rx, y, half, 26),
+                "удалить модель",
+                "trash",
+                Tone::Plain,
+                false,
+                true,
+                Act::SCycle("cut_del"),
+            );
         }
         None => {
-            ui.button(R::new(rx, y, half, 26), "скачать", "down", Tone::Primary, false, true, Act::SCycle("cut_dl"));
+            ui.button(
+                R::new(rx, y, half, 26),
+                "скачать",
+                "down",
+                Tone::Primary,
+                false,
+                true,
+                Act::SCycle("cut_dl"),
+            );
         }
     }
     y += 36;
     // что сейчас: нет движка / нет модели / считает / готово / ошибка
     let src = crate::wall::source(st);
     let (msg, bad) = if runtime().is_none() {
-        (crate::i18n::tr("нет onnxruntime: поставь пакет onnxruntime-cpu (или -cuda / -rocm для видеокарты)").to_string(), true)
+        (
+            crate::i18n::tr(
+                "нет onnxruntime: поставь пакет onnxruntime-cpu (или -cuda / -rocm для видеокарты)",
+            )
+            .to_string(),
+            true,
+        )
     } else if !c.err.is_empty() {
         (c.err.clone(), true)
     } else if src.is_none() {
-        (crate::i18n::tr("пиксельные обои из палитры — объекты не нужны").to_string(), false)
+        (
+            crate::i18n::tr("пиксельные обои из палитры — объекты не нужны").to_string(),
+            false,
+        )
     } else if !s.cut_on {
         (String::new(), false)
     } else if !got {
-        (crate::i18n::tr("скачай модель — без неё эффекты работают без объектов").to_string(), false)
+        (
+            crate::i18n::tr("скачай модель — без неё эффекты работают без объектов").to_string(),
+            false,
+        )
     } else if c.busy {
         (crate::i18n::tr("ищу объекты…").to_string(), false)
     } else if c.data.is_some() {
-        let d = if c.device.is_empty() { String::new() } else { format!(" · {}", c.device) };
+        let d = if c.device.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", c.device)
+        };
         (format!("{}{d}", crate::i18n::tr("объекты найдены")), false)
     } else if let Some(h) = &c.held {
         // посчитано, но не используется: само (неудачная) или вручную
         match (h.bad, s.cut_over.contains_key(&cut_name(st))) {
-            (Some(why), false) => (crate::tf!("вырезка неудачная: {} — эффекты по объекту на этих обоях выключены", "bad cutout: {} — object effects are off for this wallpaper", crate::i18n::tr(why)), true),
-            _ => (crate::i18n::tr("на этих обоях объект не используется").to_string(), false),
+            (Some(why), false) => (
+                crate::tf!(
+                    "вырезка неудачная: {} — эффекты по объекту на этих обоях выключены",
+                    "bad cutout: {} — object effects are off for this wallpaper",
+                    crate::i18n::tr(why)
+                ),
+                true,
+            ),
+            _ => (
+                crate::i18n::tr("на этих обоях объект не используется").to_string(),
+                false,
+            ),
         }
     } else {
         (String::new(), false)
     };
     if !msg.is_empty() {
-        ui.text_in(crate::font::PX, R::new(b.x, y, b.w, 18), &msg, if bad { t.ember } else { faint });
+        ui.text_in(
+            crate::font::PX,
+            R::new(b.x, y, b.w, 18),
+            &msg,
+            if bad { t.ember } else { faint },
+        );
         y += 24;
     }
     if let Some((lit, depth)) = &c.preview {
@@ -675,12 +899,44 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
         let small = scale_to(img, pw, ph);
         ui.cv.blit(&small, b.x, y);
         y += ph + 10;
-        let _ = ui.button(R::new(lx, y, half, 26), if c.show_depth { "показать объект" } else { "показать глубину" }, "eye", Tone::Plain, false, true, Act::SCycle("cut_view"));
-        let _ = ui.button(R::new(rx, y, half, 26), "пересчитать", "redo", Tone::Plain, false, !c.busy, Act::SCycle("cut_redo"));
+        let _ = ui.button(
+            R::new(lx, y, half, 26),
+            if c.show_depth {
+                "показать объект"
+            } else {
+                "показать глубину"
+            },
+            "eye",
+            Tone::Plain,
+            false,
+            true,
+            Act::SCycle("cut_view"),
+        );
+        let _ = ui.button(
+            R::new(rx, y, half, 26),
+            "пересчитать",
+            "redo",
+            Tone::Plain,
+            false,
+            !c.busy,
+            Act::SCycle("cut_redo"),
+        );
         y += 32;
         if c.held.is_some() {
-            let (label, icon) = if c.data.is_some() { ("не использовать на этих обоях", "close") } else { ("всё равно использовать", "check") };
-            let _ = ui.button(R::new(lx, y, half, 26), label, icon, Tone::Plain, false, true, Act::SCycle("cut_toggle"));
+            let (label, icon) = if c.data.is_some() {
+                ("не использовать на этих обоях", "close")
+            } else {
+                ("всё равно использовать", "check")
+            };
+            let _ = ui.button(
+                R::new(lx, y, half, 26),
+                label,
+                icon,
+                Tone::Plain,
+                false,
+                true,
+                Act::SCycle("cut_toggle"),
+            );
         }
         y += 34;
         ui.toggle(R::new(b.x, y, b.w, 40), "сам отключать неудачную вырезку", "узор вместо предмета, пустая или неуверенная маска — эффекты по объекту на таких обоях не включаются", s.cut_auto, Act::SBool("cut_auto"));
@@ -707,7 +963,13 @@ fn scale_to(img: &Img, w: i32, h: i32) -> Img {
 /// `yami-lite cutout КАРТИНКА ПРЕФИКС [уровень]` → ПРЕФИКС.mask.png, ПРЕФИКС.depth.png
 pub fn cli(a: &[&str]) -> i32 {
     let (Some(src), Some(out)) = (a.first(), a.get(1)) else {
-        eprintln!("{}", crate::tf!("как: yami-lite cutout КАРТИНКА ПРЕФИКС [potato|normal|quality]", "usage: yami-lite cutout IMAGE PREFIX [potato|normal|quality]"));
+        eprintln!(
+            "{}",
+            crate::tf!(
+                "как: yami-lite cutout КАРТИНКА ПРЕФИКС [potato|normal|quality]",
+                "usage: yami-lite cutout IMAGE PREFIX [potato|normal|quality]"
+            )
+        );
         return 2;
     };
     let t = tier(a.get(2).copied().unwrap_or("normal"));
@@ -720,8 +982,18 @@ pub fn cli(a: &[&str]) -> i32 {
         match infer::run(Path::new(src), t) {
             Ok((c, dev, ms)) => {
                 let out = Path::new(out);
-                let save = |ext: &str, v: &[u8]| image::save_buffer(with_ext(out, ext), v, c.w as u32, c.h as u32, image::ExtendedColorType::L8);
-                if let Err(e) = save(".mask.png", &c.mask).and_then(|_| save(".depth.png", &c.depth)) {
+                let save = |ext: &str, v: &[u8]| {
+                    image::save_buffer(
+                        with_ext(out, ext),
+                        v,
+                        c.w as u32,
+                        c.h as u32,
+                        image::ExtendedColorType::L8,
+                    )
+                };
+                if let Err(e) =
+                    save(".mask.png", &c.mask).and_then(|_| save(".depth.png", &c.depth))
+                {
                     eprintln!("{e}");
                     return 1;
                 }
@@ -738,7 +1010,13 @@ pub fn cli(a: &[&str]) -> i32 {
     #[cfg(not(feature = "walldepth"))]
     {
         let _ = (src, out, t);
-        eprintln!("{}", crate::tf!("модуль walldepth не собран", "the walldepth module is not built"));
+        eprintln!(
+            "{}",
+            crate::tf!(
+                "модуль walldepth не собран",
+                "the walldepth module is not built"
+            )
+        );
         1
     }
 }
@@ -773,7 +1051,11 @@ mod infer {
 
     /// плоскость w×h float → u8 нужного размера (растяжение по min–max, бережно к выбросам)
     fn plane(v: &[f32], w: u32, h: u32, ow: u32, oh: u32, sigmoid: bool) -> Vec<u8> {
-        let v: Vec<f32> = if sigmoid { v.iter().map(|x| 1.0 / (1.0 + (-x).exp())).collect() } else { v.to_vec() };
+        let v: Vec<f32> = if sigmoid {
+            v.iter().map(|x| 1.0 / (1.0 + (-x).exp())).collect()
+        } else {
+            v.to_vec()
+        };
         let (mut lo, mut hi) = (f32::MAX, f32::MIN);
         for &x in &v {
             if x.is_finite() {
@@ -792,8 +1074,16 @@ mod infer {
 
     /// сессия на видеокарте, если выйдет (CUDA, ROCm, OpenVINO — по очереди, каждая с ошибкой
     /// при отказе, а не молча на процессоре), иначе на процессоре; и чем она считает
-    fn session(env: &ort::environment::Environment, p: &Path, gpu: bool) -> Result<(Session, &'static str), String> {
-        let name = || p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    fn session(
+        env: &ort::environment::Environment,
+        p: &Path,
+        gpu: bool,
+    ) -> Result<(Session, &'static str), String> {
+        let name = || {
+            p.file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
         if gpu {
             // память видеокарты бережно: 4 ГБ хватает только без жадного арены и рабочих буферов
             let cuda = ep::CUDA::default()
@@ -802,22 +1092,48 @@ mod infer {
                 .with_conv_algorithm_search(ep::cuda::ConvAlgorithmSearch::Heuristic)
                 .build()
                 .error_on_failure();
-            let tries = [("CUDA", cuda), ("ROCm", ep::ROCm::default().build().error_on_failure()), ("OpenVINO", ep::OpenVINO::default().build().error_on_failure())];
+            let tries = [
+                ("CUDA", cuda),
+                ("ROCm", ep::ROCm::default().build().error_on_failure()),
+                (
+                    "OpenVINO",
+                    ep::OpenVINO::default().build().error_on_failure(),
+                ),
+            ];
             for (dev, prov) in tries {
-                let Ok(mut b) = Session::builder(env).map_err(e)?.with_execution_providers([prov]) else { continue };
+                let Ok(mut b) = Session::builder(env)
+                    .map_err(e)?
+                    .with_execution_providers([prov])
+                else {
+                    continue;
+                };
                 if let Ok(s) = b.commit_from_file(p) {
                     return Ok((s, dev));
                 }
             }
         }
         // на процессоре — половина ядер: рабочий стол не должен вставать, пока считается
-        let threads = (std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) / 2).clamp(1, 4);
-        let s = Session::builder(env).map_err(e)?.with_intra_threads(threads).map_err(e)?.commit_from_file(p).map_err(|x| format!("{}: {x}", name()))?;
+        let threads = (std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            / 2)
+        .clamp(1, 4);
+        let s = Session::builder(env)
+            .map_err(e)?
+            .with_intra_threads(threads)
+            .map_err(e)?
+            .commit_from_file(p)
+            .map_err(|x| format!("{}: {x}", name()))?;
         Ok((s, "CPU"))
     }
 
     /// модель на картинке: на видеокарте, а не влезла (мало памяти) — заново на процессоре
-    fn run_model(env: &ort::environment::Environment, p: &Path, img: &RgbImage, norm: ([f32; 3], [f32; 3])) -> Result<((Vec<f32>, u32, u32), &'static str), String> {
+    fn run_model(
+        env: &ort::environment::Environment,
+        p: &Path,
+        img: &RgbImage,
+        norm: ([f32; 3], [f32; 3]),
+    ) -> Result<((Vec<f32>, u32, u32), &'static str), String> {
         let (mut s, dev) = session(env, p, true)?;
         match infer(&mut s, img, norm) {
             Ok(r) => Ok((r, dev)),
@@ -834,7 +1150,12 @@ mod infer {
     /// собран под прежнюю раскладку: без них он не грузится и всё молча считается на процессоре.
     /// Подгрузить части cuDNN заранее и глобально — символы найдутся
     fn preload_cudnn() {
-        for lib in ["libcudnn_graph.so.9", "libcudnn_ops.so.9", "libcudnn_cnn.so.9", "libcudnn_adv.so.9"] {
+        for lib in [
+            "libcudnn_graph.so.9",
+            "libcudnn_ops.so.9",
+            "libcudnn_cnn.so.9",
+            "libcudnn_adv.so.9",
+        ] {
             let c = std::ffi::CString::new(lib).unwrap_or_default();
             unsafe {
                 libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL);
@@ -843,11 +1164,16 @@ mod infer {
     }
 
     /// один прогон: картинка w×h → первая выходная плоскость (её w, h)
-    fn infer(s: &mut Session, img: &RgbImage, norm: ([f32; 3], [f32; 3])) -> Result<(Vec<f32>, u32, u32), String> {
+    fn infer(
+        s: &mut Session,
+        img: &RgbImage,
+        norm: ([f32; 3], [f32; 3]),
+    ) -> Result<(Vec<f32>, u32, u32), String> {
         let (w, h) = img.dimensions();
         let data = tensor(img, norm);
         let name = s.inputs()[0].name().to_string();
-        let input = TensorRef::from_array_view(([1usize, 3, h as usize, w as usize], &data[..])).map_err(e)?;
+        let input = TensorRef::from_array_view(([1usize, 3, h as usize, w as usize], &data[..]))
+            .map_err(e)?;
         let out = s.run(ort::inputs![name => input]).map_err(e)?;
         let (shape, v) = out[0].try_extract_tensor::<f32>().map_err(e)?;
         // [1,1,H,W] или [1,H,W]: две последние оси — размер
@@ -865,8 +1191,17 @@ mod infer {
             let h = libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
             if h.is_null() {
                 let m = libc::dlerror();
-                let m = if m.is_null() { String::new() } else { std::ffi::CStr::from_ptr(m).to_string_lossy().into_owned() };
-                let m = m.split(": ").next().filter(|x| x.starts_with("lib") && !x.contains("onnxruntime")).map(|x| format!("onnxruntime не грузится: нет {x} — обнови систему")).unwrap_or(m);
+                let m = if m.is_null() {
+                    String::new()
+                } else {
+                    std::ffi::CStr::from_ptr(m).to_string_lossy().into_owned()
+                };
+                let m = m
+                    .split(": ")
+                    .next()
+                    .filter(|x| x.starts_with("lib") && !x.contains("onnxruntime"))
+                    .map(|x| format!("onnxruntime не грузится: нет {x} — обнови систему"))
+                    .unwrap_or(m);
                 return Err(m);
             }
             libc::dlclose(h);
@@ -879,11 +1214,18 @@ mod infer {
         let lib = runtime().ok_or_else(|| "onnxruntime не найден".to_string())?;
         why_not(&lib)?;
         preload_cudnn();
-        let env = ort::init_from(&lib).map_err(e)?.with_name("yami-lite").build().map_err(e)?;
+        let env = ort::init_from(&lib)
+            .map_err(e)?
+            .with_name("yami-lite")
+            .build()
+            .map_err(e)?;
         let img = image::open(src).map_err(e)?.into_rgb8();
         let (iw, ih) = img.dimensions();
         let k = SIDE as f32 / iw.max(ih) as f32;
-        let (ow, oh) = (((iw as f32 * k).round() as u32).max(1), ((ih as f32 * k).round() as u32).max(1));
+        let (ow, oh) = (
+            ((iw as f32 * k).round() as u32).max(1),
+            ((ih as f32 * k).round() as u32).max(1),
+        );
         let dir = super::models_dir();
 
         // объект
@@ -902,13 +1244,32 @@ mod infer {
         let (depth, dev1) = {
             let k = t.depth_side as f32 / iw.min(ih) as f32;
             let r14 = |v: f32| ((v / 14.0).round() as u32).max(1) * 14;
-            let x = image::imageops::resize(&img, r14(iw as f32 * k), r14(ih as f32 * k), FilterType::Triangle);
+            let x = image::imageops::resize(
+                &img,
+                r14(iw as f32 * k),
+                r14(ih as f32 * k),
+                FilterType::Triangle,
+            );
             let ((v, w, h), dev) = run_model(&env, &dir.join(t.files[1].name), &x, IMAGENET)?;
             (plane(&v, w, h, ow, oh, false), dev)
         };
         // чем считалось на самом деле: объект и глубина могут разойтись (не влезло в видеокарту)
-        let dev = if dev0 == dev1 { dev0.to_string() } else { format!("{dev0} + {dev1}") };
-        Ok((Cut { w: ow as i32, h: oh as i32, mask, depth, bad: None }, dev, t0.elapsed().as_millis()))
+        let dev = if dev0 == dev1 {
+            dev0.to_string()
+        } else {
+            format!("{dev0} + {dev1}")
+        };
+        Ok((
+            Cut {
+                w: ow as i32,
+                h: oh as i32,
+                mask,
+                depth,
+                bad: None,
+            },
+            dev,
+            t0.elapsed().as_millis(),
+        ))
     }
 }
 
@@ -925,18 +1286,30 @@ mod quality_tests {
                 depth.push(d);
             }
         }
-        Cut { w, h, mask, depth, bad: None }
+        Cut {
+            w,
+            h,
+            mask,
+            depth,
+            bad: None,
+        }
     }
 
     #[test]
     fn subject_in_front_passes_pattern_and_empty_fail() {
         // фигура посередине и ближе фона
         let fig = |x: i32, y: i32| (x - 256).pow(2) + (y - 200).pow(2) < 90 * 90;
-        let good = cut(512, 320, |x, y| if fig(x, y) { (255, 220) } else { (0, 60) });
+        let good = cut(
+            512,
+            320,
+            |x, y| if fig(x, y) { (255, 220) } else { (0, 60) },
+        );
         assert_eq!(quality(&good), None);
         assert!(quality(&cut(512, 320, |_, _| (0, 128))).is_some());
         // полоса во всю ширину, а глубина её не видит
-        let band = cut(512, 320, |_, y| (if (150..190).contains(&y) { 255 } else { 0 }, (y / 2) as u8));
+        let band = cut(512, 320, |_, y| {
+            (if (150..190).contains(&y) { 255 } else { 0 }, (y / 2) as u8)
+        });
         assert!(quality(&band).is_some());
         // размытая неуверенная маска
         assert!(quality(&cut(512, 320, |x, _| ((x % 120) as u8 + 60, 100))).is_some());
@@ -946,7 +1319,12 @@ mod quality_tests {
     #[test]
     #[ignore]
     fn quality_on_cache() {
-        let mut names: Vec<_> = std::fs::read_dir(cache_dir()).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".mask.png")).collect();
+        let mut names: Vec<_> = std::fs::read_dir(cache_dir())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".mask.png"))
+            .collect();
         names.sort();
         for n in names {
             let p = cache_dir().join(n.trim_end_matches(".mask.png"));

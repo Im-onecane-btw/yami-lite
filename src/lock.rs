@@ -2,20 +2,19 @@
 // дата), поле пароля. Ошибка — поле вздрагивает ступенями. Остальные
 // мониторы — только часы.
 
+use crate::app::*;
 use crate::app::{App, State};
 use crate::font::PX;
 use crate::gfx::BoxStyle;
-use std::time::Instant;
-use crate::app::*;
 use crate::gfx::{Canvas, R};
 use crate::ui::{Act, Cur, Ui};
+use std::time::Instant;
 
 use smithay_client_toolkit::{
     seat::keyboard::{KeyEvent, Keysym},
     shm::slot::SlotPool,
 };
 use wayland_client::protocol::wl_shm;
-
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let t = ui.t;
@@ -40,7 +39,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     ui.cv.icon("lock", fx, fy - 26, 2, t.red);
     ui.text_in(PX, R::new(fx + 22, fy - 30, fw - 22, 20), &user, t.text);
     let fr = R::new(fx, fy, fw, 36);
-    ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
+    ui.cv.pxbox(
+        R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12),
+        &BoxStyle::new(t.glass_panel(), t.border).shadow(4),
+    );
     ui.field(fr, &st.lock_field, "пароль", true, true, Act::LockField);
     let status = if !st.lock_status.is_empty() {
         st.lock_status.clone()
@@ -49,7 +51,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     } else {
         "enter — войти".to_string()
     };
-    let sc = if st.lock_fails > 0 && st.lock_status.is_empty() { t.ember } else { t.text_faint };
+    let sc = if st.lock_fails > 0 && st.lock_status.is_empty() {
+        t.ember
+    } else {
+        t.text_faint
+    };
     ui.text_center(PX, R::new(fx, fy + 48, fw, 20), &status, sc);
     ui.zone(R::new(0, 0, w, h), Act::Block, Cur::Default);
     ui.zone(fr, Act::LockField, Cur::Text);
@@ -65,7 +71,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
 fn player(ui: &mut Ui, st: &State, r: R) {
     let t = ui.t;
     let m = &st.media;
-    ui.cv.pxbox(r, &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
+    ui.cv
+        .pxbox(r, &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
     let a = R::new(r.x + 8, r.y + 8, 48, 48);
     match st.art.get(&m.art).cloned().flatten() {
         Some(img) => {
@@ -79,19 +86,62 @@ fn player(ui: &mut Ui, st: &State, r: R) {
     }
     let bx = r.right() - 8 - 3 * 30 - 8;
     let tw = bx - a.right() - 18;
-    ui.text_in(PX, R::new(a.right() + 10, r.y + 12, tw, 18), &m.title, t.text);
-    ui.text_in(PX, R::new(a.right() + 10, r.y + 32, tw, 18), if m.artist.is_empty() { &m.player } else { &m.artist }, t.text_dim);
+    ui.text_in(
+        PX,
+        R::new(a.right() + 10, r.y + 12, tw, 18),
+        &m.title,
+        t.text,
+    );
+    ui.text_in(
+        PX,
+        R::new(a.right() + 10, r.y + 32, tw, 18),
+        if m.artist.is_empty() {
+            &m.player
+        } else {
+            &m.artist
+        },
+        t.text_dim,
+    );
     let by = r.y + (r.h - 26) / 2;
-    ui.button(R::new(bx, by, 28, 26), "", "prev", crate::ui::Tone::Ghost, false, true, Act::MediaPrev);
-    ui.button(R::new(bx + 32, by, 30, 26), "", if m.playing() { "pause" } else { "play" }, crate::ui::Tone::Primary, false, true, Act::MediaPlay);
-    ui.button(R::new(bx + 66, by, 28, 26), "", "next", crate::ui::Tone::Ghost, false, true, Act::MediaNext);
+    ui.button(
+        R::new(bx, by, 28, 26),
+        "",
+        "prev",
+        crate::ui::Tone::Ghost,
+        false,
+        true,
+        Act::MediaPrev,
+    );
+    ui.button(
+        R::new(bx + 32, by, 30, 26),
+        "",
+        if m.playing() { "pause" } else { "play" },
+        crate::ui::Tone::Primary,
+        false,
+        true,
+        Act::MediaPlay,
+    );
+    ui.button(
+        R::new(bx + 66, by, 28, 26),
+        "",
+        "next",
+        crate::ui::Tone::Ghost,
+        false,
+        true,
+        Act::MediaNext,
+    );
 }
 
 /// уведомления, пришедшие пока заперто: только программа, её значок и время — текста нет
 fn notes(ui: &mut Ui, st: &State, r: R) {
     let t = ui.t;
     let Some(since) = st.lock_at else { return };
-    let list: Vec<&crate::notif::Note> = st.notifs.history.iter().filter(|n| n.born >= since).collect();
+    let list: Vec<&crate::notif::Note> = st
+        .notifs
+        .history
+        .iter()
+        .filter(|n| n.born >= since)
+        .collect();
     if list.is_empty() || r.h < 40 {
         return;
     }
@@ -102,20 +152,42 @@ fn notes(ui: &mut Ui, st: &State, r: R) {
             break;
         }
         let row = R::new(r.x, y, r.w, 30);
-        ui.cv.pxbox(row, &BoxStyle::new(t.glass_panel(), if n.critical { t.ember } else { t.border }));
+        ui.cv.pxbox(
+            row,
+            &BoxStyle::new(t.glass_panel(), if n.critical { t.ember } else { t.border }),
+        );
         let mut x = row.x + 8;
         if !n.icon.is_empty() {
             let icon = n.icon.clone();
             ui.app_icon(&icon, x, row.y + 7, 16, 1.0);
             x += 24;
         }
-        let app = if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.clone() };
-        ui.text_in(PX, R::new(x, row.y, row.w - (x - row.x) - 70, row.h), &app, t.text);
-        ui.text_right(PX, R::new(row.x, row.y, row.w - 10, row.h), &n.time, t.text_faint);
+        let app = if n.app.is_empty() {
+            crate::i18n::tr("система").to_string()
+        } else {
+            n.app.clone()
+        };
+        ui.text_in(
+            PX,
+            R::new(x, row.y, row.w - (x - row.x) - 70, row.h),
+            &app,
+            t.text,
+        );
+        ui.text_right(
+            PX,
+            R::new(row.x, row.y, row.w - 10, row.h),
+            &n.time,
+            t.text_faint,
+        );
         y += 34;
     }
     if more > 0 {
-        ui.text_center(PX, R::new(r.x, y, r.w, 20), &crate::tf!("и ещё {}", "and {} more", more), t.text_faint);
+        ui.text_center(
+            PX,
+            R::new(r.x, y, r.w, 20),
+            &crate::tf!("и ещё {}", "and {} more", more),
+            t.text_faint,
+        );
     }
 }
 
@@ -174,9 +246,18 @@ impl App {
             return;
         }
         self.close_all();
+        // оверлей скриншота держит экран со всем, что на нём, — под замок его не оставлять
+        if self.st.snap.is_some() {
+            self.snap_close();
+        }
         self.st.locked = true;
         self.st.lock_at = Some(Instant::now());
-        if let Some(en) = self.st.wm.kb_english().filter(|&en| en != self.st.wm.kb_idx) {
+        if let Some(en) = self
+            .st
+            .wm
+            .kb_english()
+            .filter(|&en| en != self.st.wm.kb_idx)
+        {
             self.st.lock_kb = Some(self.st.wm.kb_idx);
             self.st.wm.kb(crate::wm::Kb::Index(en));
         }
@@ -204,13 +285,35 @@ impl App {
             if self.lock_surfs.iter().any(|ls| ls.wl == o) || self.lock_surfs.len() >= 64 {
                 continue;
             }
-            let name = self.outputs.info(&o).and_then(|i| i.name.clone()).unwrap_or_default();
+            let name = self
+                .outputs
+                .info(&o)
+                .and_then(|i| i.name.clone())
+                .unwrap_or_default();
             let surface = self.compositor.create_surface(&self.qh);
             let sid = LOCK_BASE + self.lock_surfs.len() as u32;
-            let frac = self.frac_mgr.as_ref().map(|m| m.get_fractional_scale(&surface, &self.qh, sid));
-            let vp = self.viewporter.as_ref().map(|v| v.get_viewport(&surface, &self.qh, ()));
+            let frac = self
+                .frac_mgr
+                .as_ref()
+                .map(|m| m.get_fractional_scale(&surface, &self.qh, sid));
+            let vp = self
+                .viewporter
+                .as_ref()
+                .map(|v| v.get_viewport(&surface, &self.qh, ()));
             let ls = l.create_lock_surface(surface, &o, &self.qh);
-            self.lock_surfs.push(LockSurf { s: ls, wl: o, output: name, w: 0, h: 0, pool: None, zones: vec![], dirty: false, scale: 1.0, frac, vp });
+            self.lock_surfs.push(LockSurf {
+                s: ls,
+                wl: o,
+                output: name,
+                w: 0,
+                h: 0,
+                pool: None,
+                zones: vec![],
+                dirty: false,
+                scale: 1.0,
+                frac,
+                vp,
+            });
         }
     }
     pub fn unlock(&mut self) {
@@ -227,7 +330,9 @@ impl App {
 
     /// вернуть раскладку, что была до блокировки, если на экране пароля её не меняли
     fn restore_kb(&mut self) {
-        let Some(prev) = self.st.lock_kb.take() else { return };
+        let Some(prev) = self.st.lock_kb.take() else {
+            return;
+        };
         if self.st.wm.kb_english() == Some(self.st.wm.kb_idx) {
             self.st.wm.kb(crate::wm::Kb::Index(prev));
         }
@@ -253,17 +358,32 @@ impl App {
         if w <= 0 || h <= 0 {
             return;
         }
-        let (pw, ph) = if ls.vp.is_none() || ls.scale == 1.0 { (w, h) } else { crate::gfx::phys(w, h, ls.scale) };
+        let (pw, ph) = if ls.vp.is_none() || ls.scale == 1.0 {
+            (w, h)
+        } else {
+            crate::gfx::phys(w, h, ls.scale)
+        };
         let up = (pw, ph) != (w, h);
         let need = (pw * ph * 4) as usize;
         if ls.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
             ls.pool = SlotPool::new(need * 2, &self.shm).ok();
         }
         let Some(pool) = ls.pool.as_mut() else { return };
-        let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888) else { return };
+        let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)
+        else {
+            return;
+        };
         let (out_ptr, out_len) = (bytes.as_mut_ptr() as *mut u32, bytes.len() / 4);
-        let mut scratch: Vec<u32> = if up { vec![0; (w * h) as usize] } else { vec![] };
-        let buf: &mut [u32] = if up { &mut scratch } else { unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) } };
+        let mut scratch: Vec<u32> = if up {
+            vec![0; (w * h) as usize]
+        } else {
+            vec![]
+        };
+        let buf: &mut [u32] = if up {
+            &mut scratch
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) }
+        };
         let sid = LOCK_BASE + i as u32;
         let ptr = self.ptr.filter(|p| p.0 == sid).map(|p| (p.1, p.2));
         let mut ui = Ui {
@@ -283,7 +403,14 @@ impl App {
         ls.zones = std::mem::take(&mut ui.zones);
         drop(ui);
         if up {
-            crate::gfx::upscale(&scratch, w, h, unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) }, pw, ph);
+            crate::gfx::upscale(
+                &scratch,
+                w,
+                h,
+                unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) },
+                pw,
+                ph,
+            );
         }
         let surf = ls.s.wl_surface().clone();
         if let Some(vp) = &ls.vp {

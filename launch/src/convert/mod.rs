@@ -13,11 +13,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use currency::Rates;
 use crate::base::{
     Action, Config, Icon, Item, Provider, Waker,
     number::{format_number, locale_uses_comma},
 };
+use currency::Rates;
 use parse::{Lookup, Thing};
 use serde::Deserialize;
 
@@ -35,7 +35,12 @@ struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { enabled: true, home_currencies: vec!["RUB".into(), "USD".into(), "EUR".into()], yen_symbol: "JPY".into(), refresh_minutes: 60 }
+        Self {
+            enabled: true,
+            home_currencies: vec!["RUB".into(), "USD".into(), "EUR".into()],
+            yen_symbol: "JPY".into(),
+            refresh_minutes: 60,
+        }
     }
 }
 
@@ -48,9 +53,18 @@ pub fn from_config(config: &Config) -> Result<Option<Box<dyn Provider>>, String>
     let yen = match s.yen_symbol.to_ascii_uppercase().as_str() {
         "JPY" => "JPY",
         "CNY" => "CNY",
-        other => return Err(format!("[convert]: yen_symbol must be \"JPY\" or \"CNY\", not {other:?}")),
+        other => {
+            return Err(format!(
+                "[convert]: yen_symbol must be \"JPY\" or \"CNY\", not {other:?}"
+            ));
+        }
     };
-    let home = s.home_currencies.iter().map(|c| c.trim().to_ascii_uppercase()).filter(|c| !c.is_empty()).collect();
+    let home = s
+        .home_currencies
+        .iter()
+        .map(|c| c.trim().to_ascii_uppercase())
+        .filter(|c| !c.is_empty())
+        .collect();
     Ok(Some(Box::new(Convert::new(home, yen, s.refresh_minutes))))
 }
 
@@ -74,12 +88,20 @@ pub struct Convert {
 impl Convert {
     fn new(home: Vec<String>, yen: &'static str, refresh_minutes: u64) -> Self {
         let rates = currency::load_cache().unwrap_or_default();
-        let lang = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).unwrap_or_default();
+        let lang = ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .iter()
+            .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+            .unwrap_or_default();
         Self {
             home,
             yen,
             refresh: (refresh_minutes > 0).then(|| Duration::from_secs(refresh_minutes * 60)),
-            shared: Arc::new(Shared { rates: Mutex::new(rates), fetching: AtomicBool::new(false), last_attempt: Mutex::new(None), last_error: Mutex::new(None) }),
+            shared: Arc::new(Shared {
+                rates: Mutex::new(rates),
+                fetching: AtomicBool::new(false),
+                last_attempt: Mutex::new(None),
+                last_error: Mutex::new(None),
+            }),
             waker: None,
             comma: locale_uses_comma(),
             russian: lang.starts_with("ru"),
@@ -94,7 +116,12 @@ impl Convert {
             let r = self.shared.rates.lock().unwrap();
             r.fetched == 0 || r.age() > refresh
         };
-        let recent_try = self.shared.last_attempt.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(300));
+        let recent_try = self
+            .shared
+            .last_attempt
+            .lock()
+            .unwrap()
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(300));
         if !stale || recent_try || self.shared.fetching.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -106,7 +133,11 @@ impl Convert {
             let t = Instant::now();
             match currency::fetch(&old) {
                 Ok(new) => {
-                    log::info!("{} exchange rates fetched in {:?}", new.per_eur.len(), t.elapsed());
+                    log::info!(
+                        "{} exchange rates fetched in {:?}",
+                        new.per_eur.len(),
+                        t.elapsed()
+                    );
                     currency::save_cache(&new);
                     *shared.rates.lock().unwrap() = new;
                     *shared.last_error.lock().unwrap() = None;
@@ -137,14 +168,26 @@ impl Convert {
             auto = units::by_id(from.auto);
             auto.into_iter().collect()
         } else {
-            to.iter().filter_map(|t| if let Thing::Unit(u) = t { Some(*u) } else { None }).collect()
+            to.iter()
+                .filter_map(|t| {
+                    if let Thing::Unit(u) = t {
+                        Some(*u)
+                    } else {
+                        None
+                    }
+                })
+                .collect()
         };
         targets
             .into_iter()
             .filter_map(|t| {
                 let v = units::convert(amount, from, t)?;
                 // Temperatures read best with one decimal; the rest with 6 significant digits.
-                let shown = if from.cat == units::Cat::Temperature { format_number((v * 10.0).round() / 10.0, 10, self.comma, true) } else { self.fmt(v, 6) };
+                let shown = if from.cat == units::Cat::Temperature {
+                    format_number((v * 10.0).round() / 10.0, 10, self.comma, true)
+                } else {
+                    self.fmt(v, 6)
+                };
                 // Heights read as feet and inches: "6,16798 фт (6′2″)".
                 let feet_inches = if t.id == "ft" && v > 0.0 && v < 100.0 {
                     let inches = (v * 12.0).round() as u64;
@@ -155,7 +198,12 @@ impl Convert {
                 Some(Item::new(
                     format!("convert:{}:{}", from.id, t.id),
                     format!("{shown} {}{feet_inches}", self.unit_name(t)),
-                    format!("{} {} → {} · Enter — скопировать", self.fmt(amount, 10), self.unit_name(from), self.unit_name(t)),
+                    format!(
+                        "{} {} → {} · Enter — скопировать",
+                        self.fmt(amount, 10),
+                        self.unit_name(from),
+                        self.unit_name(t)
+                    ),
                     Icon::Builtin("swap"),
                     Action::Copy(format_number(v, 6, false, false)),
                 ))
@@ -166,9 +214,21 @@ impl Convert {
     fn currency_rows(&self, amount: f64, from: &'static str, to: &[Thing]) -> Vec<Item> {
         self.ensure_fresh();
         let targets: Vec<String> = if to.is_empty() {
-            self.home.iter().filter(|c| c.as_str() != from).cloned().collect()
+            self.home
+                .iter()
+                .filter(|c| c.as_str() != from)
+                .cloned()
+                .collect()
         } else {
-            to.iter().filter_map(|t| if let Thing::Cur(c) = t { Some((*c).to_owned()) } else { None }).collect()
+            to.iter()
+                .filter_map(|t| {
+                    if let Thing::Cur(c) = t {
+                        Some((*c).to_owned())
+                    } else {
+                        None
+                    }
+                })
+                .collect()
         };
         let rates = self.shared.rates.lock().unwrap();
         let fetching = self.shared.fetching.load(Ordering::SeqCst);
@@ -178,12 +238,20 @@ impl Convert {
                 Some(v) => {
                     let crypto = currency::CRYPTO.iter().any(|(c, _)| c == to);
                     // Money: two decimals; crypto and tiny sums: significant digits.
-                    let precision = if crypto || v.abs() < 1.0 { 6 } else { (v.abs().log10().floor() as usize + 1) + 2 };
+                    let precision = if crypto || v.abs() < 1.0 {
+                        6
+                    } else {
+                        (v.abs().log10().floor() as usize + 1) + 2
+                    };
                     let src = rates.source(from, to).map_or("", |s| s.name());
                     Item::new(
                         format!("convert:{from}:{to}"),
                         format!("{} {}", self.fmt(v, precision), currency::sign(to)),
-                        format!("{} {from} → {to} · {src}, {}", self.fmt(amount, 10), currency::local_time(rates.fetched)),
+                        format!(
+                            "{} {from} → {to} · {src}, {}",
+                            self.fmt(amount, 10),
+                            currency::local_time(rates.fetched)
+                        ),
                         Icon::Glyph(currency::sign(to)),
                         Action::Copy(format_number(v, precision, false, false)),
                     )
@@ -192,9 +260,18 @@ impl Convert {
                     let why = if fetching {
                         "загружаю курсы…".to_owned()
                     } else {
-                        self.shared.last_error.lock().unwrap().clone().map_or_else(|| "нет курса для этой валюты".to_owned(), |e| format!("курсы недоступны: {e}"))
+                        self.shared.last_error.lock().unwrap().clone().map_or_else(
+                            || "нет курса для этой валюты".to_owned(),
+                            |e| format!("курсы недоступны: {e}"),
+                        )
                     };
-                    let mut item = Item::new(format!("convert:{from}:{to}"), format!("{from} → {to}"), why, Icon::Glyph(currency::sign(to)), Action::None);
+                    let mut item = Item::new(
+                        format!("convert:{from}:{to}"),
+                        format!("{from} → {to}"),
+                        why,
+                        Icon::Glyph(currency::sign(to)),
+                        Action::None,
+                    );
                     item.busy = fetching;
                     item
                 }
@@ -215,10 +292,18 @@ impl Provider for Convert {
     fn answer(&mut self, query: &str) -> Vec<Item> {
         let known = {
             let r = self.shared.rates.lock().unwrap();
-            r.per_eur.keys().cloned().collect::<std::collections::HashSet<String>>()
+            r.per_eur
+                .keys()
+                .cloned()
+                .collect::<std::collections::HashSet<String>>()
         };
-        let look = Lookup { known_code: &|c| known.contains(c), yen: self.yen };
-        let Some(p) = parse::parse(query, &look) else { return Vec::new() };
+        let look = Lookup {
+            known_code: &|c| known.contains(c),
+            yen: self.yen,
+        };
+        let Some(p) = parse::parse(query, &look) else {
+            return Vec::new();
+        };
         let mut rows = Vec::new();
         for (from, to) in &p.pairs {
             match from {
@@ -237,11 +322,25 @@ mod tests {
 
     fn conv() -> Convert {
         let mut c = Convert::new(vec!["RUB".into(), "USD".into(), "EUR".into()], "JPY", 0);
-        let mut r = Rates { fetched: 1_700_000_000, ..Rates::default() };
-        for (code, v, s) in [("EUR", 1.0, Source::Ecb), ("USD", 1.1, Source::Ecb), ("JPY", 160.0, Source::Ecb), ("RUB", 99.0, Source::Cbr), ("GBP", 0.85, Source::Ecb)] {
+        let mut r = Rates {
+            fetched: 1_700_000_000,
+            ..Rates::default()
+        };
+        for (code, v, s) in [
+            ("EUR", 1.0, Source::Ecb),
+            ("USD", 1.1, Source::Ecb),
+            ("JPY", 160.0, Source::Ecb),
+            ("RUB", 99.0, Source::Cbr),
+            ("GBP", 0.85, Source::Ecb),
+        ] {
             r.per_eur.insert(code.into(), (v, s));
         }
-        c.shared = Arc::new(Shared { rates: Mutex::new(r), fetching: AtomicBool::new(false), last_attempt: Mutex::new(None), last_error: Mutex::new(None) });
+        c.shared = Arc::new(Shared {
+            rates: Mutex::new(r),
+            fetching: AtomicBool::new(false),
+            last_attempt: Mutex::new(None),
+            last_error: Mutex::new(None),
+        });
         c.comma = true;
         c.russian = true;
         c
@@ -255,10 +354,18 @@ mod tests {
     fn currency_rows() {
         assert_eq!(titles("100 рублей в доллар"), ["1,11 $"]);
         assert_eq!(titles("24 йен рубль"), ["14,85 ₽"]);
-        assert_eq!(titles("100 usd"), ["9000 ₽", "90,91 €"], "home currencies minus the source");
+        assert_eq!(
+            titles("100 usd"),
+            ["9000 ₽", "90,91 €"],
+            "home currencies minus the source"
+        );
         assert_eq!(titles("500 рублей"), ["5,56 $", "5,05 €"]);
         let row = conv().answer("100 usd в rub").pop().unwrap();
-        assert!(row.subtitle.starts_with("100 USD → RUB · ЦБ РФ, "), "{}", row.subtitle);
+        assert!(
+            row.subtitle.starts_with("100 USD → RUB · ЦБ РФ, "),
+            "{}",
+            row.subtitle
+        );
         assert_eq!(row.action, Action::Copy("9000".into()));
     }
 
@@ -269,7 +376,11 @@ mod tests {
         assert_eq!(titles("10 км"), ["6,21371 миль"]);
         assert_eq!(titles("6'2 в метры"), ["1,8796 м"]);
         assert_eq!(titles("188 см в футах"), ["6,16798 фт (6′2″)"]);
-        assert_eq!(titles("100 фунтов"), ["11\u{202f}647,06 ₽", "129,41 $", "117,65 €", "45,3592 кг"], "GBP and lb readings");
+        assert_eq!(
+            titles("100 фунтов"),
+            ["11\u{202f}647,06 ₽", "129,41 $", "117,65 €", "45,3592 кг"],
+            "GBP and lb readings"
+        );
     }
 
     #[test]

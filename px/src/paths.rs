@@ -4,17 +4,23 @@ use std::path::{Path, PathBuf};
 
 /// переменная XDG: пустая или относительная — как не заданная (так велит спецификация)
 fn xdg(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute())
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"))
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
 }
 pub fn config_dir() -> PathBuf {
     xdg("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config"))
 }
 pub fn state_dir() -> PathBuf {
-    let d = xdg("XDG_STATE_HOME").unwrap_or_else(|| home().join(".local/state")).join("yami-lite");
+    let d = xdg("XDG_STATE_HOME")
+        .unwrap_or_else(|| home().join(".local/state"))
+        .join("yami-lite");
     let _ = std::fs::create_dir_all(&d);
     d
 }
@@ -24,15 +30,26 @@ pub fn data_dir() -> PathBuf {
 /// системные папки данных: XDG_DATA_DIRS (на NixOS там /run/current-system/sw/share и
 /// share каждого пакета), без неё — /usr/local/share и /usr/share
 pub fn data_dirs() -> Vec<PathBuf> {
-    let v = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    std::env::split_paths(&v).filter(|p| p.is_absolute()).collect()
+    let v = std::env::var("XDG_DATA_DIRS")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    std::env::split_paths(&v)
+        .filter(|p| p.is_absolute())
+        .collect()
 }
 
 /// исполняемый файл в PATH
 pub fn find_exe(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|d| d.join(name)).find(|p| std::fs::metadata(p).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false))
+    std::env::split_paths(&path)
+        .map(|d| d.join(name))
+        .find(|p| {
+            std::fs::metadata(p)
+                .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                .unwrap_or(false)
+        })
 }
 
 pub fn cache_dir() -> PathBuf {
@@ -44,7 +61,10 @@ pub fn xdg_dir(key: &str) -> Option<PathBuf> {
     let home = home();
     for l in t.lines() {
         if let Some(v) = l.strip_prefix(&format!("XDG_{key}_DIR=")) {
-            let v = v.trim().trim_matches('"').replace("$HOME", &home.to_string_lossy());
+            let v = v
+                .trim()
+                .trim_matches('"')
+                .replace("$HOME", &home.to_string_lossy());
             let p = PathBuf::from(v);
             if p != home {
                 return Some(p);
@@ -65,7 +85,9 @@ pub fn expand(p: &str) -> PathBuf {
     if p == "~" {
         return home();
     }
-    p.strip_prefix("~/").map(|r| home().join(r)).unwrap_or_else(|| PathBuf::from(p))
+    p.strip_prefix("~/")
+        .map(|r| home().join(r))
+        .unwrap_or_else(|| PathBuf::from(p))
 }
 
 /// путь для показа: домашняя папка — «~»
@@ -92,7 +114,10 @@ pub fn natural(a: &str, b: &str) -> std::cmp::Ordering {
             (_, None) => return std::cmp::Ordering::Greater,
             (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
                 let (ei, ej) = (i + digits(&a[i..]), j + digits(&b[j..]));
-                let (ta, tb) = (a[i..ei].trim_start_matches('0'), b[j..ej].trim_start_matches('0'));
+                let (ta, tb) = (
+                    a[i..ei].trim_start_matches('0'),
+                    b[j..ej].trim_start_matches('0'),
+                );
                 let o = ta.len().cmp(&tb.len()).then(ta.cmp(tb));
                 if o != std::cmp::Ordering::Equal {
                     return o;
@@ -100,7 +125,10 @@ pub fn natural(a: &str, b: &str) -> std::cmp::Ordering {
                 (i, j) = (ei, ej);
             }
             (Some(x), Some(y)) => {
-                let (lx, ly) = (x.to_lowercase().next().unwrap_or(x), y.to_lowercase().next().unwrap_or(y));
+                let (lx, ly) = (
+                    x.to_lowercase().next().unwrap_or(x),
+                    y.to_lowercase().next().unwrap_or(y),
+                );
                 if lx != ly {
                     return lx.cmp(&ly);
                 }
@@ -115,8 +143,13 @@ pub fn natural(a: &str, b: &str) -> std::cmp::Ordering {
 /// перенаправила бы наши записи в чужие файлы, а снимок экрана в /tmp иначе читали бы все
 pub fn private_tmp(name: &str) -> std::io::Result<PathBuf> {
     use std::os::unix::fs::DirBuilderExt;
-    let base = xdg("XDG_RUNTIME_DIR").filter(|p| p.is_dir()).unwrap_or_else(std::env::temp_dir);
-    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let base = xdg("XDG_RUNTIME_DIR")
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(std::env::temp_dir);
+    let n = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos())
+        .unwrap_or(0);
     let d = base.join(format!("{name}-{}-{n:08x}", std::process::id()));
     std::fs::DirBuilder::new().mode(0o700).create(&d)?;
     Ok(d)
@@ -129,7 +162,12 @@ pub fn shell_settings() -> PathBuf {
 
 /// свой бинарь: после обновления старый файл удалён («… (deleted)») — берём новый по тому же пути
 pub fn self_exe() -> PathBuf {
-    let Some(p) = std::fs::read_link("/proc/self/exe").ok().or_else(|| std::env::current_exe().ok()) else { return PathBuf::from("yami-lite") };
+    let Some(p) = std::fs::read_link("/proc/self/exe")
+        .ok()
+        .or_else(|| std::env::current_exe().ok())
+    else {
+        return PathBuf::from("yami-lite");
+    };
     let s = p.to_string_lossy();
     PathBuf::from(s.strip_suffix(" (deleted)").unwrap_or(&s))
 }
@@ -138,7 +176,9 @@ pub fn self_exe() -> PathBuf {
 /// среди остальных; процессы других пользователей и зомби (cmdline пуст) не попадают
 pub fn pids(exe: &str, arg: &str) -> Vec<u32> {
     use std::os::unix::fs::MetadataExt;
-    let Ok(rd) = std::fs::read_dir("/proc") else { return vec![] };
+    let Ok(rd) = std::fs::read_dir("/proc") else {
+        return vec![];
+    };
     let me = unsafe { libc::getuid() };
     rd.flatten()
         .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
@@ -148,7 +188,8 @@ pub fn pids(exe: &str, arg: &str) -> Vec<u32> {
             let c = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
             let mut parts = c.split(|b| *b == 0);
             let first = parts.next().unwrap_or_default();
-            first.rsplit(|b| *b == b'/').next() == Some(exe.as_bytes()) && (arg.is_empty() || parts.any(|p| p == arg.as_bytes()))
+            first.rsplit(|b| *b == b'/').next() == Some(exe.as_bytes())
+                && (arg.is_empty() || parts.any(|p| p == arg.as_bytes()))
         })
         .collect()
 }
@@ -168,12 +209,20 @@ pub fn read_capped_nofollow(p: &Path, max: u64) -> Option<Vec<u8>> {
 fn read_capped_with(p: &Path, max: u64, flags: i32) -> Option<Vec<u8>> {
     use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
-    let m = if flags & libc::O_NOFOLLOW != 0 { std::fs::symlink_metadata(p) } else { std::fs::metadata(p) };
+    let m = if flags & libc::O_NOFOLLOW != 0 {
+        std::fs::symlink_metadata(p)
+    } else {
+        std::fs::metadata(p)
+    };
     if !m.ok()?.is_file() {
         return None;
     }
     // O_NONBLOCK: если файл подменили на fifo между проверкой и открытием, open не повиснет
-    let f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | flags).open(p).ok()?;
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | flags)
+        .open(p)
+        .ok()?;
     let m = f.metadata().ok()?;
     if !m.is_file() || m.len() > max {
         return None;
@@ -190,8 +239,13 @@ pub fn tidy(dir: &Path, days: u64, max_bytes: u64) {
     use std::time::{Duration, SystemTime};
     let now = SystemTime::now();
     let stamp = dir.join(".tidy");
-    let fresh = std::fs::metadata(&stamp).and_then(|m| m.modified()).map(|t| now.duration_since(t).unwrap_or_default() < Duration::from_secs(86_400)).unwrap_or(false);
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let fresh = std::fs::metadata(&stamp)
+        .and_then(|m| m.modified())
+        .map(|t| now.duration_since(t).unwrap_or_default() < Duration::from_secs(86_400))
+        .unwrap_or(false);
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     if fresh {
         return;
     }
@@ -227,7 +281,10 @@ pub fn tidy(dir: &Path, days: u64, max_bytes: u64) {
 
 /// запись через временный файл: читатель никогда не увидит половину
 pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    if std::fs::read_to_string(path).map(|t| t == text).unwrap_or(false) {
+    if std::fs::read_to_string(path)
+        .map(|t| t == text)
+        .unwrap_or(false)
+    {
         return Ok(());
     }
     if let Some(p) = path.parent() {
@@ -245,7 +302,12 @@ pub fn lenient_json<T: serde::de::DeserializeOwned + serde::Serialize + Default>
     if let Ok(v) = serde_json::from_str::<T>(text) {
         return v;
     }
-    let Some(user) = serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| v.as_object().cloned()) else { return T::default() };
+    let Some(user) = serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| v.as_object().cloned())
+    else {
+        return T::default();
+    };
     let mut base = serde_json::to_value(T::default()).unwrap_or_default();
     for (k, x) in user {
         let mut one = base.clone();
@@ -266,11 +328,33 @@ mod tests {
 
     #[test]
     fn natural_order() {
-        let mut v = ["ep10.mkv", "Ep2.mkv", "ep1.mkv", "ep02b.mkv", "ёж 3", "ёж 20", "a"];
+        let mut v = [
+            "ep10.mkv",
+            "Ep2.mkv",
+            "ep1.mkv",
+            "ep02b.mkv",
+            "ёж 3",
+            "ёж 20",
+            "a",
+        ];
         v.sort_by(|a, b| natural(a, b));
-        assert_eq!(v, ["a", "ep1.mkv", "Ep2.mkv", "ep02b.mkv", "ep10.mkv", "ёж 3", "ёж 20"]);
+        assert_eq!(
+            v,
+            [
+                "a",
+                "ep1.mkv",
+                "Ep2.mkv",
+                "ep02b.mkv",
+                "ep10.mkv",
+                "ёж 3",
+                "ёж 20"
+            ]
+        );
         assert_eq!(natural("file007", "file7"), "file007".cmp("file7"));
-        assert_eq!(natural("x99999999999999999999999", "x100000000000000000000000"), Less);
+        assert_eq!(
+            natural("x99999999999999999999999", "x100000000000000000000000"),
+            Less
+        );
         assert_eq!(natural("A", "a"), Less);
     }
 
@@ -282,7 +366,8 @@ mod tests {
             let p = d.join(name);
             std::fs::write(&p, vec![0u8; len]).unwrap();
             let f = std::fs::File::options().write(true).open(&p).unwrap();
-            f.set_modified(SystemTime::now() - Duration::from_secs(age_days * 86_400)).unwrap();
+            f.set_modified(SystemTime::now() - Duration::from_secs(age_days * 86_400))
+                .unwrap();
         };
         put("old", 10, 200);
         put("mid", 100, 50);

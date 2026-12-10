@@ -28,14 +28,37 @@ pub const MAX_W: i32 = 720;
 const BRICK: i32 = 4;
 
 /// модули, что помещаются в свёрнутый
-pub const MODS: &[&str] = &["workspaces", "clock", "kb", "privacy_mic", "privacy_screen", "privacy_cam", "privacy_hidden", "vol", "net", "bt", "bat", "notif", "night"];
+pub const MODS: &[&str] = &[
+    "workspaces",
+    "clock",
+    "kb",
+    "privacy_mic",
+    "privacy_screen",
+    "privacy_cam",
+    "privacy_hidden",
+    "vol",
+    "net",
+    "bt",
+    "bat",
+    "notif",
+    "night",
+];
 
 /// полоса раскрытого: посередине — часы и индикаторы (пустые не видны), по бокам — свои значки
 pub const CENTER: &[&str] = &["privacy_cam", "clock", "privacy_mic", "privacy_screen"];
 /// значков с каждой стороны полосы раскрытого не больше
 pub const SLOT_MAX: usize = 4;
 /// что можно поставить в слоты: ключ модуля бара и значок в редакторе
-pub const SLOTS: &[(&str, &str)] = &[("walls", "image"), ("wallhaven", "cloud"), ("tray", "dots"), ("power", "power"), ("privacy_hidden", "lock"), ("night", "moon"), ("kb", "keys"), ("notif", "bell")];
+pub const SLOTS: &[(&str, &str)] = &[
+    ("walls", "image"),
+    ("wallhaven", "cloud"),
+    ("tray", "dots"),
+    ("power", "power"),
+    ("privacy_hidden", "lock"),
+    ("night", "moon"),
+    ("kb", "keys"),
+    ("notif", "bell"),
+];
 
 /// плитки раскрытого: ключ, имя, наименьший и наибольший размер в клетках
 pub const TILES: &[(&str, &str, (i32, i32), (i32, i32))] = &[
@@ -49,14 +72,45 @@ pub const TILES: &[(&str, &str, (i32, i32), (i32, i32))] = &[
 ];
 
 /// счётчики «нагрузки»
-pub const COUNTERS: &[(&str, &str)] = &[("cpu", "цп"), ("fan", "вентилятор"), ("ram", "память"), ("temp", "температура"), ("gpu", "видеокарта"), ("disk", "диск")];
+pub const COUNTERS: &[(&str, &str)] = &[
+    ("cpu", "цп"),
+    ("fan", "вентилятор"),
+    ("ram", "память"),
+    ("temp", "температура"),
+    ("gpu", "видеокарта"),
+    ("disk", "диск"),
+];
 
 /// живые события: ключ, подпись в настройках
-pub const EVENTS: &[(&str, &str)] = &[("ws", "рабочие столы"), ("volume", "громкость"), ("bright", "яркость"), ("mic", "микрофон"), ("track", "трек"), ("layout", "раскладка"), ("caps", "Caps Lock"), ("num", "Num Lock"), ("power", "зарядка"), ("bt", "bluetooth")];
+pub const EVENTS: &[(&str, &str)] = &[
+    ("ws", "рабочие столы"),
+    ("volume", "громкость"),
+    ("bright", "яркость"),
+    ("mic", "микрофон"),
+    ("track", "трек"),
+    ("layout", "раскладка"),
+    ("caps", "Caps Lock"),
+    ("num", "Num Lock"),
+    ("power", "зарядка"),
+    ("bt", "bluetooth"),
+];
 
 pub fn default_tiles() -> Vec<ITile> {
-    let t = |kind: &str, x, y, w, h, opts: &[&str]| ITile { kind: kind.into(), x, y, w, h, opts: opts.iter().map(|s| s.to_string()).collect() };
-    vec![t("music", 0, 0, 2, 2, &[]), t("calendar", 2, 0, 2, 1, &[]), t("load", 2, 1, 1, 2, &["cpu", "fan", "ram"]), t("sound", 3, 1, 1, 2, &[]), t("power", 0, 2, 2, 1, &[])]
+    let t = |kind: &str, x, y, w, h, opts: &[&str]| ITile {
+        kind: kind.into(),
+        x,
+        y,
+        w,
+        h,
+        opts: opts.iter().map(|s| s.to_string()).collect(),
+    };
+    vec![
+        t("music", 0, 0, 2, 2, &[]),
+        t("calendar", 2, 0, 2, 1, &[]),
+        t("load", 2, 1, 1, 2, &["cpu", "fan", "ram"]),
+        t("sound", 3, 1, 1, 2, &[]),
+        t("power", 0, 2, 2, 1, &[]),
+    ]
 }
 
 pub const EDGES: &[(&str, &str)] = &[("top", "сверху"), ("bottom", "снизу")];
@@ -87,7 +141,9 @@ fn tile_icon(kind: &str) -> &'static str {
     }
 }
 
-pub fn tile_info(kind: &str) -> Option<&'static (&'static str, &'static str, (i32, i32), (i32, i32))> {
+pub fn tile_info(
+    kind: &str,
+) -> Option<&'static (&'static str, &'static str, (i32, i32), (i32, i32))> {
     TILES.iter().find(|t| t.0 == kind)
 }
 
@@ -101,7 +157,8 @@ pub fn validate(s: &mut Settings) {
     if s.island_edge != "bottom" {
         s.island_edge = "top".into();
     }
-    s.island_mods.retain(|m| MODS.contains(&m.as_str()) && crate::features::module_on(m));
+    s.island_mods
+        .retain(|m| MODS.contains(&m.as_str()) && crate::features::module_on(m));
     s.island_mods.dedup();
     s.island_events.retain(|e| EVENTS.iter().any(|x| x.0 == e));
     for side in [&mut s.island_left, &mut s.island_right] {
@@ -115,7 +172,9 @@ pub fn validate(s: &mut Settings) {
     }
     let mut ok: Vec<ITile> = vec![];
     for mut t in std::mem::take(&mut s.island_tiles) {
-        let Some(info) = tile_info(&t.kind) else { continue };
+        let Some(info) = tile_info(&t.kind) else {
+            continue;
+        };
         t.w = t.w.clamp(info.2 .0, info.3 .0.min(COLS));
         t.h = t.h.clamp(info.2 .1, info.3 .1);
         t.x = t.x.clamp(0, COLS - t.w);
@@ -124,7 +183,9 @@ pub fn validate(s: &mut Settings) {
             continue;
         }
         if t.kind == "load" {
-            t.opts.retain(|o| COUNTERS.iter().any(|c| c.0 == o) || matches!(o.as_str(), "graph" | "number"));
+            t.opts.retain(|o| {
+                COUNTERS.iter().any(|c| c.0 == o) || matches!(o.as_str(), "graph" | "number")
+            });
         }
         if !ok.iter().any(|o| overlap(o, t.x, t.y, t.w, t.h)) {
             ok.push(t);
@@ -140,7 +201,14 @@ fn overlap(o: &ITile, x: i32, y: i32, w: i32, h: i32) -> bool {
 
 /// место (x, y, w, h) свободно от всех плиток, кроме skip, и в пределах ширины сетки
 pub fn fits(tiles: &[ITile], skip: Option<usize>, x: i32, y: i32, w: i32, h: i32) -> bool {
-    x >= 0 && y >= 0 && x + w <= COLS && y + h <= MAX_ROWS && !tiles.iter().enumerate().any(|(i, o)| Some(i) != skip && overlap(o, x, y, w, h))
+    x >= 0
+        && y >= 0
+        && x + w <= COLS
+        && y + h <= MAX_ROWS
+        && !tiles
+            .iter()
+            .enumerate()
+            .any(|(i, o)| Some(i) != skip && overlap(o, x, y, w, h))
 }
 
 /// пустые строки сетки убрать: всё ниже такой строки поднимается на одну. Плитки остаются там, куда
@@ -253,7 +321,11 @@ fn big_dur(s: &Settings) -> f32 {
 /// доля раскрытия большого вида (0 — плитка, 1 — весь островок) и идёт ли ещё анимация
 fn big_k(s: &Settings, b: &Big) -> (f32, bool) {
     let dur = big_dur(s);
-    let t = if dur == 0.0 { 1.0 } else { (b.at.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0) };
+    let t = if dur == 0.0 {
+        1.0
+    } else {
+        (b.at.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0)
+    };
     let e = 1.0 - (1.0 - t).powi(3);
     (if b.back { 1.0 - e } else { e }, t < 1.0)
 }
@@ -411,7 +483,10 @@ pub fn plate(ui: &mut Ui, st: &State, o: Orient, w: i32, h: i32, b: Option<Build
         let dy = (y - b.h0) as f32 / (h - b.h0).max(1) as f32;
         // в пределах ядра, но вне его формы (углы, срезанные скруглением) — тоже клетками
         let d = dx.max(dy).max(0.001);
-        let r = hash((o.x + gx * 2).div_euclid(BRICK), (o.y + gy * 2).div_euclid(BRICK));
+        let r = hash(
+            (o.x + gx * 2).div_euclid(BRICK),
+            (o.y + gy * 2).div_euclid(BRICK),
+        );
         if b.grow {
             r < b.k * 1.5 - d * 0.5
         } else {
@@ -470,7 +545,11 @@ pub fn plate(ui: &mut Ui, st: &State, o: Orient, w: i32, h: i32, b: Option<Build
     // отрезки рядов: по ним заливка; размытие — по ядру, без углов и ушек
     let runs = runs_of(&mask);
     if fill.a() < 255 {
-        let blur = if b.is_some() { runs_of(&core) } else { runs.clone() };
+        let blur = if b.is_some() {
+            runs_of(&core)
+        } else {
+            runs.clone()
+        };
         // ряды с теми же отрезками — одной полосой: прямоугольников немного (углы, ушки, края)
         let mut gy = 0;
         while gy < gh {
@@ -504,13 +583,21 @@ pub fn plate(ui: &mut Ui, st: &State, o: Orient, w: i32, h: i32, b: Option<Build
             // ядро — середина более широкого свёрнутого (без своих ушек): рамка у него — от бара
             // под ним, своя дала бы черты посреди полосы
             let mid = b.is_some_and(|b| !b.ears) && core[(gy * gw + gx) as usize];
-            if !mid && on(gx, gy) && (!on(gx - 1, gy) || !on(gx + 1, gy) || !on(gx, gy - 1) || !on(gx, gy + 1)) {
+            if !mid
+                && on(gx, gy)
+                && (!on(gx - 1, gy) || !on(gx + 1, gy) || !on(gx, gy - 1) || !on(gx, gy + 1))
+            {
                 ui.cv.fill(o.rect(gx, gy, 1, 1, gw, gh), t.border);
             }
         }
     }
     // клетки формы, ещё не собранные (или уже рассыпавшиеся): нарисованное поверх в них стирается
-    let mut holes = Holes { o, gw, gh, cells: vec![] };
+    let mut holes = Holes {
+        o,
+        gw,
+        gh,
+        cells: vec![],
+    };
     if b.is_some() {
         for gy in 0..gh {
             for gx in 0..gw {
@@ -552,12 +639,32 @@ impl Holes {
 /// анимация ширины: показанная ширина и сборка краёв к ширине target
 fn width_build(st: &State, target: i32, ui: &mut Ui) -> (i32, Option<Build>) {
     let (from, to, at) = st.island.wid.get();
-    let dur = if st.set.anim() { 280.0 * st.set.anim_speed.max(0.1) } else { 0.0 };
-    let k_of = |at: Option<Instant>| at.map_or(1.0, |a| if dur == 0.0 { 1.0 } else { (a.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0) });
+    let dur = if st.set.anim() {
+        280.0 * st.set.anim_speed.max(0.1)
+    } else {
+        0.0
+    };
+    let k_of = |at: Option<Instant>| {
+        at.map_or(1.0, |a| {
+            if dur == 0.0 {
+                1.0
+            } else {
+                (a.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0)
+            }
+        })
+    };
     let (from, to, at) = if to != target {
         // смена посреди прошлой: от того, что видно сейчас
         let k = k_of(at);
-        let cur = if to == 0 { target } else if k >= 1.0 { to } else if to > from { to } else { from };
+        let cur = if to == 0 {
+            target
+        } else if k >= 1.0 {
+            to
+        } else if to > from {
+            to
+        } else {
+            from
+        };
         let n = (cur, target, Some(Instant::now()));
         st.island.wid.set(n);
         n
@@ -570,9 +677,27 @@ fn width_build(st: &State, target: i32, ui: &mut Ui) -> (i32, Option<Build>) {
     }
     ui.anim = true;
     if to > from {
-        (to, Some(Build { w0: from, h0: H, k, grow: true, ears: true }))
+        (
+            to,
+            Some(Build {
+                w0: from,
+                h0: H,
+                k,
+                grow: true,
+                ears: true,
+            }),
+        )
     } else {
-        (from, Some(Build { w0: to, h0: H, k, grow: false, ears: true }))
+        (
+            from,
+            Some(Build {
+                w0: to,
+                h0: H,
+                k,
+                grow: false,
+                ears: true,
+            }),
+        )
     }
 }
 
@@ -604,17 +729,35 @@ pub fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> R {
     }
     let (pw, build) = width_build(st, target, ui);
     let ear = if st.set.island_hang { EAR } else { 0 };
-    let sh = if st.set.island_hang { 0 } else { crate::bar::SHADE };
+    let sh = if st.set.island_hang {
+        0
+    } else {
+        crate::bar::SHADE
+    };
     // посередине края; сверху — от верха поверхности, снизу — до её низа
     let c = (w - crate::bar::SHADE) / 2;
     let o = match e {
-        Edge::Top => Orient { edge: e, x: c - pw / 2 - ear, y: 0 },
-        Edge::Bottom => Orient { edge: e, x: c - pw / 2 - ear, y: h - H - sh },
+        Edge::Top => Orient {
+            edge: e,
+            x: c - pw / 2 - ear,
+            y: 0,
+        },
+        Edge::Bottom => Orient {
+            edge: e,
+            x: c - pw / 2 - ear,
+            y: h - H - sh,
+        },
     };
     // сворачивается — полоса уже своя: раскрытый шире свёрнутого не бывает, края — только здесь
     let open = st.popup_is("island") && st.island.closing.is_none();
     let (area, holes) = plate(ui, st, o, pw, H, build);
-    let shown = build.map_or(pw, |b| if b.grow { b.w0 + ((pw - b.w0) as f32 * b.k) as i32 } else { pw - ((pw - b.w0) as f32 * b.k) as i32 });
+    let shown = build.map_or(pw, |b| {
+        if b.grow {
+            b.w0 + ((pw - b.w0) as f32 * b.k) as i32
+        } else {
+            pw - ((pw - b.w0) as f32 * b.k) as i32
+        }
+    });
     // полоса на холсте: шириной l посередине, высотой H
     let strip_r = |l: i32| R::new(c - l / 2, o.y, l, H);
     // вся плашка раскрывает островок — зона первой, под модулями: щелчок берёт верхняя (у
@@ -674,7 +817,13 @@ fn content(ui: &mut Ui, st: &State, out: &str, r: R) {
         for z in ui.zones[n0..].iter_mut() {
             if m == "notif" {
                 z.act = Act::IslBig("notifs");
-            } else if !matches!(z.act, Act::Ws(_) | Act::Kb | Act::NightToggle | Act::Popup("net" | "bt" | "sound" | "bat" | "hidden")) {
+            } else if !matches!(
+                z.act,
+                Act::Ws(_)
+                    | Act::Kb
+                    | Act::NightToggle
+                    | Act::Popup("net" | "bt" | "sound" | "bat" | "hidden")
+            ) {
                 z.act = Act::Popup("island");
             }
         }
@@ -697,8 +846,18 @@ fn osd_val(st: &State, k: &str) -> (&'static str, f32, String, bool) {
     let a = &st.audio;
     match k {
         // выключенный звук или микрофон — просто 0%, без надписи
-        "volume" => (if a.muted { "mute" } else { "speaker" }, a.volume as f32, if a.muted { "0%".into() } else { pct(a.volume) }, a.muted),
-        "mic" => ("mic", a.mic as f32, if a.mic_muted { "0%".into() } else { pct(a.mic) }, a.mic_muted),
+        "volume" => (
+            if a.muted { "mute" } else { "speaker" },
+            a.volume as f32,
+            if a.muted { "0%".into() } else { pct(a.volume) },
+            a.muted,
+        ),
+        "mic" => (
+            "mic",
+            a.mic as f32,
+            if a.mic_muted { "0%".into() } else { pct(a.mic) },
+            a.mic_muted,
+        ),
         _ => {
             let b = st.leds.bright.unwrap_or(0.0);
             ("sun", b, pct(b as f64), false)
@@ -715,12 +874,51 @@ fn live_w(ui: &mut Ui, st: &State, l: &Live) -> i32 {
         Live::Osd("caps") => 14 + 10 + ui.w(PX, "Caps Lock") + 10 + ui.w(PX, "выключен"),
         Live::Osd("num") => 14 + 10 + ui.w(PX, "Num Lock") + 10 + ui.w(PX, "выключен"),
         Live::Osd(_) => {
-            let name = st.wm.kb_names.get(st.wm.kb_idx).cloned().unwrap_or_default();
+            let name = st
+                .wm
+                .kb_names
+                .get(st.wm.kb_idx)
+                .cloned()
+                .unwrap_or_default();
             ui.w(PX, &st.wm.kb_short()) + 12 + 10 + ui.w(PX, &name).min(260)
         }
-        Live::Track(title, artist) => 16 + 10 + ui.w(PX, title).min(260) + if artist.is_empty() { 0 } else { 14 + ui.w(PX, artist).min(180) } + 10 + 14,
-        Live::Power(on, pct) => 14 + 10 + ui.w(PX, if *on { "зарядка" } else { "от батареи" }) + 14 + ui.w(PX, &format!("{pct}%")),
-        Live::Bt(name, on) => 14 + 10 + ui.w(PX, name).min(220) + 14 + ui.w(PX, if *on { "подключено" } else { "отключено" }),
+        Live::Track(title, artist) => {
+            16 + 10
+                + ui.w(PX, title).min(260)
+                + if artist.is_empty() {
+                    0
+                } else {
+                    14 + ui.w(PX, artist).min(180)
+                }
+                + 10
+                + 14
+        }
+        Live::Power(on, pct) => {
+            14 + 10
+                + ui.w(
+                    PX,
+                    if *on {
+                        "зарядка"
+                    } else {
+                        "от батареи"
+                    },
+                )
+                + 14
+                + ui.w(PX, &format!("{pct}%"))
+        }
+        Live::Bt(name, on) => {
+            14 + 10
+                + ui.w(PX, name).min(220)
+                + 14
+                + ui.w(
+                    PX,
+                    if *on {
+                        "подключено"
+                    } else {
+                        "отключено"
+                    },
+                )
+        }
         Live::Ws(out) => (st.wm.bar_ws(out).len() as i32 * 18 - 4).max(14),
     }
 }
@@ -732,16 +930,57 @@ fn live_draw(ui: &mut Ui, st: &State, l: &Live, r: R) {
     match l {
         Live::Osd(k @ ("volume" | "mic" | "bright")) => {
             let (icon, v, txt, off) = osd_val(st, k);
-            ui.cv.icon(icon, x, cy - 7, 2, if off { t.text_faint } else { t.red });
+            ui.cv
+                .icon(icon, x, cy - 7, 2, if off { t.text_faint } else { t.red });
             let gx = x + 24;
-            ui.cv.gauge(R::new(gx, cy - 4, GAUGE_W, 8), 12, if off { 0.0 } else { v.min(1.0) }, if v > 1.0 { t.ember } else { t.red }, t.surface_hi.lerp(t.border, 0.45), 2);
-            ui.text_in(PX, R::new(gx + GAUGE_W + 10, 0, r.right() - gx - GAUGE_W - 10, H - 1), &txt, if off { t.text_faint } else { t.text });
+            ui.cv.gauge(
+                R::new(gx, cy - 4, GAUGE_W, 8),
+                12,
+                if off { 0.0 } else { v.min(1.0) },
+                if v > 1.0 { t.ember } else { t.red },
+                t.surface_hi.lerp(t.border, 0.45),
+                2,
+            );
+            ui.text_in(
+                PX,
+                R::new(gx + GAUGE_W + 10, 0, r.right() - gx - GAUGE_W - 10, H - 1),
+                &txt,
+                if off { t.text_faint } else { t.text },
+            );
         }
         Live::Osd(k @ ("caps" | "num")) => {
-            let on = if *k == "caps" { st.leds.caps } else { st.leds.num };
-            ui.cv.icon(if *k == "caps" { "up" } else { "calc" }, x, cy - 7, 2, if on { t.red } else { t.text_faint });
-            let lw = ui.text_in(PX, R::new(x + 24, 0, r.w, H - 1), if *k == "caps" { "Caps Lock" } else { "Num Lock" }, t.text);
-            ui.text_in(PX, R::new(x + 34 + lw, 0, r.w, H - 1), if on { "включён" } else { "выключен" }, if on { t.red } else { t.text_faint });
+            let on = if *k == "caps" {
+                st.leds.caps
+            } else {
+                st.leds.num
+            };
+            ui.cv.icon(
+                if *k == "caps" { "up" } else { "calc" },
+                x,
+                cy - 7,
+                2,
+                if on { t.red } else { t.text_faint },
+            );
+            let lw = ui.text_in(
+                PX,
+                R::new(x + 24, 0, r.w, H - 1),
+                if *k == "caps" {
+                    "Caps Lock"
+                } else {
+                    "Num Lock"
+                },
+                t.text,
+            );
+            ui.text_in(
+                PX,
+                R::new(x + 34 + lw, 0, r.w, H - 1),
+                if on {
+                    "включён"
+                } else {
+                    "выключен"
+                },
+                if on { t.red } else { t.text_faint },
+            );
         }
         Live::Osd(_) => {
             let short = st.wm.kb_short();
@@ -749,8 +988,18 @@ fn live_draw(ui: &mut Ui, st: &State, l: &Live, r: R) {
             let b = R::new(x, cy - 10, bw, 20);
             ui.cv.pxbox(b, &BoxStyle::new(t.red, t.ember).bevel(true));
             ui.text_center(PX, b, &short, t.on_accent);
-            let name = st.wm.kb_names.get(st.wm.kb_idx).cloned().unwrap_or_default();
-            ui.text_in(PX, R::new(x + bw + 10, 0, r.right() - x - bw - 10, H - 1), &name, t.text);
+            let name = st
+                .wm
+                .kb_names
+                .get(st.wm.kb_idx)
+                .cloned()
+                .unwrap_or_default();
+            ui.text_in(
+                PX,
+                R::new(x + bw + 10, 0, r.right() - x - bw - 10, H - 1),
+                &name,
+                t.text,
+            );
         }
         Live::Track(title, artist) => {
             match st.art.get(&st.media.art).cloned().flatten() {
@@ -767,16 +1016,41 @@ fn live_draw(ui: &mut Ui, st: &State, l: &Live, r: R) {
             eq(ui, st, R::new(tx + 10, cy - 7, 14, 14), 3);
         }
         Live::Power(on, pct) => {
-            ui.cv.icon("bolt", x, cy - 7, 2, if *on { t.ok } else { t.text_dim });
-            let lw = ui.text_in(PX, R::new(x + 24, 0, r.w, H - 1), if *on { "зарядка" } else { "от батареи" }, t.text);
-            ui.text_in(PX, R::new(x + 38 + lw, 0, r.w, H - 1), &format!("{pct}%"), if *on { t.ok } else { t.text_dim });
+            ui.cv
+                .icon("bolt", x, cy - 7, 2, if *on { t.ok } else { t.text_dim });
+            let lw = ui.text_in(
+                PX,
+                R::new(x + 24, 0, r.w, H - 1),
+                if *on {
+                    "зарядка"
+                } else {
+                    "от батареи"
+                },
+                t.text,
+            );
+            ui.text_in(
+                PX,
+                R::new(x + 38 + lw, 0, r.w, H - 1),
+                &format!("{pct}%"),
+                if *on { t.ok } else { t.text_dim },
+            );
         }
         // столы точками, активный вырастает в квадрат — та же анимация, что у столов в баре
         Live::Ws(out) => crate::bar::workspace_dots(ui, st, &st.wm.bar_ws(out), x, cy),
         Live::Bt(name, on) => {
-            ui.cv.icon("bt", x, cy - 7, 2, if *on { t.red } else { t.text_faint });
+            ui.cv
+                .icon("bt", x, cy - 7, 2, if *on { t.red } else { t.text_faint });
             let lw = ui.text_in(PX, R::new(x + 24, 0, 220, H - 1), name, t.text);
-            ui.text_in(PX, R::new(x + 38 + lw, 0, r.w, H - 1), if *on { "подключено" } else { "отключено" }, if *on { t.red } else { t.text_faint });
+            ui.text_in(
+                PX,
+                R::new(x + 38 + lw, 0, r.w, H - 1),
+                if *on {
+                    "подключено"
+                } else {
+                    "отключено"
+                },
+                if *on { t.red } else { t.text_faint },
+            );
         }
     }
 }
@@ -790,10 +1064,22 @@ fn eq(ui: &mut Ui, st: &State, r: R, n: i32) {
     // полосы через пять от начала — дальше конца спектра столбики стояли пустыми)
     let len = st.viz.len() as i32;
     for i in 0..n {
-        let (a, b) = (i * len / n.max(1), ((i + 1) * len / n.max(1)).max(i * len / n.max(1) + 1).min(len));
-        let v = (a..b).filter_map(|k| st.viz.get(k as usize)).fold(0.0f32, |m, &x| m.max(x));
-        let hh = if playing { (v * r.h as f32).round().clamp(2.0, r.h as f32) as i32 / 2 * 2 } else { 2 };
-        ui.cv.fill(R::new(r.x + i * step, r.bottom() - hh, step - 1, hh), t.red);
+        let (a, b) = (
+            i * len / n.max(1),
+            ((i + 1) * len / n.max(1))
+                .max(i * len / n.max(1) + 1)
+                .min(len),
+        );
+        let v = (a..b)
+            .filter_map(|k| st.viz.get(k as usize))
+            .fold(0.0f32, |m, &x| m.max(x));
+        let hh = if playing {
+            (v * r.h as f32).round().clamp(2.0, r.h as f32) as i32 / 2 * 2
+        } else {
+            2
+        };
+        ui.cv
+            .fill(R::new(r.x + i * step, r.bottom() - hh, step - 1, hh), t.red);
     }
 }
 
@@ -817,8 +1103,18 @@ pub fn draw_panel(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let e = edge(&st.set);
     let (pw, ph) = panel_wh(st);
     let cx = (w - crate::bar::SHADE) / 2;
-    let dur = if st.set.anim() { 340.0 * st.set.anim_speed.max(0.1) } else { 0.0 };
-    let k = st.island.open_at.map_or(1.0, |a| if dur == 0.0 { 1.0 } else { (a.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0) });
+    let dur = if st.set.anim() {
+        340.0 * st.set.anim_speed.max(0.1)
+    } else {
+        0.0
+    };
+    let k = st.island.open_at.map_or(1.0, |a| {
+        if dur == 0.0 {
+            1.0
+        } else {
+            (a.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0)
+        }
+    });
     if k < 1.0 {
         ui.anim = true;
     }
@@ -828,32 +1124,73 @@ pub fn draw_panel(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let w0 = cw0.min(pw);
     let ears = cw0 <= pw;
     // сворачивается: те же клетки в обратную сторону — снаружи к свёрнутой полосе
-    let kc = st.island.closing.map(|a| if dur == 0.0 { 1.0 } else { (a.elapsed().as_secs_f32() * 1000.0 / (dur * 0.8)).min(1.0) });
+    let kc = st.island.closing.map(|a| {
+        if dur == 0.0 {
+            1.0
+        } else {
+            (a.elapsed().as_secs_f32() * 1000.0 / (dur * 0.8)).min(1.0)
+        }
+    });
     let b = match kc {
         Some(kc) => {
             ui.anim = true;
-            Some(Build { w0, h0: H, k: kc, grow: false, ears })
+            Some(Build {
+                w0,
+                h0: H,
+                k: kc,
+                grow: false,
+                ears,
+            })
         }
-        None => (k < 1.0).then_some(Build { w0, h0: H, k, grow: true, ears }),
+        None => (k < 1.0).then_some(Build {
+            w0,
+            h0: H,
+            k,
+            grow: true,
+            ears,
+        }),
     };
     // раскладка по краю: плашка, полоса модулей у края (strip), сетка плиток за ней (area)
     let ear = if st.set.island_hang { EAR } else { 0 };
-    let sh = if st.set.island_hang { 0 } else { crate::bar::SHADE };
+    let sh = if st.set.island_hang {
+        0
+    } else {
+        crate::bar::SHADE
+    };
     let n = rows(&st.set.island_tiles);
     let (gw, gh) = (COLS * CELL + (COLS - 1) * GAP, n * CELL + (n - 1) * GAP);
     let a0 = cx - pw / 2;
     let (o, strip_r, area, line) = match e {
-        Edge::Top => (Orient { edge: e, x: a0 - ear, y: 0 }, R::new(a0, 0, pw, H), R::new(a0 + PAD, H + 4, gw, gh), R::new(a0 + PAD, H, pw - 2 * PAD, 2)),
+        Edge::Top => (
+            Orient {
+                edge: e,
+                x: a0 - ear,
+                y: 0,
+            },
+            R::new(a0, 0, pw, H),
+            R::new(a0 + PAD, H + 4, gw, gh),
+            R::new(a0 + PAD, H, pw - 2 * PAD, 2),
+        ),
         Edge::Bottom => {
             let y = h - ph - sh;
-            (Orient { edge: e, x: a0 - ear, y }, R::new(a0, y + ph - H, pw, H), R::new(a0 + PAD, y + PAD, gw, gh), R::new(a0 + PAD, y + ph - H - 2, pw - 2 * PAD, 2))
+            (
+                Orient {
+                    edge: e,
+                    x: a0 - ear,
+                    y,
+                },
+                R::new(a0, y + ph - H, pw, H),
+                R::new(a0 + PAD, y + PAD, gw, gh),
+                R::new(a0 + PAD, y + ph - H - 2, pw - 2 * PAD, 2),
+            )
         }
     };
     let (_, holes) = plate(ui, st, o, pw, ph, b);
     // полоса у края; щелчок мимо значков — свернуть. Сворачивается — уже свёрнутая полоса, к ней
     // всё и сходится
     ui.zone(strip_r, Act::Popup("island"), Cur::Pointer);
-    ui.cv.push_clip(R::new(strip_r.x + 2, strip_r.y, strip_r.w - 4, strip_r.h));
+    ui.cv
+        .push_clip(R::new(strip_r.x + 2, strip_r.y, strip_r.w - 4, strip_r.h));
     ui.cv.oy += strip_r.y;
     if kc.is_some() {
         let cw = collapsed_w(ui, st, out);
@@ -867,7 +1204,15 @@ pub fn draw_panel(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     // от раскрытого остаётся только свёрнутая полоса
     if kc.is_none() {
         let g = R::new(a0 + pw - PAD - 26, strip_r.y + (H - 22) / 2, 26, 22);
-        ui.button(g, "", "gear", Tone::Ghost, st.settings_shown, true, Act::IslSettings);
+        ui.button(
+            g,
+            "",
+            "gear",
+            Tone::Ghost,
+            st.settings_shown,
+            true,
+            Act::IslSettings,
+        );
         ui.cv.fill(line, ui.t.border);
     }
     // плитки проявляются, когда плашка почти собрана
@@ -877,18 +1222,31 @@ pub fn draw_panel(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     }
     if let Some(big) = &st.island.big {
         // растёт из своей плитки; без плитки (уведомления из слота) — из-под полосы посередине
-        let from = st.set.island_tiles.iter().find(|t| t.kind == big.kind).map_or(R::new(area.x + area.w / 2 - 24, area.y, 48, 24), |t| cell_rect(area.x, area.y, CELL, GAP, t));
+        let from = st
+            .set
+            .island_tiles
+            .iter()
+            .find(|t| t.kind == big.kind)
+            .map_or(R::new(area.x + area.w / 2 - 24, area.y, 48, 24), |t| {
+                cell_rect(area.x, area.y, CELL, GAP, t)
+            });
         let (bk, moving) = big_k(&st.set, big);
         if moving {
             ui.anim = true;
         }
         if bk > 0.0 {
             let lerp = |a: i32, b: i32| a + ((b - a) as f32 * bk).round() as i32;
-            let r = R::new(lerp(from.x, area.x), lerp(from.y, area.y), lerp(from.w, area.w), lerp(from.h, area.h));
+            let r = R::new(
+                lerp(from.x, area.x),
+                lerp(from.y, area.y),
+                lerp(from.w, area.w),
+                lerp(from.h, area.h),
+            );
             // плитки под большим видом не ловят мышь и не просвечивают
             ui.zone(r, Act::Block, Cur::Default);
             ui.cv.fill(r, ui.t.panel);
-            ui.cv.pxbox(r, &BoxStyle::new(ui.t.surface, ui.t.border).bevel(true));
+            ui.cv
+                .pxbox(r, &BoxStyle::new(ui.t.surface, ui.t.border).bevel(true));
             // содержимое — по текущей рамке: перестраивается вместе с ней (обложка растёт из
             // плитки), а не обрезается от готовой большой раскладки — та в первом же кадре
             // подменяла плитку чужим куском
@@ -898,7 +1256,10 @@ pub fn draw_panel(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             let tile = st.set.island_tiles.iter().find(|t| t.kind == big.kind);
             // фон рамки как он выходит на экране: полупрозрачная плитка поверх плотной подложки
             let sf = ui.t.surface;
-            let bg = ui.t.panel.lerp(sf.alpha(1.0), sf.a() as f32 / 255.0).alpha(1.0);
+            let bg =
+                ui.t.panel
+                    .lerp(sf.alpha(1.0), sf.a() as f32 / 255.0)
+                    .alpha(1.0);
             ui.cv.push_clip(r.inset(2));
             match tile {
                 Some(tile) if bk < 0.5 => {
@@ -913,7 +1274,6 @@ pub fn draw_panel(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
                 }
             }
             ui.cv.pop_clip();
-
         }
     }
     // плитки проявляются под конец сборки и гаснут в начале сворачивания
@@ -922,7 +1282,12 @@ pub fn draw_panel(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
         None => ((k - 0.45) / 0.55).clamp(0.0, 1.0),
     };
     if kk < 1.0 {
-        fade_to(ui, R::new(area.x - 2, area.y - 2, area.w + 4, area.h + 4), kk, ui.t.glass_panel());
+        fade_to(
+            ui,
+            R::new(area.x - 2, area.y - 2, area.w + 4, area.h + 4),
+            kk,
+            ui.t.glass_panel(),
+        );
     }
     holes.punch(ui);
 }
@@ -947,18 +1312,41 @@ fn strip(ui: &mut Ui, st: &State, out: &str, x0: i32, pw: i32, cx: i32) {
         z.act = Act::Popup("island");
     }
     let n1 = ui.zones.len();
-    ui.cv.push_clip(R::new(x0, 0, (mx - gap / 2 - x0).max(0), H));
-    crate::bar::row(ui, st, out, &mut st.set.island_left.iter(), left0, 1, true, 0);
+    ui.cv
+        .push_clip(R::new(x0, 0, (mx - gap / 2 - x0).max(0), H));
+    crate::bar::row(
+        ui,
+        st,
+        out,
+        &mut st.set.island_left.iter(),
+        left0,
+        1,
+        true,
+        0,
+    );
     ui.cv.pop_clip();
     let cr = mx + cw + gap / 2;
     ui.cv.push_clip(R::new(cr, 0, (x0 + pw - cr).max(0), H));
-    crate::bar::row(ui, st, out, &mut st.set.island_right.iter(), right0, -1, true, 0);
+    crate::bar::row(
+        ui,
+        st,
+        out,
+        &mut st.set.island_right.iter(),
+        right0,
+        -1,
+        true,
+        0,
+    );
     ui.cv.pop_clip();
     // всплывашки значков: уведомления — большим видом на всё место островка; трей — обычным
     // списком под стрелкой, островок остаётся; обои, Wallhaven, скрытые окна — своим окном
     // посередине под островком. Обрезанное не ловит мышь
     let (lclip, rclip) = (mx - gap / 2, cr);
-    let tail: Vec<_> = ui.zones.drain(n1..).filter(|z| z.r.x + z.r.w / 2 < lclip || z.r.x + z.r.w / 2 >= rclip).collect();
+    let tail: Vec<_> = ui
+        .zones
+        .drain(n1..)
+        .filter(|z| z.r.x + z.r.w / 2 < lclip || z.r.x + z.r.w / 2 >= rclip)
+        .collect();
     ui.zones.extend(tail);
     for z in ui.zones.iter_mut().skip(n1) {
         z.act = match &z.act {
@@ -973,8 +1361,14 @@ fn strip(ui: &mut Ui, st: &State, out: &str, x0: i32, pw: i32, cx: i32) {
 
 /// сворачивание раскрытого кончилось
 pub fn closed(st: &State) -> bool {
-    let dur = if st.set.anim() { 340.0 * 0.8 * st.set.anim_speed.max(0.1) } else { 0.0 };
-    st.island.closing.is_some_and(|a| a.elapsed().as_secs_f32() * 1000.0 >= dur)
+    let dur = if st.set.anim() {
+        340.0 * 0.8 * st.set.anim_speed.max(0.1)
+    } else {
+        0.0
+    };
+    st.island
+        .closing
+        .is_some_and(|a| a.elapsed().as_secs_f32() * 1000.0 >= dur)
 }
 
 /// большой вид плитки на весь островок: стрелка назад и название сверху, ниже — что поместится
@@ -989,17 +1383,32 @@ fn big_view(ui: &mut Ui, st: &State, kind: &str, b: R) {
             if body.h >= 160 {
                 // дата и месяц на всю ширину, листается стрелками; без колонки уведомлений
                 let now = crate::clock::local_now();
-                let date = crate::tf!("{}, {} {}", "{}, {} {}", crate::i18n::tr(crate::clock::RU_DAY_FULL[now.wday as usize]), now.day, crate::i18n::tr(crate::clock::RU_MON[(now.mon - 1) as usize]));
+                let date = crate::tf!(
+                    "{}, {} {}",
+                    "{}, {} {}",
+                    crate::i18n::tr(crate::clock::RU_DAY_FULL[now.wday as usize]),
+                    now.day,
+                    crate::i18n::tr(crate::clock::RU_MON[(now.mon - 1) as usize])
+                );
                 // дата — отдельной строкой под названием, справа от неё место под «через сколько»
                 let dy = body.y - 4;
                 let dw = ui.text_in(PX, R::new(b.x, dy, b.w, 18), &date, t.text_dim);
                 // выбранный день: через сколько он (или сколько прошло), как во всплывашке
                 if let Some(day) = st.cal_pick {
-                    let left = crate::widgets::days_until(day - crate::widgets::days_from_civil(now.year, now.mon, now.day));
+                    let left = crate::widgets::days_until(
+                        day - crate::widgets::days_from_civil(now.year, now.mon, now.day),
+                    );
                     let x = b.x + dw + 12;
                     ui.text_in(PX, R::new(x, dy, b.right() - x, 18), &left, t.text_faint);
                 }
-                crate::widgets::calendar(ui, st, R::new(body.x, body.y + 22, body.w, body.h - 22), st.cal_month, t.red, true);
+                crate::widgets::calendar(
+                    ui,
+                    st,
+                    R::new(body.x, body.y + 22, body.w, body.h - 22),
+                    st.cal_month,
+                    t.red,
+                    true,
+                );
             } else {
                 month(ui, body, crate::clock::local_now());
             }
@@ -1008,19 +1417,55 @@ fn big_view(ui: &mut Ui, st: &State, kind: &str, b: R) {
         "notifs" => {
             // «не беспокоить» и «очистить» — справа в строке названия
             let n = st.notifs.history.len();
-            ui.button(R::new(b.right() - 58, b.y - 3, 26, 22), "", if st.set.dnd { "bellx" } else { "bell" }, Tone::Ghost, st.set.dnd, true, Act::Dnd);
-            ui.button(R::new(b.right() - 26, b.y - 3, 26, 22), "", "trash", Tone::Ghost, false, n > 0, Act::NotifClear);
+            ui.button(
+                R::new(b.right() - 58, b.y - 3, 26, 22),
+                "",
+                if st.set.dnd { "bellx" } else { "bell" },
+                Tone::Ghost,
+                st.set.dnd,
+                true,
+                Act::Dnd,
+            );
+            ui.button(
+                R::new(b.right() - 26, b.y - 3, 26, 22),
+                "",
+                "trash",
+                Tone::Ghost,
+                false,
+                n > 0,
+                Act::NotifClear,
+            );
             if n > 0 {
-                ui.text_in(PX, R::new(b.x + 40 + tw, b.y, 60, 18), &n.to_string(), t.text_faint);
+                ui.text_in(
+                    PX,
+                    R::new(b.x + 40 + tw, b.y, 60, 18),
+                    &n.to_string(),
+                    t.text_faint,
+                );
                 // листается колесом (notif_skip — сколько карточек сверху пропущено)
                 let skip = st.island.notif_skip.min(n - 1);
                 crate::popups::notif_cards(ui, st, body, body.y, skip, 0);
                 if skip > 0 {
-                    ui.text_right(PX, R::new(b.x, b.y, b.w - 66, 18), &format!("↑{skip}"), t.text_faint);
+                    ui.text_right(
+                        PX,
+                        R::new(b.x, b.y, b.w - 66, 18),
+                        &format!("↑{skip}"),
+                        t.text_faint,
+                    );
                 }
             } else {
-                ui.cv.icon_in(if st.set.dnd { "bellx" } else { "bell" }, R::new(body.x, body.cy() - 34, body.w, 28), 4, t.border);
-                ui.text_center(PX, R::new(body.x, body.cy() + 4, body.w, 20), "тихо. ничего нового", t.text_faint);
+                ui.cv.icon_in(
+                    if st.set.dnd { "bellx" } else { "bell" },
+                    R::new(body.x, body.cy() - 34, body.w, 28),
+                    4,
+                    t.border,
+                );
+                ui.text_center(
+                    PX,
+                    R::new(body.x, body.cy() + 4, body.w, 20),
+                    "тихо. ничего нового",
+                    t.text_faint,
+                );
             }
         }
         "load" => {
@@ -1028,13 +1473,38 @@ fn big_view(ui: &mut Ui, st: &State, kind: &str, b: R) {
             let fan = crate::features::FAN && st.fan.present;
             if fan {
                 // одним значком: на системе — вентилятор, на вентиляторе — процессор
-                ui.button(R::new(b.right() - 26, b.y - 3, 26, 22), "", if st.island.fan_view { "cpu" } else { "fan" }, Tone::Ghost, false, true, Act::IslFanView);
+                ui.button(
+                    R::new(b.right() - 26, b.y - 3, 26, 22),
+                    "",
+                    if st.island.fan_view { "cpu" } else { "fan" },
+                    Tone::Ghost,
+                    false,
+                    true,
+                    Act::IslFanView,
+                );
             }
             if fan && st.island.fan_view {
                 crate::fan::draw(ui, st, body);
             } else {
-                let up = std::fs::read_to_string("/proc/uptime").ok().and_then(|x| x.split_whitespace().next().and_then(|v| v.parse::<f64>().ok())).unwrap_or(0.0) as u64;
-                ui.text_in(PX, R::new(b.x + 40 + tw, b.y, b.w - 40 - tw - 34, 18), &crate::tf!("работает {} ч {} мин", "up {} h {} min", up / 3600, up / 60 % 60), t.text_faint);
+                let up = std::fs::read_to_string("/proc/uptime")
+                    .ok()
+                    .and_then(|x| {
+                        x.split_whitespace()
+                            .next()
+                            .and_then(|v| v.parse::<f64>().ok())
+                    })
+                    .unwrap_or(0.0) as u64;
+                ui.text_in(
+                    PX,
+                    R::new(b.x + 40 + tw, b.y, b.w - 40 - tw - 34, 18),
+                    &crate::tf!(
+                        "работает {} ч {} мин",
+                        "up {} h {} min",
+                        up / 3600,
+                        up / 60 % 60
+                    ),
+                    t.text_faint,
+                );
                 big_sys(ui, st, body);
             }
         }
@@ -1048,8 +1518,16 @@ fn big_view(ui: &mut Ui, st: &State, kind: &str, b: R) {
 fn big_music(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let m = &st.media;
-    let title = if m.title.is_empty() { crate::i18n::tr("тишина").to_string() } else { m.title.clone() };
-    let sub = if m.artist.is_empty() { m.player.clone() } else { m.artist.clone() };
+    let title = if m.title.is_empty() {
+        crate::i18n::tr("тишина").to_string()
+    } else {
+        m.title.clone()
+    };
+    let sub = if m.artist.is_empty() {
+        m.player.clone()
+    } else {
+        m.artist.clone()
+    };
     // снизу вверх: кнопки, перемотка, подписи; обложка — на то, что осталось
     let by = b.bottom() - 30;
     let sy = by - 26;
@@ -1062,13 +1540,28 @@ fn big_music(ui: &mut Ui, st: &State, b: R) {
         let step = top.w / n;
         let c = t.red.lerp(t.surface, 0.6);
         for i in 0..n {
-            let (a, e) = (i * len / n, ((i + 1) * len / n).max(i * len / n + 1).min(len));
-            let v = (a..e).filter_map(|k| st.viz.get(k as usize)).fold(0.0f32, |acc, &x| acc.max(x));
-            let hh = if m.playing() { (v * top.h as f32).round().clamp(2.0, top.h as f32) as i32 / 2 * 2 } else { 2 };
-            ui.cv.fill(R::new(top.x + i * step, top.bottom() - hh, step - 2, hh), c);
+            let (a, e) = (
+                i * len / n,
+                ((i + 1) * len / n).max(i * len / n + 1).min(len),
+            );
+            let v = (a..e)
+                .filter_map(|k| st.viz.get(k as usize))
+                .fold(0.0f32, |acc, &x| acc.max(x));
+            let hh = if m.playing() {
+                (v * top.h as f32).round().clamp(2.0, top.h as f32) as i32 / 2 * 2
+            } else {
+                2
+            };
+            ui.cv
+                .fill(R::new(top.x + i * step, top.bottom() - hh, step - 2, hh), c);
         }
         let side = top.h.min(top.w);
-        let a = R::new(top.x + (top.w - side) / 2, top.y + (top.h - side) / 2, side, side);
+        let a = R::new(
+            top.x + (top.w - side) / 2,
+            top.y + (top.h - side) / 2,
+            side,
+            side,
+        );
         match st.art.get(&m.art).cloned().flatten() {
             Some(img) => {
                 ui.cv.image_scaled(&img, a, 1.0);
@@ -1084,8 +1577,18 @@ fn big_music(ui: &mut Ui, st: &State, b: R) {
     ui.text_center(PX, R::new(b.x, ty + 26, b.w, 18), &sub, t.text_dim);
     if m.length > 0.0 {
         let at = st.seek.map(|f| f as f64 * m.length).unwrap_or(m.now_pos());
-        let lw = ui.text_in(PX, R::new(b.x, sy, 60, 20), &yami_px::clock(at), if st.seek.is_some() { t.red } else { t.text_dim });
-        let rw = ui.text_right(PX, R::new(b.x, sy, b.w, 20), &yami_px::clock(m.length), t.text_faint);
+        let lw = ui.text_in(
+            PX,
+            R::new(b.x, sy, 60, 20),
+            &yami_px::clock(at),
+            if st.seek.is_some() { t.red } else { t.text_dim },
+        );
+        let rw = ui.text_right(
+            PX,
+            R::new(b.x, sy, b.w, 20),
+            &yami_px::clock(m.length),
+            t.text_faint,
+        );
         let px0 = b.x + lw + 10;
         let pw = b.right() - rw - 10 - px0;
         if pw > 40 {
@@ -1096,35 +1599,110 @@ fn big_music(ui: &mut Ui, st: &State, b: R) {
     let rep = m.repeat.as_str();
     let sel = |on: bool| if on { Tone::Primary } else { Tone::Ghost };
     let mut x = b.x + (b.w - (5 * 36 + 8 + 4 * 10)) / 2;
-    ui.button(R::new(x, by, 36, 30), "", "repeat", sel(matches!(rep, "Playlist" | "Track")), false, !rep.is_empty(), Act::MediaRepeat);
+    ui.button(
+        R::new(x, by, 36, 30),
+        "",
+        "repeat",
+        sel(matches!(rep, "Playlist" | "Track")),
+        false,
+        !rep.is_empty(),
+        Act::MediaRepeat,
+    );
     x += 46;
-    ui.button(R::new(x, by, 36, 30), "", "prev", Tone::Ghost, false, true, Act::MediaPrev);
+    ui.button(
+        R::new(x, by, 36, 30),
+        "",
+        "prev",
+        Tone::Ghost,
+        false,
+        true,
+        Act::MediaPrev,
+    );
     x += 46;
-    ui.button(R::new(x, by, 44, 30), "", if m.playing() { "pause" } else { "play" }, Tone::Primary, false, !m.title.is_empty(), Act::MediaPlay);
+    ui.button(
+        R::new(x, by, 44, 30),
+        "",
+        if m.playing() { "pause" } else { "play" },
+        Tone::Primary,
+        false,
+        !m.title.is_empty(),
+        Act::MediaPlay,
+    );
     x += 54;
-    ui.button(R::new(x, by, 36, 30), "", "next", Tone::Ghost, false, true, Act::MediaNext);
+    ui.button(
+        R::new(x, by, 36, 30),
+        "",
+        "next",
+        Tone::Ghost,
+        false,
+        true,
+        Act::MediaNext,
+    );
     x += 46;
-    ui.button(R::new(x, by, 36, 30), "", "shuffle", sel(m.shuffle == Some(true)), false, m.shuffle.is_some(), Act::MediaShuffle);
+    ui.button(
+        R::new(x, by, 36, 30),
+        "",
+        "shuffle",
+        sel(m.shuffle == Some(true)),
+        false,
+        m.shuffle.is_some(),
+        Act::MediaShuffle,
+    );
 }
 
 /// система: процессор, видеокарта, память, сеть — графиками; ниже процессы, сколько влезет
 fn big_sys(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.sys;
-    let gpu = if s.gpu_sleep { crate::i18n::tr("сон").to_string() } else if s.gpu_temp > 0.0 { format!("{:.0}%  {:.0}°", s.gpu_load * 100.0, s.gpu_temp) } else { "—".into() };
+    let gpu = if s.gpu_sleep {
+        crate::i18n::tr("сон").to_string()
+    } else if s.gpu_temp > 0.0 {
+        format!("{:.0}%  {:.0}°", s.gpu_load * 100.0, s.gpu_temp)
+    } else {
+        "—".into()
+    };
     let full = s.h_rx.max().max(s.h_tx.max()).max(64.0 * 1024.0);
     let cards: [(&str, &str, String, &str); 4] = [
-        ("cpu", "CPU", format!("{:.0}%  {:.0}°", s.cpu * 100.0, s.temp), "cpu"),
+        (
+            "cpu",
+            "CPU",
+            format!("{:.0}%  {:.0}°", s.cpu * 100.0, s.temp),
+            "cpu",
+        ),
         ("bolt", "GPU", gpu, "gpu_load"),
-        ("ram", "RAM", crate::tf!("{:.1} / {:.0} ГБ", "{:.1} / {:.0} GB", s.mem_used, s.mem_total), "ram"),
-        ("net", "NET", format!("↓ {}  ↑ {}", crate::sys::rate(s.rx), crate::sys::rate(s.tx)), "rx"),
+        (
+            "ram",
+            "RAM",
+            crate::tf!(
+                "{:.1} / {:.0} ГБ",
+                "{:.1} / {:.0} GB",
+                s.mem_used,
+                s.mem_total
+            ),
+            "ram",
+        ),
+        (
+            "net",
+            "NET",
+            format!("↓ {}  ↑ {}", crate::sys::rate(s.rx), crate::sys::rate(s.tx)),
+            "rx",
+        ),
     ];
     // высоко — карточки 2×2 и процессы под ними; низко — карточки в ряд
     let two = b.h >= 200;
-    let (cols, ch) = if two { (2, ((b.h - 8 - 90) / 2).clamp(56, 84)) } else { (4, b.h.min(84)) };
+    let (cols, ch) = if two {
+        (2, ((b.h - 8 - 90) / 2).clamp(56, 84))
+    } else {
+        (4, b.h.min(84))
+    };
     let cw = (b.w - (cols - 1) * 10) / cols;
     for (i, (icon, label, val, src)) in cards.iter().enumerate() {
-        let r = R::new(b.x + (i as i32 % cols) * (cw + 10), b.y + (i as i32 / cols) * (ch + 8), cw, ch);
+        let r = R::new(
+            b.x + (i as i32 % cols) * (cw + 10),
+            b.y + (i as i32 / cols) * (ch + 8),
+            cw,
+            ch,
+        );
         ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, t.border));
         let inr = r.inset(8);
         ui.cv.icon(icon, inr.x, inr.y + 3, 2, t.red);
@@ -1142,14 +1720,52 @@ fn big_sys(ui: &mut Ui, st: &State, b: R) {
         if gr.h < 8 {
             continue;
         }
-        let tail = |ser: &crate::sys::Series, k: f32| ser.tail(140).iter().map(|v| v / k).collect::<Vec<f32>>();
+        let tail = |ser: &crate::sys::Series, k: f32| {
+            ser.tail(140).iter().map(|v| v / k).collect::<Vec<f32>>()
+        };
         match *src {
-            "cpu" => crate::widgets::graph(ui, gr, &tail(&s.h_cpu, 1.0), "line", "scroll", st.sys_phase(), if s.temp > 80.0 { t.ember } else { t.red }, Some((&tail(&s.h_temp, 100.0), t.accent2))),
-            "gpu_load" => crate::widgets::graph(ui, gr, &tail(&s.h_gpu_load, 1.0), "line", "scroll", st.sys_phase(), t.red, Some((&tail(&s.h_gpu, 100.0), t.accent2))),
-            "rx" => crate::widgets::graph(ui, gr, &tail(&s.h_rx, full as f32), "line", "scroll", st.sys_phase(), t.red, Some((&tail(&s.h_tx, full as f32), t.accent2))),
+            "cpu" => crate::widgets::graph(
+                ui,
+                gr,
+                &tail(&s.h_cpu, 1.0),
+                "line",
+                "scroll",
+                st.sys_phase(),
+                if s.temp > 80.0 { t.ember } else { t.red },
+                Some((&tail(&s.h_temp, 100.0), t.accent2)),
+            ),
+            "gpu_load" => crate::widgets::graph(
+                ui,
+                gr,
+                &tail(&s.h_gpu_load, 1.0),
+                "line",
+                "scroll",
+                st.sys_phase(),
+                t.red,
+                Some((&tail(&s.h_gpu, 100.0), t.accent2)),
+            ),
+            "rx" => crate::widgets::graph(
+                ui,
+                gr,
+                &tail(&s.h_rx, full as f32),
+                "line",
+                "scroll",
+                st.sys_phase(),
+                t.red,
+                Some((&tail(&s.h_tx, full as f32), t.accent2)),
+            ),
             _ => {
                 let (ser, k) = s.series(src);
-                crate::widgets::graph(ui, gr, &tail(ser, k), "bars", "scroll", st.sys_phase(), t.red, None);
+                crate::widgets::graph(
+                    ui,
+                    gr,
+                    &tail(ser, k),
+                    "bars",
+                    "scroll",
+                    st.sys_phase(),
+                    t.red,
+                    None,
+                );
             }
         }
     }
@@ -1168,25 +1784,52 @@ fn big_sys(ui: &mut Ui, st: &State, b: R) {
             break;
         }
         ui.text_in(PX, R::new(b.x, y, cx - b.x - 8, 18), &p.name, t.text);
-        ui.text_right(PX, R::new(cx, y, 70, 18), &format!("{:.1}%", p.cpu * 100.0), if p.cpu > 0.5 { t.ember } else { t.text_dim });
-        ui.text_right(PX, R::new(mx, y, 70, 18), &crate::sys::rate(p.mem), t.text_dim);
+        ui.text_right(
+            PX,
+            R::new(cx, y, 70, 18),
+            &format!("{:.1}%", p.cpu * 100.0),
+            if p.cpu > 0.5 { t.ember } else { t.text_dim },
+        );
+        ui.text_right(
+            PX,
+            R::new(mx, y, 70, 18),
+            &crate::sys::rate(p.mem),
+            t.text_dim,
+        );
         y += 20;
     }
 }
 
 /// эквалайзер островка виден: раскрытый с музыкой или раздвинутый на смену трека
 pub fn shows_viz(st: &State) -> bool {
-    on(&st.set) && ((st.popup_is("island") && st.island.closing.is_none() && (st.set.island_tiles.iter().any(|t| t.kind == "music") || st.island.big.as_ref().is_some_and(|b| b.kind == "music"))) || matches!(st.island.live, Some((Live::Track(..), _))))
+    on(&st.set)
+        && ((st.popup_is("island")
+            && st.island.closing.is_none()
+            && (st.set.island_tiles.iter().any(|t| t.kind == "music")
+                || st.island.big.as_ref().is_some_and(|b| b.kind == "music")))
+            || matches!(st.island.live, Some((Live::Track(..), _))))
 }
 
 /// открыт большой вид системы: процессы опрашиваются, как у всплывашки «система»
 pub fn shows_sys(st: &State) -> bool {
-    st.popup_is("island") && st.island.big.as_ref().is_some_and(|b| b.kind == "load" && !b.back) && !st.island.fan_view
+    st.popup_is("island")
+        && st
+            .island
+            .big
+            .as_ref()
+            .is_some_and(|b| b.kind == "load" && !b.back)
+        && !st.island.fan_view
 }
 
 /// открыт вентилятор в большом виде нагрузки: опрашивается, как у всплывашки «fan»
 pub fn shows_fan(st: &State) -> bool {
-    st.popup_is("island") && st.island.big.as_ref().is_some_and(|b| b.kind == "load" && !b.back) && st.island.fan_view
+    st.popup_is("island")
+        && st
+            .island
+            .big
+            .as_ref()
+            .is_some_and(|b| b.kind == "load" && !b.back)
+        && st.island.fan_view
 }
 
 /// растворить нарисованное в r в цвет c (доля k видна): клетки по 2 px вразнобой. В отличие от
@@ -1211,7 +1854,12 @@ fn fade_to(ui: &mut Ui, r: R, k: f32, c: crate::gfx::C) {
 }
 
 pub fn cell_rect(x0: i32, y0: i32, cell: i32, gap: i32, t: &ITile) -> R {
-    R::new(x0 + t.x * (cell + gap), y0 + t.y * (cell + gap), t.w * cell + (t.w - 1) * gap, t.h * cell + (t.h - 1) * gap)
+    R::new(
+        x0 + t.x * (cell + gap),
+        y0 + t.y * (cell + gap),
+        t.w * cell + (t.w - 1) * gap,
+        t.h * cell + (t.h - 1) * gap,
+    )
 }
 
 // ── плитки ──────────────────────────────────────────────────────────────────
@@ -1219,7 +1867,8 @@ pub fn cell_rect(x0: i32, y0: i32, cell: i32, gap: i32, t: &ITile) -> R {
 /// плитка в прямоугольнике r; live = false — в редакторе (без своих кнопок)
 pub fn draw_tile(ui: &mut Ui, st: &State, tile: &ITile, r: R, live: bool) {
     let t = ui.t;
-    ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.border).bevel(true));
+    ui.cv
+        .pxbox(r, &BoxStyle::new(t.surface, t.border).bevel(true));
     let n0 = ui.zones.len();
     let b = r.inset(8);
     // щелчок по плитке (мимо её кнопок) — большой вид
@@ -1260,16 +1909,50 @@ fn music(ui: &mut Ui, st: &State, b: R, tile: &ITile) {
             ui.cv.icon_in("music", a, (a.w / 24).clamp(2, 5), t.dim);
         }
     };
-    let play = |ui: &mut Ui, r: R| ui.button(r, "", if m.playing() { "pause" } else { "play" }, Tone::Primary, false, !m.title.is_empty(), Act::MediaPlay);
+    let play = |ui: &mut Ui, r: R| {
+        ui.button(
+            r,
+            "",
+            if m.playing() { "pause" } else { "play" },
+            Tone::Primary,
+            false,
+            !m.title.is_empty(),
+            Act::MediaPlay,
+        )
+    };
     // назад, пауза, вперёд — от левого края x; 96 px
     let buttons = |ui: &mut Ui, x: i32, y: i32| {
-        ui.button(R::new(x, y, 28, 26), "", "prev", Tone::Ghost, false, true, Act::MediaPrev);
+        ui.button(
+            R::new(x, y, 28, 26),
+            "",
+            "prev",
+            Tone::Ghost,
+            false,
+            true,
+            Act::MediaPrev,
+        );
         play(ui, R::new(x + 32, y, 32, 26));
-        ui.button(R::new(x + 68, y, 28, 26), "", "next", Tone::Ghost, false, true, Act::MediaNext);
+        ui.button(
+            R::new(x + 68, y, 28, 26),
+            "",
+            "next",
+            Tone::Ghost,
+            false,
+            true,
+            Act::MediaNext,
+        );
     };
     const BTN_W: i32 = 96;
-    let title = if m.title.is_empty() { crate::i18n::tr("тишина").to_string() } else { m.title.clone() };
-    let sub = if m.artist.is_empty() { m.player.clone() } else { m.artist.clone() };
+    let title = if m.title.is_empty() {
+        crate::i18n::tr("тишина").to_string()
+    } else {
+        m.title.clone()
+    };
+    let sub = if m.artist.is_empty() {
+        m.player.clone()
+    } else {
+        m.artist.clone()
+    };
     if tile.w == 1 && tile.h == 1 {
         // 1×1: обложка и пауза поверх
         cover(ui, b);
@@ -1304,9 +1987,25 @@ fn music(ui: &mut Ui, st: &State, b: R, tile: &ITile) {
             buttons(ui, r.x, by);
         } else if r.w >= 84 {
             // тесно: те же три кнопки уже
-            ui.button(R::new(r.x, by, 24, 26), "", "prev", Tone::Ghost, false, true, Act::MediaPrev);
+            ui.button(
+                R::new(r.x, by, 24, 26),
+                "",
+                "prev",
+                Tone::Ghost,
+                false,
+                true,
+                Act::MediaPrev,
+            );
             play(ui, R::new(r.x + 28, by, 28, 26));
-            ui.button(R::new(r.x + 60, by, 24, 26), "", "next", Tone::Ghost, false, true, Act::MediaNext);
+            ui.button(
+                R::new(r.x + 60, by, 24, 26),
+                "",
+                "next",
+                Tone::Ghost,
+                false,
+                true,
+                Act::MediaNext,
+            );
         } else {
             play(ui, R::new(r.x, by, 32, 26));
         }
@@ -1316,9 +2015,19 @@ fn music(ui: &mut Ui, st: &State, b: R, tile: &ITile) {
             low = by - 24;
         }
         if low - y >= 12 {
-            eq(ui, st, R::new(r.x, y + 4, r.w, low - y - 4), (r.w / 6).max(3));
+            eq(
+                ui,
+                st,
+                R::new(r.x, y + 4, r.w, low - y - 4),
+                (r.w / 6).max(3),
+            );
         } else if r.w >= BTN_W + 40 {
-            eq(ui, st, R::new(r.x + BTN_W + 10, by + 6, r.w - BTN_W - 10, 16), ((r.w - BTN_W - 10) / 6).clamp(3, 12));
+            eq(
+                ui,
+                st,
+                R::new(r.x + BTN_W + 10, by + 6, r.w - BTN_W - 10, 16),
+                ((r.w - BTN_W - 10) / 6).clamp(3, 12),
+            );
         }
         return;
     }
@@ -1343,7 +2052,12 @@ fn music(ui: &mut Ui, st: &State, b: R, tile: &ITile) {
     }
     y += 16;
     if b.bottom() - y >= 6 {
-        eq(ui, st, R::new(b.x, y, b.w, b.bottom() - y), (b.w / 6).max(3));
+        eq(
+            ui,
+            st,
+            R::new(b.x, y, b.w, b.bottom() - y),
+            (b.w / 6).max(3),
+        );
     }
 }
 
@@ -1365,7 +2079,12 @@ fn calendar(ui: &mut Ui, b: R, tile: &ITile) {
     }
     ui.text_in(PX24, R::new(b.x, b.y, b.w, 26), &day, t.text_hi);
     let dw = ui.w(PX24, &day);
-    ui.text_in(PX, R::new(b.x + dw + 8, b.y + 6, b.w - dw - 8, 18), wday, t.red);
+    ui.text_in(
+        PX,
+        R::new(b.x + dw + 8, b.y + 6, b.w - dw - 8, 18),
+        wday,
+        t.red,
+    );
     // неделя: сегодня — в акценте
     let y = b.bottom() - 26;
     let n = 7;
@@ -1376,8 +2095,19 @@ fn calendar(ui: &mut Ui, b: R, tile: &ITile) {
         let off = i - wd;
         let d = crate::clock::local_tm(crate::clock::unix_now() as i64 + off as i64 * 86_400).day;
         let today = off == 0;
-        ui.cv.pxbox(r, &BoxStyle::new(if today { t.red } else { t.code_bg }, if today { t.ember } else { t.border }));
-        ui.text_center(PX, r, &d.to_string(), if today { t.on_accent } else { t.text_dim });
+        ui.cv.pxbox(
+            r,
+            &BoxStyle::new(
+                if today { t.red } else { t.code_bg },
+                if today { t.ember } else { t.border },
+            ),
+        );
+        ui.text_center(
+            PX,
+            r,
+            &d.to_string(),
+            if today { t.on_accent } else { t.text_dim },
+        );
     }
 }
 
@@ -1385,11 +2115,24 @@ fn calendar(ui: &mut Ui, b: R, tile: &ITile) {
 fn month(ui: &mut Ui, b: R, tm: crate::clock::Tm) {
     let t = ui.t;
     let name = crate::i18n::tr(crate::clock::RU_MON_NOM[tm.mon as usize - 1]);
-    ui.text_in(PX, R::new(b.x, b.y, b.w, 18), &format!("{name} {}", tm.year), t.text);
+    ui.text_in(
+        PX,
+        R::new(b.x, b.y, b.w, 18),
+        &format!("{name} {}", tm.year),
+        t.text,
+    );
     let cw = b.w / 7;
     let top = b.y + 22;
-    for (i, d) in ["пн", "вт", "ср", "чт", "пт", "сб", "вс"].iter().enumerate() {
-        ui.text_center(PX, R::new(b.x + i as i32 * cw, top, cw, 18), crate::i18n::tr(d), if i >= 5 { t.red } else { t.text_faint });
+    for (i, d) in ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
+        .iter()
+        .enumerate()
+    {
+        ui.text_center(
+            PX,
+            R::new(b.x + i as i32 * cw, top, cw, 18),
+            crate::i18n::tr(d),
+            if i >= 5 { t.red } else { t.text_faint },
+        );
     }
     let first = crate::widgets::days_from_civil(tm.year, tm.mon, 1);
     // 1970-01-01 — четверг: 0 = понедельник
@@ -1404,15 +2147,41 @@ fn month(ui: &mut Ui, b: R, tm: crate::clock::Tm) {
         if today {
             ui.cv.fill(r.inset(1), t.red);
         }
-        ui.text_center(PX, r, &d.to_string(), if today { t.on_accent } else if k % 7 >= 5 { t.text_dim } else { t.text });
+        ui.text_center(
+            PX,
+            r,
+            &d.to_string(),
+            if today {
+                t.on_accent
+            } else if k % 7 >= 5 {
+                t.text_dim
+            } else {
+                t.text
+            },
+        );
     }
 }
 
 fn clock(ui: &mut Ui, b: R) {
     let t = ui.t;
     let tm = crate::clock::local_now();
-    ui.text_center(PX24, R::new(b.x, b.y, b.w, b.h - 18), &format!("{:02}:{:02}", tm.hour, tm.min), t.text_hi);
-    ui.text_center(PX, R::new(b.x, b.bottom() - 20, b.w, 18), &format!("{} {:02}.{:02}", crate::i18n::tr(crate::clock::RU_DAY[tm.wday as usize]), tm.day, tm.mon), t.text_dim);
+    ui.text_center(
+        PX24,
+        R::new(b.x, b.y, b.w, b.h - 18),
+        &format!("{:02}:{:02}", tm.hour, tm.min),
+        t.text_hi,
+    );
+    ui.text_center(
+        PX,
+        R::new(b.x, b.bottom() - 20, b.w, 18),
+        &format!(
+            "{} {:02}.{:02}",
+            crate::i18n::tr(crate::clock::RU_DAY[tm.wday as usize]),
+            tm.day,
+            tm.mon
+        ),
+        t.text_dim,
+    );
 }
 
 /// счётчик «нагрузки»: подпись, значение 0..1, текст, горячо ли
@@ -1422,10 +2191,20 @@ fn counter(st: &State, k: &str) -> Option<(&'static str, f32, String, bool)> {
     Some(match k {
         "cpu" => ("cpu", s.cpu, pct(s.cpu), s.cpu > 0.85),
         "ram" => ("ram", s.mem, pct(s.mem), s.mem > 0.85),
-        "temp" => ("t°", (s.temp / 100.0).min(1.0), format!("{}°", s.temp.round()), s.temp > 80.0),
+        "temp" => (
+            "t°",
+            (s.temp / 100.0).min(1.0),
+            format!("{}°", s.temp.round()),
+            s.temp > 80.0,
+        ),
         "gpu" if s.has_gpu => ("gpu", s.gpu_load, pct(s.gpu_load), s.gpu_load > 0.95),
         "disk" => ("disk", s.disk, pct(s.disk), s.disk > 0.9),
-        "fan" if st.fan.present => ("fan", st.fan.pct(), st.fan.rpm.map_or(pct(st.fan.pct()), |r| r.to_string()), st.fan.critical),
+        "fan" if st.fan.present => (
+            "fan",
+            st.fan.pct(),
+            st.fan.rpm.map_or(pct(st.fan.pct()), |r| r.to_string()),
+            st.fan.critical,
+        ),
         _ => return None,
     })
 }
@@ -1468,20 +2247,44 @@ fn load(ui: &mut Ui, st: &State, b: R, tile: &ITile) {
     let cw = (b.w - (cols - 1) * 10) / cols;
     let ch = (b.h - (rows - 1) * 6) / rows;
     // вид один на все клетки: крупное число, в строку с подписью или под ней
-    let widest = list.iter().take(shown as usize).map(|(l, _, v, _)| ui.w(PX, l) + 8 + ui.w(PX, v)).max().unwrap_or(0);
+    let widest = list
+        .iter()
+        .take(shown as usize)
+        .map(|(l, _, v, _)| ui.w(PX, l) + 8 + ui.w(PX, v))
+        .max()
+        .unwrap_or(0);
     let big = ch >= 58 && cw >= 80;
     let one_line = !big && widest <= cw;
     // высота содержимого клетки: подпись, число, шкала — по середине клетки
     let gauge_h = if number { 0 } else { 8 };
-    let body = if big { 48 + gauge_h } else if one_line { 22 + gauge_h } else { 40 + gauge_h };
-    let body = if gauge_h > 0 && body > ch { body - gauge_h } else { body };
+    let body = if big {
+        48 + gauge_h
+    } else if one_line {
+        22 + gauge_h
+    } else {
+        40 + gauge_h
+    };
+    let body = if gauge_h > 0 && body > ch {
+        body - gauge_h
+    } else {
+        body
+    };
     let dy = ((ch - body) / 2).max(0);
     // неполная последняя строка — по центру под полными
     let last = shown - (rows - 1) * cols;
     for (i, (label, v, txt, hot)) in list.iter().take(shown as usize).enumerate() {
         let (c, r) = (i as i32 % cols, i as i32 / cols);
-        let shift = if r == rows - 1 && last < cols { (cols - last) * (cw + 10) / 2 } else { 0 };
-        let cell = R::new(b.x + shift + c * (cw + 10), b.y + r * (ch + 6) + dy, cw, ch - dy);
+        let shift = if r == rows - 1 && last < cols {
+            (cols - last) * (cw + 10) / 2
+        } else {
+            0
+        };
+        let cell = R::new(
+            b.x + shift + c * (cw + 10),
+            b.y + r * (ch + 6) + dy,
+            cw,
+            ch - dy,
+        );
         let col = if *hot { t.ember } else { t.red };
         let tc = if *hot { t.ember } else { t.text };
         ui.text_in(PX, R::new(cell.x, cell.y, cell.w, 18), label, t.text_faint);
@@ -1496,7 +2299,14 @@ fn load(ui: &mut Ui, st: &State, b: R, tile: &ITile) {
             cell.y + 40
         };
         if !number && gy + 8 <= cell.bottom() {
-            ui.cv.gauge(R::new(cell.x, gy, cell.w, 8), (cell.w / 8).max(4), *v, col, t.surface_hi.lerp(t.border, 0.45), 2);
+            ui.cv.gauge(
+                R::new(cell.x, gy, cell.w, 8),
+                (cell.w / 8).max(4),
+                *v,
+                col,
+                t.surface_hi.lerp(t.border, 0.45),
+                2,
+            );
         }
     }
 }
@@ -1505,7 +2315,13 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let a = &st.audio;
     // звук и яркость (если есть подсветка): значок, значение, ползунок
-    let mut list: Vec<(&str, f32, bool, Act, Act)> = vec![(if a.muted { "mute" } else { "speaker" }, a.volume as f32, a.muted, Act::IslVol, Act::CtlVol)];
+    let mut list: Vec<(&str, f32, bool, Act, Act)> = vec![(
+        if a.muted { "mute" } else { "speaker" },
+        a.volume as f32,
+        a.muted,
+        Act::IslVol,
+        Act::CtlVol,
+    )];
     if let Some(br) = st.leds.bright {
         list.push(("sun", br, false, Act::IslBright, Act::CtlBright));
     }
@@ -1515,11 +2331,21 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
         // пустой частью акцентом, над заполненной — цветом фона
         let rh = ((b.h - (n - 1) * 8) / n).clamp(18, 30);
         let y0 = b.y + (b.h - (n * rh + (n - 1) * 8)) / 2;
-        let held = st.island.held.filter(|h| h.1.elapsed() < Duration::from_millis(1000)).map(|h| h.0);
+        let held = st
+            .island
+            .held
+            .filter(|h| h.1.elapsed() < Duration::from_millis(1000))
+            .map(|h| h.0);
         for (i, (icon, v, off, act, _)) in list.into_iter().enumerate() {
             let y = y0 + i as i32 * (rh + 8);
             let cy = y + rh / 2;
-            ui.cv.icon(icon, b.x, cy - 7, 2, if off { t.text_faint } else { t.text_dim });
+            ui.cv.icon(
+                icon,
+                b.x,
+                cy - 7,
+                2,
+                if off { t.text_faint } else { t.text_dim },
+            );
             let bright = icon == "sun";
             if !bright {
                 ui.zone(R::new(b.x - 2, y, 20, rh), Act::VolMute, Cur::Pointer);
@@ -1533,7 +2359,8 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
             ui.cv.fill(filled, fillc);
             if held == Some(bright) {
                 let txt = format!("{}", (v * 100.0).round());
-                ui.cv.push_clip(R::new(inner.x + fw, inner.y, inner.w - fw, inner.h));
+                ui.cv
+                    .push_clip(R::new(inner.x + fw, inner.y, inner.w - fw, inner.h));
                 ui.text_center(PX, inner, &txt, fillc);
                 ui.cv.pop_clip();
                 ui.cv.push_clip(filled);
@@ -1552,11 +2379,24 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
         let r = R::new(x, b.y, cw, b.h - 22);
         ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, t.border));
         let fh = ((r.h - 4) as f32 * v.clamp(0.0, 1.0)).round() as i32 / 2 * 2;
-        ui.cv.fill(R::new(r.x + 2, r.bottom() - 2 - fh, r.w - 4, fh), if off { t.text_faint } else { t.red });
+        ui.cv.fill(
+            R::new(r.x + 2, r.bottom() - 2 - fh, r.w - 4, fh),
+            if off { t.text_faint } else { t.red },
+        );
         ui.zone(r, act, Cur::Pointer);
-        ui.cv.icon(icon, x + (cw - 14) / 2, b.bottom() - 16, 2, if off { t.text_faint } else { t.text_dim });
+        ui.cv.icon(
+            icon,
+            x + (cw - 14) / 2,
+            b.bottom() - 16,
+            2,
+            if off { t.text_faint } else { t.text_dim },
+        );
         if icon != "sun" {
-            ui.zone(R::new(x, b.bottom() - 20, cw, 20), Act::VolMute, Cur::Pointer);
+            ui.zone(
+                R::new(x, b.bottom() - 20, cw, 20),
+                Act::VolMute,
+                Cur::Pointer,
+            );
         }
     }
 }
@@ -1564,10 +2404,26 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
 fn notifs(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let list = &st.notifs.history;
-    ui.cv.icon(if st.quiet() { "bellx" } else { "bell" }, b.x, b.y + 2, 2, t.red);
-    ui.text_in(PX, R::new(b.x + 22, b.y, b.w - 22, 18), &crate::tf!("уведомления · {}", "notifications · {}", list.len()), t.text);
+    ui.cv.icon(
+        if st.quiet() { "bellx" } else { "bell" },
+        b.x,
+        b.y + 2,
+        2,
+        t.red,
+    );
+    ui.text_in(
+        PX,
+        R::new(b.x + 22, b.y, b.w - 22, 18),
+        &crate::tf!("уведомления · {}", "notifications · {}", list.len()),
+        t.text,
+    );
     if list.is_empty() {
-        ui.text_center(PX, R::new(b.x, b.y + 20, b.w, b.h - 20), "пусто", t.text_faint);
+        ui.text_center(
+            PX,
+            R::new(b.x, b.y + 20, b.w, b.h - 20),
+            "пусто",
+            t.text_faint,
+        );
     }
     let hide = st.auto_quiet();
     let mut y = b.y + 26;
@@ -1576,29 +2432,60 @@ fn notifs(ui: &mut Ui, st: &State, b: R) {
             break;
         }
         // «тихо само» (показ экрана): вместо текста звёздочки той же длины
-        let (app, sum) = if hide { (stars(&n.app), stars(&n.summary)) } else { (n.app.clone(), n.summary.clone()) };
+        let (app, sum) = if hide {
+            (stars(&n.app), stars(&n.summary))
+        } else {
+            (n.app.clone(), n.summary.clone())
+        };
         let aw = ui.text_in(PX, R::new(b.x, y, b.w / 3, 18), &app, t.text_faint);
-        ui.text_in(PX, R::new(b.x + aw + 8, y, b.w - aw - 8, 18), &sum, t.text_dim);
+        ui.text_in(
+            PX,
+            R::new(b.x + aw + 8, y, b.w - aw - 8, 18),
+            &sum,
+            t.text_dim,
+        );
         y += 20;
     }
 }
 
 /// текст звёздочками: столько же знаков, пробелы на месте
 fn stars(s: &str) -> String {
-    s.chars().map(|c| if c.is_whitespace() { ' ' } else { '*' }).collect()
+    s.chars()
+        .map(|c| if c.is_whitespace() { ' ' } else { '*' })
+        .collect()
 }
 
 fn power(ui: &mut Ui, b: R) {
     // три кнопки, пока каждая не уже 28 px; теснее — только выключение
-    let items: &[(&str, &str)] = if b.w >= 3 * 28 + 12 { &[("lock", "lock"), ("moon", "sleep"), ("power", "poweroff")] } else { &[("power", "poweroff")] };
+    let items: &[(&str, &str)] = if b.w >= 3 * 28 + 12 {
+        &[("lock", "lock"), ("moon", "sleep"), ("power", "poweroff")]
+    } else {
+        &[("power", "poweroff")]
+    };
     let n = items.len() as i32;
     let bw = ((b.w - (n - 1) * 6) / n).min(90);
     let bh = b.h.min(40);
     let x0 = b.x + (b.w - (n * bw + (n - 1) * 6)) / 2;
     for (i, (icon, act)) in items.iter().enumerate() {
         let r = R::new(x0 + i as i32 * (bw + 6), b.y + (b.h - bh) / 2, bw, bh);
-        let tone = if *act == "poweroff" { Tone::Danger } else { Tone::Plain };
-        ui.button(r, "", icon, tone, false, true, if *act == "poweroff" { Act::Power } else { Act::ISys(act) });
+        let tone = if *act == "poweroff" {
+            Tone::Danger
+        } else {
+            Tone::Plain
+        };
+        ui.button(
+            r,
+            "",
+            icon,
+            tone,
+            false,
+            true,
+            if *act == "poweroff" {
+                Act::Power
+            } else {
+                Act::ISys(act)
+            },
+        );
     }
 }
 
@@ -1641,16 +2528,35 @@ impl App {
             self.close_popup_now();
         }
         // свернувшийся обратно большой вид — забыть
-        if self.st.island.big.as_ref().is_some_and(|b| b.back && !big_k(&self.st.set, b).1) {
+        if self
+            .st
+            .island
+            .big
+            .as_ref()
+            .is_some_and(|b| b.back && !big_k(&self.st.set, b).1)
+        {
             self.st.island.big = None;
             self.dirty(&crate::app::SKind::Popup);
         }
-        if self.st.island.held.is_some_and(|h| h.1.elapsed() > Duration::from_millis(1000)) {
+        if self
+            .st
+            .island
+            .held
+            .is_some_and(|h| h.1.elapsed() > Duration::from_millis(1000))
+        {
             self.st.island.held = None;
             self.dirty(&crate::app::SKind::Popup);
         }
         // открыто меню (трея, программы) — не сворачивать, пока его не закроют
-        if self.st.island.leave.is_some_and(|t| t.elapsed() > Duration::from_millis(1200)) && self.st.popup_is("island") && self.st.drop.is_none() && self.st.menu.is_none() {
+        if self
+            .st
+            .island
+            .leave
+            .is_some_and(|t| t.elapsed() > Duration::from_millis(1200))
+            && self.st.popup_is("island")
+            && self.st.drop.is_none()
+            && self.st.menu.is_none()
+        {
             self.st.island.leave = None;
             self.close_popup();
         }
@@ -1666,7 +2572,13 @@ impl App {
 
     /// niri сменил стол в фокусе (old — прошлый id): на каком мониторе теперь
     pub fn island_ws(&mut self, old: Option<u64>) {
-        let now = self.st.wm.ws.iter().find(|w| w.focused).map(|w| (w.id, w.output.clone()));
+        let now = self
+            .st
+            .wm
+            .ws
+            .iter()
+            .find(|w| w.focused)
+            .map(|w| (w.id, w.output.clone()));
         if let (Some(o), Some((id, out))) = (old, now) {
             if o != id {
                 self.island_live(Live::Ws(out));
@@ -1676,7 +2588,14 @@ impl App {
 
     /// пришло состояние bluetooth: кто подключился или отвалился
     pub fn island_bt(&mut self) {
-        let now: Vec<(String, String)> = self.st.bt.devices.iter().filter(|d| d.connected).map(|d| (d.path.clone(), d.name.clone())).collect();
+        let now: Vec<(String, String)> = self
+            .st
+            .bt
+            .devices
+            .iter()
+            .filter(|d| d.connected)
+            .map(|d| (d.path.clone(), d.name.clone()))
+            .collect();
         let old = std::mem::replace(&mut self.st.island.bt, now.clone());
         if self.st.started.elapsed() < Duration::from_secs(3) {
             return;
@@ -1691,7 +2610,10 @@ impl App {
     /// сменился трек показанного плеера
     pub fn island_track(&mut self, old_title: &str) {
         let m = &self.st.media;
-        if m.title.is_empty() || m.title == old_title || self.st.started.elapsed() < Duration::from_secs(3) {
+        if m.title.is_empty()
+            || m.title == old_title
+            || self.st.started.elapsed() < Duration::from_secs(3)
+        {
             return;
         }
         let l = Live::Track(m.title.clone(), m.artist.clone());
@@ -1717,7 +2639,19 @@ pub fn mode_row(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     let mut x = b.x + 60;
     for (label, isl) in [("бар", false), ("островок", true)] {
         let w = ui.w(PX, label) + 24;
-        ui.button(R::new(x, y, w, 26), label, "", if s.bar_island == isl { Tone::Primary } else { Tone::Plain }, false, true, Act::SIsland(isl));
+        ui.button(
+            R::new(x, y, w, 26),
+            label,
+            "",
+            if s.bar_island == isl {
+                Tone::Primary
+            } else {
+                Tone::Plain
+            },
+            false,
+            true,
+            Act::SIsland(isl),
+        );
         x += w + 2;
     }
     if s.bar_island {
@@ -1726,7 +2660,15 @@ pub fn mode_row(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         x += 16;
         for (label, hang) in [("Полуостров", true), ("Остров", false)] {
             let w = ui.w(PX, label) + 24;
-            ui.button(R::new(x, y, w, 26), label, "", Tone::Plain, s.island_hang == hang, true, Act::IslHang(hang));
+            ui.button(
+                R::new(x, y, w, 26),
+                label,
+                "",
+                Tone::Plain,
+                s.island_hang == hang,
+                true,
+                Act::IslHang(hang),
+            );
             x += w + 2;
         }
     }
@@ -1745,8 +2687,15 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         Some(DragWhat::Mod(f, _)) => *f,
         _ => None,
     };
-    let slot = drag.filter(|d| matches!(d.what, DragWhat::Mod(..))).and_then(|d| d.slot);
-    let items: Vec<(usize, &String)> = s.island_mods.iter().enumerate().filter(|(i, _)| Some(*i) != from).collect();
+    let slot = drag
+        .filter(|d| matches!(d.what, DragWhat::Mod(..)))
+        .and_then(|d| d.slot);
+    let items: Vec<(usize, &String)> = s
+        .island_mods
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| Some(*i) != from)
+        .collect();
     // раскладка с переносом: щель под фишку в руке — тоже место
     let held = drag.and_then(|d| match &d.what {
         DragWhat::Mod(_, m) => Some(chip_w(ui, m)),
@@ -1774,7 +2723,10 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         }
     }
     let row = R::new(b.x, y, b.w, ly + CHIP_H + 6 - y);
-    ui.cv.pxbox(row, &BoxStyle::new(t.code_bg, if held.is_some() { t.red } else { t.border }));
+    ui.cv.pxbox(
+        row,
+        &BoxStyle::new(t.code_bg, if held.is_some() { t.red } else { t.border }),
+    );
     let mut rects = vec![];
     for (it, r) in cells {
         match it {
@@ -1783,7 +2735,11 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
                 chip(ui, r, mod_name(m), false);
                 ui.zone(R::new(r.x, r.y, r.w - 22, r.h), Act::IslMod(i), Cur::Grab);
                 if drag.is_none() {
-                    ui.ghost(R::new(r.right() - 22, r.y + 2, 20, 22), "close", Act::IslModDel(i));
+                    ui.ghost(
+                        R::new(r.right() - 22, r.y + 2, 20, 22),
+                        "close",
+                        Act::IslModDel(i),
+                    );
                 }
                 rects.push(r);
             }
@@ -1792,7 +2748,15 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     *ed.chips.borrow_mut() = rects;
     ed.chip_row.set(row);
     let add = R::new(row.right() - 94, row.y + 6, 88, CHIP_H);
-    ui.button(add, "модуль", "plus", Tone::Ghost, ed.add, true, Act::IslModAdd);
+    ui.button(
+        add,
+        "модуль",
+        "plus",
+        Tone::Ghost,
+        ed.add,
+        true,
+        Act::IslModAdd,
+    );
     y = row.bottom() + 16;
 
     // ── раскрытый: сетка слева, палитра справа
@@ -1807,7 +2771,12 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     let slot_add = slot_row(ui, st, slots_r);
     let y = slots_r.bottom() + 8;
     let n = (rows(&s.island_tiles) + 1).min(MAX_ROWS);
-    let frame = R::new(b.x, y, COLS * cell + (COLS - 1) * gap + 16, n * cell + (n - 1) * gap + 16);
+    let frame = R::new(
+        b.x,
+        y,
+        COLS * cell + (COLS - 1) * gap + 16,
+        n * cell + (n - 1) * gap + 16,
+    );
     ui.cv.pxbox(frame, &BoxStyle::new(t.panel, t.dim).shadow(3));
     let (gx, gy) = (frame.x + 8, frame.y + 8);
     ed.grid.set((gx, gy, cell, gap));
@@ -1817,7 +2786,13 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
             let r = R::new(gx + cx * (cell + gap), gy + cy * (cell + gap), cell, cell);
             if !s.island_tiles.iter().any(|o| overlap(o, cx, cy, 1, 1)) {
                 ui.cv.ants(r, t.border, 2, 0);
-                ui.cv.icon("plus", r.x + r.w / 2 - 7, r.y + r.h / 2 - 7, 2, t.text_faint);
+                ui.cv.icon(
+                    "plus",
+                    r.x + r.w / 2 - 7,
+                    r.y + r.h / 2 - 7,
+                    2,
+                    t.text_faint,
+                );
             }
         }
     }
@@ -1832,7 +2807,23 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         let r = cell_rect(gx, gy, cell, gap, tile);
         // во время растягивания — новый размер
         let r = match drag {
-            Some(IDrag { what: DragWhat::Size(j), cell: Some((x, y, w, h)), .. }) if *j == i => cell_rect(gx, gy, cell, gap, &ITile { x: *x, y: *y, w: *w, h: *h, ..Default::default() }),
+            Some(IDrag {
+                what: DragWhat::Size(j),
+                cell: Some((x, y, w, h)),
+                ..
+            }) if *j == i => cell_rect(
+                gx,
+                gy,
+                cell,
+                gap,
+                &ITile {
+                    x: *x,
+                    y: *y,
+                    w: *w,
+                    h: *h,
+                    ..Default::default()
+                },
+            ),
             _ => r,
         };
         ui.cv.push_clip(r);
@@ -1846,13 +2837,30 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         // угол — размер; шестерёнка и крестик — при наведении
         let hd = R::new(r.right() - 10, r.bottom() - 10, 10, 10);
         ui.cv.fill(hd, if hov { t.ember } else { t.red });
-        ui.zone(R::new(hd.x - 4, hd.y - 4, 14, 14), Act::IslSize(i), Cur::Pointer);
+        ui.zone(
+            R::new(hd.x - 4, hd.y - 4, 14, 14),
+            Act::IslSize(i),
+            Cur::Pointer,
+        );
         if hov {
-            ui.ghost(R::new(r.right() - 22, r.y + 2, 20, 20), "close", Act::IslDel(i));
+            ui.ghost(
+                R::new(r.right() - 22, r.y + 2, 20, 20),
+                "close",
+                Act::IslDel(i),
+            );
             if tile.kind == "load" {
-                ui.ghost(R::new(r.right() - 44, r.y + 2, 20, 20), "gear", Act::IslGear(i));
+                ui.ghost(
+                    R::new(r.right() - 44, r.y + 2, 20, 20),
+                    "gear",
+                    Act::IslGear(i),
+                );
             }
-            ui.text_in(PX, R::new(r.x + 6, r.bottom() - 20, r.w - 20, 18), &format!("{}×{}", tile.w, tile.h), t.text_faint);
+            ui.text_in(
+                PX,
+                R::new(r.x + 6, r.bottom() - 20, r.w - 20, 18),
+                &format!("{}×{}", tile.w, tile.h),
+                t.text_faint,
+            );
         }
     }
     // куда ляжет
@@ -1863,34 +2871,98 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
                 _ => None,
             };
             let ok = fits(&s.island_tiles, skip, x, yy, w, h);
-            let r = cell_rect(gx, gy, cell, gap, &ITile { x, y: yy, w, h, ..Default::default() });
+            let r = cell_rect(
+                gx,
+                gy,
+                cell,
+                gap,
+                &ITile {
+                    x,
+                    y: yy,
+                    w,
+                    h,
+                    ..Default::default()
+                },
+            );
             if !matches!(d.what, DragWhat::Size(_)) {
-                ui.cv.fill(r, (if ok { t.red } else { t.text_faint }).alpha(0.14));
+                ui.cv
+                    .fill(r, (if ok { t.red } else { t.text_faint }).alpha(0.14));
             }
             ui.cv.ants(r, if ok { t.ember } else { t.text_faint }, 2, 0);
         }
     }
     // палитра
-    let pal = R::new(frame.right() + 16, frame.y, b.right() - frame.right() - 16, frame.h.max(TILES.len() as i32 * 46 + 40));
+    let pal = R::new(
+        frame.right() + 16,
+        frame.y,
+        b.right() - frame.right() - 16,
+        frame.h.max(TILES.len() as i32 * 46 + 40),
+    );
     ed.palette.set(pal);
-    ui.cv.pxbox(pal, &BoxStyle::new(t.code_bg, if matches!(drag.map(|d| &d.what), Some(DragWhat::Move(_))) && drag.is_some_and(|d| d.cell.is_none()) { t.red } else { t.border }));
-    ui.text_in(PX, R::new(pal.x + 10, pal.y + 6, pal.w - 20, 20), "плитки", t.text);
+    ui.cv.pxbox(
+        pal,
+        &BoxStyle::new(
+            t.code_bg,
+            if matches!(drag.map(|d| &d.what), Some(DragWhat::Move(_)))
+                && drag.is_some_and(|d| d.cell.is_none())
+            {
+                t.red
+            } else {
+                t.border
+            },
+        ),
+    );
+    ui.text_in(
+        PX,
+        R::new(pal.x + 10, pal.y + 6, pal.w - 20, 20),
+        "плитки",
+        t.text,
+    );
     let mut py = pal.y + 32;
     for (k, name, mn, mx) in TILES {
         let used = s.island_tiles.iter().any(|x| x.kind == *k);
         let r = R::new(pal.x + 6, py, pal.w - 12, 40);
         let hov = ui.hover(r) && !used && drag.is_none();
-        ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if hov { t.red } else { t.border }).bevel(!used));
+        ui.cv.pxbox(
+            r,
+            &BoxStyle::new(
+                if hov { t.surface_hi } else { t.surface },
+                if hov { t.red } else { t.border },
+            )
+            .bevel(!used),
+        );
         let c = if used { t.text_faint } else { t.text };
         // значок — что плитка делает, видно сразу
-        ui.cv.icon(tile_icon(k), r.x + 18, r.cy() - 7, 2, if used { t.text_faint } else if hov { t.red } else { t.text_dim });
+        ui.cv.icon(
+            tile_icon(k),
+            r.x + 18,
+            r.cy() - 7,
+            2,
+            if used {
+                t.text_faint
+            } else if hov {
+                t.red
+            } else {
+                t.text_dim
+            },
+        );
         ui.text_in(PX, R::new(r.x + 40, r.y + 3, r.w - 46, 18), name, c);
-        let sub = if used { crate::i18n::tr("стоит").to_string() } else { format!("{}×{} – {}×{}", mn.0, mn.1, mx.0.min(COLS), mx.1) };
-        ui.text_in(PX, R::new(r.x + 40, r.y + 20, r.w - 46, 18), &sub, if used { t.ok } else { t.text_faint });
+        let sub = if used {
+            crate::i18n::tr("стоит").to_string()
+        } else {
+            format!("{}×{} – {}×{}", mn.0, mn.1, mx.0.min(COLS), mx.1)
+        };
+        ui.text_in(
+            PX,
+            R::new(r.x + 40, r.y + 20, r.w - 46, 18),
+            &sub,
+            if used { t.ok } else { t.text_faint },
+        );
         let gc = if hov { t.red } else { t.text_faint };
         for a in 0..3 {
             for cc in 0..2 {
-                ui.cv.fill(R::new(r.x + 6 + cc * 4, r.cy() - 5 + a * 4, 2, 2), gc);
+                ui.cv
+                    .fill(R::new(r.x + 6 + cc * 4, r.cy() - 5 + a * 4, 2, 2), gc);
             }
         }
         if !used {
@@ -1911,21 +2983,59 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
             ex = b.x;
             ey += 30;
         }
-        ui.button(R::new(ex, ey, w, 24), label, "", Tone::Plain, on, true, Act::IslEvent(k));
+        ui.button(
+            R::new(ex, ey, w, 24),
+            label,
+            "",
+            Tone::Plain,
+            on,
+            true,
+            Act::IslEvent(k),
+        );
         ex += w + 6;
     }
     bottom = crate::settings::title(ui, b.x, ey + 40, b.w, "плашка");
     let cw = (b.w - 24) / 3;
-    crate::settings::opt_btn(ui, R::new(b.x, bottom, b.w, 26), "край экрана", edge_name(&s.island_edge), Act::Drop("island_edge"));
+    crate::settings::opt_btn(
+        ui,
+        R::new(b.x, bottom, b.w, 26),
+        "край экрана",
+        edge_name(&s.island_edge),
+        Act::Drop("island_edge"),
+    );
     bottom += 34;
-    crate::settings::num_btn(ui, R::new(b.x, bottom, cw, 26), "скругление", s.num("bar_radius"), "bar_radius");
+    crate::settings::num_btn(
+        ui,
+        R::new(b.x, bottom, cw, 26),
+        "скругление",
+        s.num("bar_radius"),
+        "bar_radius",
+    );
     if !s.island_hang {
-        crate::settings::num_btn(ui, R::new(b.x + cw + 12, bottom, cw, 26), "отступ сверху", s.num("bar_margin"), "bar_margin");
+        crate::settings::num_btn(
+            ui,
+            R::new(b.x + cw + 12, bottom, cw, 26),
+            "отступ сверху",
+            s.num("bar_margin"),
+            "bar_margin",
+        );
     }
     bottom += 34;
-    ui.toggle(R::new(b.x, bottom, b.w, 40), "поверх полноэкранного", "подержать курсор у верхнего края секунду", s.bar_peek, Act::SBool("bar_peek"));
+    ui.toggle(
+        R::new(b.x, bottom, b.w, 40),
+        "поверх полноэкранного",
+        "подержать курсор у верхнего края секунду",
+        s.bar_peek,
+        Act::SBool("bar_peek"),
+    );
     bottom += 50;
-    crate::settings::opt_btn(ui, R::new(b.x, bottom, b.w, 26), "автоскрытие", hide_name(&s.bar_hide), Act::Drop("bar_hide"));
+    crate::settings::opt_btn(
+        ui,
+        R::new(b.x, bottom, b.w, 26),
+        "автоскрытие",
+        hide_name(&s.bar_hide),
+        Act::Drop("bar_hide"),
+    );
     bottom += 40;
     // в руке — поверх всего
     if let Some(d) = drag {
@@ -1933,7 +3043,17 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         match &d.what {
             DragWhat::Move(i) => {
                 if let Some(tile) = s.island_tiles.get(*i) {
-                    let r = cell_rect(px, py, cell, gap, &ITile { x: 0, y: 0, ..tile.clone() });
+                    let r = cell_rect(
+                        px,
+                        py,
+                        cell,
+                        gap,
+                        &ITile {
+                            x: 0,
+                            y: 0,
+                            ..tile.clone()
+                        },
+                    );
                     ui.cv.push_clip(r);
                     // подложка: клетки сетки под плиткой в руке не просвечивают
                     ui.cv.fill(r, t.panel);
@@ -1945,7 +3065,8 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
             DragWhat::New(k) => {
                 let name = tile_info(k).map_or("", |x| x.1);
                 let r = R::new(px, py, pal.w - 12, 40);
-                ui.cv.pxbox(r, &BoxStyle::new(t.surface_hi, t.ember).shadow(4));
+                ui.cv
+                    .pxbox(r, &BoxStyle::new(t.surface_hi, t.ember).shadow(4));
                 ui.text_in(PX, R::new(r.x + 18, r.y + 11, r.w - 24, 18), name, t.text);
             }
             DragWhat::Mod(_, m) => {
@@ -1983,20 +3104,52 @@ fn slot_row(ui: &mut Ui, st: &State, r: R) -> Option<R> {
     let t = ui.t;
     let s = &st.set;
     ui.cv.pxbox(r, &BoxStyle::new(t.panel, t.dim));
-    ui.text_center(PX, R::new(r.x + r.w / 2 - 60, r.y, 120, r.h), "часы", t.text_dim);
-    ui.cv.icon("gear", r.right() - 24, r.cy() - 7, 2, t.text_faint);
+    ui.text_center(
+        PX,
+        R::new(r.x + r.w / 2 - 60, r.y, 120, r.h),
+        "часы",
+        t.text_dim,
+    );
+    ui.cv
+        .icon("gear", r.right() - 24, r.cy() - 7, 2, t.text_faint);
     let mut add_at = None;
     for side in 0..2 {
-        let list = if side == 0 { &s.island_left } else { &s.island_right };
+        let list = if side == 0 {
+            &s.island_left
+        } else {
+            &s.island_right
+        };
         let tray = list.iter().any(|m| m == "tray");
         // слева — от края к часам, справа — от шестерёнки к часам
-        let at = |i: i32| if side == 0 { r.x + 8 + i * 28 } else { r.right() - 34 - 26 - i * 28 };
+        let at = |i: i32| {
+            if side == 0 {
+                r.x + 8 + i * 28
+            } else {
+                r.right() - 34 - 26 - i * 28
+            }
+        };
         if tray {
-            let x0 = if side == 0 { at(0) } else { at(SLOT_MAX as i32 - 1) };
+            let x0 = if side == 0 {
+                at(0)
+            } else {
+                at(SLOT_MAX as i32 - 1)
+            };
             let tr = R::new(x0, r.y + 5, SLOT_MAX as i32 * 28 - 2, 26);
             let hov = ui.hover(tr);
-            ui.cv.pxbox(tr, &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true));
-            ui.text_center(PX, tr, if hov { "убрать трей" } else { "трей" }, if hov { t.red } else { t.text });
+            ui.cv.pxbox(
+                tr,
+                &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true),
+            );
+            ui.text_center(
+                PX,
+                tr,
+                if hov {
+                    "убрать трей"
+                } else {
+                    "трей"
+                },
+                if hov { t.red } else { t.text },
+            );
             ui.zone(tr, Act::IslSlotDel(side, 0), Cur::Pointer);
             continue;
         }
@@ -2005,14 +3158,30 @@ fn slot_row(ui: &mut Ui, st: &State, r: R) -> Option<R> {
             let hov = ui.hover(sr);
             match list.get(i as usize) {
                 Some(m) => {
-                    ui.cv.pxbox(sr, &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true));
-                    ui.cv.icon(if hov { "close" } else { slot_icon(m) }, sr.x + 6, sr.y + 6, 2, if hov { t.red } else { t.text });
+                    ui.cv.pxbox(
+                        sr,
+                        &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true),
+                    );
+                    ui.cv.icon(
+                        if hov { "close" } else { slot_icon(m) },
+                        sr.x + 6,
+                        sr.y + 6,
+                        2,
+                        if hov { t.red } else { t.text },
+                    );
                     ui.zone(sr, Act::IslSlotDel(side, i as usize), Cur::Pointer);
                 }
                 None if i as usize == list.len() => {
                     let open = st.isl_ed.slot_add == Some(side);
-                    ui.cv.ants(sr, if hov || open { t.red } else { t.border }, 2, 0);
-                    ui.cv.icon("plus", sr.x + 6, sr.y + 6, 2, if hov || open { t.red } else { t.text_faint });
+                    ui.cv
+                        .ants(sr, if hov || open { t.red } else { t.border }, 2, 0);
+                    ui.cv.icon(
+                        "plus",
+                        sr.x + 6,
+                        sr.y + 6,
+                        2,
+                        if hov || open { t.red } else { t.text_faint },
+                    );
                     ui.zone(sr, Act::IslSlotAdd(side), Cur::Pointer);
                     if open {
                         add_at = Some(sr);
@@ -2029,17 +3198,38 @@ fn slot_row(ui: &mut Ui, st: &State, r: R) -> Option<R> {
 fn slot_list(ui: &mut Ui, st: &State, b: R, side: usize, at: R) {
     let t = ui.t;
     let s = &st.set;
-    let list = if side == 0 { &s.island_left } else { &s.island_right };
-    let free: Vec<&(&str, &str)> = SLOTS.iter().filter(|(m, _)| crate::features::module_on(m) && !s.island_left.iter().chain(&s.island_right).any(|x| x == m) && (*m != "tray" || list.is_empty())).collect();
-    ui.zone(R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400), Act::IslClose, Cur::Default);
+    let list = if side == 0 {
+        &s.island_left
+    } else {
+        &s.island_right
+    };
+    let free: Vec<&(&str, &str)> = SLOTS
+        .iter()
+        .filter(|(m, _)| {
+            crate::features::module_on(m)
+                && !s.island_left.iter().chain(&s.island_right).any(|x| x == m)
+                && (*m != "tray" || list.is_empty())
+        })
+        .collect();
+    ui.zone(
+        R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400),
+        Act::IslClose,
+        Cur::Default,
+    );
     let w = 210;
     let h = (free.len().max(1) as i32) * 26 + 8;
     let x = if side == 0 { at.x } else { at.right() - w };
     let r = R::new(x, at.bottom() + 4, w, h);
-    ui.cv.pxbox(r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
+    ui.cv
+        .pxbox(r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
     ui.zone(r, Act::Block, Cur::Default);
     if free.is_empty() {
-        ui.text_in(PX, R::new(r.x + 10, r.y + 4, w - 20, 24), "все уже стоят", t.text_faint);
+        ui.text_in(
+            PX,
+            R::new(r.x + 10, r.y + 4, w - 20, 24),
+            "все уже стоят",
+            t.text_faint,
+        );
     }
     let mut y = r.y + 4;
     for (m, icon) in free {
@@ -2048,8 +3238,17 @@ fn slot_list(ui: &mut Ui, st: &State, b: R, side: usize, at: R) {
             ui.cv.fill(row, t.surface_hi);
         }
         ui.cv.icon(icon, row.x + 4, row.cy() - 7, 2, t.text_dim);
-        let name = if *m == "tray" { "трей — вся сторона" } else { mod_name(m) };
-        ui.text_in(PX, R::new(row.x + 26, row.y, row.w - 30, row.h), name, t.text);
+        let name = if *m == "tray" {
+            "трей — вся сторона"
+        } else {
+            mod_name(m)
+        };
+        ui.text_in(
+            PX,
+            R::new(row.x + 26, row.y, row.w - 30, row.h),
+            name,
+            t.text,
+        );
         ui.zone(row, Act::IslSlotNew(side, m), Cur::Pointer);
         y += 26;
     }
@@ -2059,12 +3258,27 @@ fn slot_list(ui: &mut Ui, st: &State, b: R, side: usize, at: R) {
 fn chip(ui: &mut Ui, r: R, name: &str, lifted: bool) {
     let t = ui.t;
     let hov = ui.hover(r) && !lifted;
-    let stl = BoxStyle::new(if lifted || hov { t.surface_hi } else { t.surface }, if lifted { t.ember } else if hov { t.red } else { t.border }).bevel(true);
+    let stl = BoxStyle::new(
+        if lifted || hov {
+            t.surface_hi
+        } else {
+            t.surface
+        },
+        if lifted {
+            t.ember
+        } else if hov {
+            t.red
+        } else {
+            t.border
+        },
+    )
+    .bevel(true);
     ui.cv.pxbox(r, &if lifted { stl.shadow(4) } else { stl });
     let gc = if hov || lifted { t.red } else { t.text_faint };
     for a in 0..3 {
         for c in 0..2 {
-            ui.cv.fill(R::new(r.x + 5 + c * 4, r.cy() - 5 + a * 4, 2, 2), gc);
+            ui.cv
+                .fill(R::new(r.x + 5 + c * 4, r.cy() - 5 + a * 4, 2, 2), gc);
         }
     }
     ui.text_in(PX, R::new(r.x + 16, r.y, r.w - 40, r.h), name, t.text);
@@ -2073,15 +3287,29 @@ fn chip(ui: &mut Ui, r: R, name: &str, lifted: bool) {
 /// «добавить модуль» в свёрнутый: всё из MODS, чего там нет
 fn add_list(ui: &mut Ui, st: &State, b: R, at: R) {
     let t = ui.t;
-    let free: Vec<&str> = MODS.iter().copied().filter(|m| crate::features::module_on(m) && !st.set.island_mods.iter().any(|x| x == m)).collect();
-    ui.zone(R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400), Act::IslClose, Cur::Default);
+    let free: Vec<&str> = MODS
+        .iter()
+        .copied()
+        .filter(|m| crate::features::module_on(m) && !st.set.island_mods.iter().any(|x| x == m))
+        .collect();
+    ui.zone(
+        R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400),
+        Act::IslClose,
+        Cur::Default,
+    );
     let w = 200;
     let h = (free.len().max(1) as i32) * 26 + 8;
     let r = R::new(at.right() - w, at.bottom() + 4, w, h);
-    ui.cv.pxbox(r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
+    ui.cv
+        .pxbox(r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
     ui.zone(r, Act::Block, Cur::Default);
     if free.is_empty() {
-        ui.text_in(PX, R::new(r.x + 10, r.y + 4, w - 20, 24), "все уже стоят", t.text_faint);
+        ui.text_in(
+            PX,
+            R::new(r.x + 10, r.y + 4, w - 20, 24),
+            "все уже стоят",
+            t.text_faint,
+        );
     }
     let mut y = r.y + 4;
     for m in free {
@@ -2090,7 +3318,12 @@ fn add_list(ui: &mut Ui, st: &State, b: R, at: R) {
             ui.cv.fill(row, t.surface_hi);
         }
         ui.cv.icon("plus", row.x + 4, row.cy() - 7, 2, t.text_faint);
-        ui.text_in(PX, R::new(row.x + 24, row.y, row.w - 28, row.h), mod_name(m), t.text);
+        ui.text_in(
+            PX,
+            R::new(row.x + 24, row.y, row.w - 28, row.h),
+            mod_name(m),
+            t.text,
+        );
         ui.zone(row, Act::IslModNew(m), Cur::Pointer);
         y += 26;
     }
@@ -2099,28 +3332,69 @@ fn add_list(ui: &mut Ui, st: &State, b: R, at: R) {
 /// настройки плитки: у «нагрузки» — счётчики и вид
 fn gear(ui: &mut Ui, st: &State, b: R, i: usize, tile: &ITile) {
     let t = ui.t;
-    ui.zone(R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400), Act::IslClose, Cur::Default);
+    ui.zone(
+        R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400),
+        Act::IslClose,
+        Cur::Default,
+    );
     let w = 300.min(b.w);
-    let d = R::new(b.x + (b.w - w) / 2, b.y + crate::settings::scroll_of(st) + 60, w, 64 + COUNTERS.len() as i32 * 30 + 40);
-    ui.cv.pxbox(d, &BoxStyle::new(t.glass_panel(), t.red).shadow(6));
+    let d = R::new(
+        b.x + (b.w - w) / 2,
+        b.y + crate::settings::scroll_of(st) + 60,
+        w,
+        64 + COUNTERS.len() as i32 * 30 + 40,
+    );
+    ui.cv
+        .pxbox(d, &BoxStyle::new(t.glass_panel(), t.red).shadow(6));
     ui.zone(d, Act::Block, Cur::Default);
     ui.cv.icon("gear", d.x + 12, d.y + 12, 2, t.red);
     let name = tile_info(&tile.kind).map_or("", |x| x.1);
     ui.text_in(PX, R::new(d.x + 34, d.y + 9, d.w - 70, 20), name, t.text);
-    ui.ghost(R::new(d.right() - 30, d.y + 6, 24, 22), "close", Act::IslClose);
+    ui.ghost(
+        R::new(d.right() - 30, d.y + 6, 24, 22),
+        "close",
+        Act::IslClose,
+    );
     ui.cv.fill(R::new(d.x + 1, d.y + 34, d.w - 2, 1), t.border);
     let mut y = d.y + 44;
-    ui.text_in(PX, R::new(d.x + 14, y, d.w - 28, 18), "счётчики", t.text_dim);
+    ui.text_in(
+        PX,
+        R::new(d.x + 14, y, d.w - 28, 18),
+        "счётчики",
+        t.text_dim,
+    );
     y += 22;
     for (k, label) in COUNTERS {
         let on = tile.opts.iter().any(|o| o == k);
-        ui.toggle(R::new(d.x + 14, y, d.w - 28, 26), label, "", on, Act::IslOpt(i, k));
+        ui.toggle(
+            R::new(d.x + 14, y, d.w - 28, 26),
+            label,
+            "",
+            on,
+            Act::IslOpt(i, k),
+        );
         y += 30;
     }
     let number = tile.opts.iter().any(|o| o == "number");
     let bw = (d.w - 28 - 6) / 2;
-    ui.button(R::new(d.x + 14, y + 4, bw, 24), "шкала", "", Tone::Plain, !number, true, Act::IslOpt(i, "gauge"));
-    ui.button(R::new(d.x + 20 + bw, y + 4, bw, 24), "число", "", Tone::Plain, number, true, Act::IslOpt(i, "number"));
+    ui.button(
+        R::new(d.x + 14, y + 4, bw, 24),
+        "шкала",
+        "",
+        Tone::Plain,
+        !number,
+        true,
+        Act::IslOpt(i, "gauge"),
+    );
+    ui.button(
+        R::new(d.x + 20 + bw, y + 4, bw, 24),
+        "число",
+        "",
+        Tone::Plain,
+        number,
+        true,
+        Act::IslOpt(i, "number"),
+    );
 }
 
 impl App {
@@ -2134,7 +3408,11 @@ impl App {
                     let out = self.focus_out();
                     self.open_popup("island", &out, 0);
                 }
-                self.st.island.big = Some(Big { kind: k, at: Instant::now(), back: false });
+                self.st.island.big = Some(Big {
+                    kind: k,
+                    at: Instant::now(),
+                    back: false,
+                });
                 self.st.island.fan_view = false;
                 self.st.island.notif_skip = 0;
                 // большой плеер без плитки музыки — захвату звука тоже есть для кого работать
@@ -2160,11 +3438,24 @@ impl App {
             }
             Act::IslTray => {
                 // список трея меню под стрелкой: меню живёт рядом с раскрытым, не вместо него
-                let Some((sid, px, _)) = self.ptr else { return true };
-                let Some(s) = self.surfs.get(&sid) else { return true };
+                let Some((sid, px, _)) = self.ptr else {
+                    return true;
+                };
+                let Some(s) = self.surfs.get(&sid) else {
+                    return true;
+                };
                 let (x, out) = (s.margin.0 + px as i32 - 12, s.output.clone());
                 let y = s.margin.1 + H + 2;
-                let items: Vec<crate::menu::MItem> = crate::popups::tray_items(&self.st).filter(|it| !crate::popups::tray_in_bar(&self.st, it)).map(|it| crate::menu::MItem::new(&crate::popups::tray_name(&self.st, it), "", crate::menu::MAct::TrayOpen(it.service.clone()))).collect();
+                let items: Vec<crate::menu::MItem> = crate::popups::tray_items(&self.st)
+                    .filter(|it| !crate::popups::tray_in_bar(&self.st, it))
+                    .map(|it| {
+                        crate::menu::MItem::new(
+                            &crate::popups::tray_name(&self.st, it),
+                            "",
+                            crate::menu::MAct::TrayOpen(it.service.clone()),
+                        )
+                    })
+                    .collect();
                 if items.is_empty() {
                     return true;
                 }
@@ -2173,7 +3464,12 @@ impl App {
             }
             Act::IslOpen(k) => {
                 // окно значка посередине под островком; островок уступает ему место
-                let out = self.st.popup.as_ref().map(|p| p.out.clone()).unwrap_or_else(|| self.focus_out());
+                let out = self
+                    .st
+                    .popup
+                    .as_ref()
+                    .map(|p| p.out.clone())
+                    .unwrap_or_else(|| self.focus_out());
                 let (ow, _) = self.output_size(&out);
                 self.close_popup_now();
                 if *k == "walls" {
@@ -2235,7 +3531,9 @@ impl App {
                 return true;
             }
             Act::IslOpt(i, k) => {
-                let Some(tile) = s.island_tiles.get_mut(*i) else { return true };
+                let Some(tile) = s.island_tiles.get_mut(*i) else {
+                    return true;
+                };
                 match *k {
                     "gauge" => tile.opts.retain(|o| o != "number"),
                     "number" => {
@@ -2250,7 +3548,16 @@ impl App {
                         None => {
                             // в порядке списка счётчиков
                             let at = COUNTERS.iter().position(|c| c.0 == k).unwrap_or(0);
-                            let p = tile.opts.iter().position(|o| COUNTERS.iter().position(|c| c.0 == o).is_some_and(|j| j > at)).unwrap_or(tile.opts.len());
+                            let p = tile
+                                .opts
+                                .iter()
+                                .position(|o| {
+                                    COUNTERS
+                                        .iter()
+                                        .position(|c| c.0 == o)
+                                        .is_some_and(|j| j > at)
+                                })
+                                .unwrap_or(tile.opts.len());
                             tile.opts.insert(p, k.to_string());
                         }
                     },
@@ -2259,12 +3566,20 @@ impl App {
             Act::IslSlotAdd(side) => {
                 self.st.isl_ed.gear = None;
                 self.st.isl_ed.add = false;
-                self.st.isl_ed.slot_add = if self.st.isl_ed.slot_add == Some(*side) { None } else { Some(*side) };
+                self.st.isl_ed.slot_add = if self.st.isl_ed.slot_add == Some(*side) {
+                    None
+                } else {
+                    Some(*side)
+                };
                 self.dirty_panels();
                 return true;
             }
             Act::IslSlotNew(side, m) => {
-                let l = if *side == 0 { &mut s.island_left } else { &mut s.island_right };
+                let l = if *side == 0 {
+                    &mut s.island_left
+                } else {
+                    &mut s.island_right
+                };
                 if *m == "tray" {
                     *l = vec!["tray".into()];
                 } else if l.len() < SLOT_MAX {
@@ -2273,7 +3588,11 @@ impl App {
                 self.st.isl_ed.slot_add = None;
             }
             Act::IslSlotDel(side, i) => {
-                let l = if *side == 0 { &mut s.island_left } else { &mut s.island_right };
+                let l = if *side == 0 {
+                    &mut s.island_left
+                } else {
+                    &mut s.island_right
+                };
                 if *i < l.len() {
                     l.remove(*i);
                 }
@@ -2332,7 +3651,9 @@ impl App {
                 Act::IslTile(i) => DragWhat::Move(*i),
                 Act::IslSize(i) => DragWhat::Size(*i),
                 Act::IslNew(k) => DragWhat::New(k),
-                Act::IslMod(i) => DragWhat::Mod(Some(*i), s.island_mods.get(*i).cloned().unwrap_or_default()),
+                Act::IslMod(i) => {
+                    DragWhat::Mod(Some(*i), s.island_mods.get(*i).cloned().unwrap_or_default())
+                }
                 _ => return,
             };
             // плитку держим за то место, где схватили; новую — за левый верх клетки
@@ -2342,13 +3663,22 @@ impl App {
             };
             self.st.isl_ed.gear = None;
             self.st.isl_ed.add = false;
-            self.st.isl_ed.drag = Some(IDrag { what, x, y, off, cell: None, slot: None });
+            self.st.isl_ed.drag = Some(IDrag {
+                what,
+                x,
+                y,
+                off,
+                cell: None,
+                slot: None,
+            });
         }
         let (gx, gy, cell, gap) = self.st.isl_ed.grid.get();
         let step = cell + gap;
         let n = (rows(&s.island_tiles) + 1).min(MAX_ROWS);
         let grid = R::new(gx - 24, gy - 24, COLS * step + 48, n * step + 48);
-        let Some(d) = self.st.isl_ed.drag.as_mut() else { return };
+        let Some(d) = self.st.isl_ed.drag.as_mut() else {
+            return;
+        };
         (d.x, d.y) = (x, y);
         match &d.what {
             DragWhat::Move(_) | DragWhat::New(_) => {
@@ -2361,7 +3691,12 @@ impl App {
                 d.cell = grid.contains(x as f64, y as f64).then(|| {
                     let cx = ((px - gx) as f32 / step as f32).round() as i32;
                     let cy = ((py - gy) as f32 / step as f32).round() as i32;
-                    (cx.clamp(0, COLS - w), cy.clamp(0, (MAX_ROWS - h).max(0)), w, h)
+                    (
+                        cx.clamp(0, COLS - w),
+                        cy.clamp(0, (MAX_ROWS - h).max(0)),
+                        w,
+                        h,
+                    )
                 });
             }
             DragWhat::Size(i) => {
@@ -2380,7 +3715,15 @@ impl App {
                 let row = self.st.isl_ed.chip_row.get();
                 let near = R::new(row.x - 20, row.y - 30, row.w + 40, row.h + 60);
                 // по строкам: всё выше строки курсора и левее его в ней
-                d.slot = near.contains(x as f64, y as f64).then(|| self.st.isl_ed.chips.borrow().iter().filter(|r| r.bottom() < y || (r.y <= y && r.x + r.w / 2 < x)).count());
+                d.slot = near.contains(x as f64, y as f64).then(|| {
+                    self.st
+                        .isl_ed
+                        .chips
+                        .borrow()
+                        .iter()
+                        .filter(|r| r.bottom() < y || (r.y <= y && r.x + r.w / 2 < x))
+                        .count()
+                });
             }
         }
         self.dirty_panels();
@@ -2388,7 +3731,9 @@ impl App {
 
     /// отпустили: положить, если место свободно; плитку или фишку мимо — убрать
     pub fn island_drop(&mut self) {
-        let Some(d) = self.st.isl_ed.drag.take() else { return };
+        let Some(d) = self.st.isl_ed.drag.take() else {
+            return;
+        };
         let s = &mut self.st.set;
         match d.what {
             DragWhat::Move(i) | DragWhat::Size(i) => match d.cell {
@@ -2409,8 +3754,19 @@ impl App {
             DragWhat::New(k) => {
                 if let Some((x, y, w, h)) = d.cell {
                     if fits(&s.island_tiles, None, x, y, w, h) {
-                        let opts = if k == "load" { vec!["cpu".into(), "fan".into(), "ram".into()] } else { vec![] };
-                        s.island_tiles.push(ITile { kind: k.into(), x, y, w, h, opts });
+                        let opts = if k == "load" {
+                            vec!["cpu".into(), "fan".into(), "ram".into()]
+                        } else {
+                            vec![]
+                        };
+                        s.island_tiles.push(ITile {
+                            kind: k.into(),
+                            x,
+                            y,
+                            w,
+                            h,
+                            opts,
+                        });
                     }
                 }
             }
@@ -2443,9 +3799,22 @@ mod tests {
         let d = s.island_tiles.clone();
         validate(&mut s);
         assert_eq!(s.island_tiles, d);
-        let t = |kind: &str, x, y, w, h| ITile { kind: kind.into(), x, y, w, h, opts: vec![] };
+        let t = |kind: &str, x, y, w, h| ITile {
+            kind: kind.into(),
+            x,
+            y,
+            w,
+            h,
+            opts: vec![],
+        };
         // чужая плитка, наложение, размер сверх предела, ниже последней строки
-        s.island_tiles = vec![t("music", 0, 0, 2, 2), t("nope", 2, 0, 1, 1), t("clock", 1, 1, 1, 1), t("sound", 3, 2, 9, 9), t("power", 0, 5, 2, 1)];
+        s.island_tiles = vec![
+            t("music", 0, 0, 2, 2),
+            t("nope", 2, 0, 1, 1),
+            t("clock", 1, 1, 1, 1),
+            t("sound", 3, 2, 9, 9),
+            t("power", 0, 5, 2, 1),
+        ];
         validate(&mut s);
         let kinds: Vec<&str> = s.island_tiles.iter().map(|t| t.kind.as_str()).collect();
         assert_eq!(kinds, ["music", "sound"]);

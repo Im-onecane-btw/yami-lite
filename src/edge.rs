@@ -36,13 +36,23 @@ impl Edge {
     /// 0..1 (доля прежнего уровня за кадр 60 fps). false — кадр тот же (тишина): перерисовывать нечего
     pub fn feed(&mut self, bands: &[f32], smooth: f32) -> bool {
         let now = Instant::now();
-        let dt = self.at.map(|a| now.duration_since(a).as_secs_f32()).unwrap_or(0.0).min(0.2);
+        let dt = self
+            .at
+            .map(|a| now.duration_since(a).as_secs_f32())
+            .unwrap_or(0.0)
+            .min(0.2);
         self.at = Some(now);
         if self.lv.len() != K {
             self.lv = vec![0.0; K];
         }
         let n = bands.len();
-        let get = |i: isize| if n == 0 { 0.0 } else { bands[i.clamp(0, n as isize - 1) as usize] };
+        let get = |i: isize| {
+            if n == 0 {
+                0.0
+            } else {
+                bands[i.clamp(0, n as isize - 1) as usize]
+            }
+        };
         let mut changed = false;
         let keep = smooth.clamp(0.0, 0.95).powf(dt * 60.0);
         for k in 0..K {
@@ -51,7 +61,12 @@ impl Edge {
             let i = f.floor() as isize;
             let t = f - i as f32;
             let (p0, p1, p2, p3) = (get(i - 1), get(i), get(i + 1), get(i + 2));
-            let raw = (0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 + p3 - 3.0 * p2) * t * t * t)).clamp(0.0, 1.0);
+            let raw = (0.5
+                * (2.0 * p1
+                    + (p2 - p0) * t
+                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t
+                    + (3.0 * p1 - p0 + p3 - 3.0 * p2) * t * t * t))
+                .clamp(0.0, 1.0);
             // вверх сразу, вниз — плавно; совсем низкое — ноль, иначе спад не кончается и тишина
             // перерисовывалась бы вечно
             let v = raw.max(self.lv[k] * keep + raw * (1.0 - keep));
@@ -95,7 +110,17 @@ impl App {
                 continue;
             }
             // -1: до самого края, мимо места бара (и фон обзора берёт только такие)
-            let id = self.mk(SKind::Edge, &out, Layer::Background, "yami-edge", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
+            let id = self.mk(
+                SKind::Edge,
+                &out,
+                Layer::Background,
+                "yami-edge",
+                Anchor::all(),
+                (0, 0),
+                (0, 0, 0, 0),
+                -1,
+                KeyboardInteractivity::None,
+            );
             // мышь сквозь: щёлкают по столу под ней
             if let Some(s) = self.surfs.get_mut(&id) {
                 s.input = Some(vec![]);
@@ -135,15 +160,31 @@ pub fn draw(ui: &mut Ui, st: &State, sw: i32, sh: i32) {
         let (from_right, from_bottom) = (side == RIGHT, side != TOP);
         let (nx, ny) = ((w + cell - 1) / cell, (h + cell - 1) / cell);
         for j in 0..ny {
-            let y = if from_bottom { h - (j + 1) * cell } else { j * cell };
+            let y = if from_bottom {
+                h - (j + 1) * cell
+            } else {
+                j * cell
+            };
             for i in 0..nx {
-                let x = if from_right { w - (i + 1) * cell } else { i * cell };
+                let x = if from_right {
+                    w - (i + 1) * cell
+                } else {
+                    i * cell
+                };
                 // клетка — часть столбика любого края, до которого достаёт: так столбики низа и
                 // боков сходятся в углах одним куском
-                let (cx, cy) = ((ox + x) as f32 + cell as f32 / 2.0, (oy + y) as f32 + cell as f32 / 2.0);
+                let (cx, cy) = (
+                    (ox + x) as f32 + cell as f32 / 2.0,
+                    (oy + y) as f32 + cell as f32 / 2.0,
+                );
                 let side_d = half + (sh - t) as f32 - cy;
                 let mut best: Option<f32> = None;
-                for (dist, d) in [(sh as f32 - cy, (cx - half).abs()), (cy, len - (cx - half).abs()), (cx, side_d), (sw as f32 - cx, side_d)] {
+                for (dist, d) in [
+                    (sh as f32 - cy, (cx - half).abs()),
+                    (cy, len - (cx - half).abs()),
+                    (cx, side_d),
+                    (sw as f32 - cx, side_d),
+                ] {
                     let depth = (dist / cell as f32).floor() as i32;
                     if depth < 0 || depth >= rows {
                         continue;
@@ -151,12 +192,21 @@ pub fn draw(ui: &mut Ui, st: &State, sw: i32, sh: i32) {
                     let bar = level(d);
                     if depth < bar {
                         // ступени: от тёмного у края к акценту на верхушке, сколько бы столбик ни вырос
-                        let k = if bar <= 1 { 0.0 } else { ((depth as f32 / (bar - 1) as f32) * steps).round() / steps };
+                        let k = if bar <= 1 {
+                            0.0
+                        } else {
+                            ((depth as f32 / (bar - 1) as f32) * steps).round() / steps
+                        };
                         best = Some(best.map_or(k, |b: f32| b.min(k)));
                     }
                 }
                 // клетка не вылезает из своей полосы: верх и низ не заходят на бока и наоборот
-                let r = R::new(ox + x.max(0), oy + y.max(0), cell + x.min(0), cell + y.min(0));
+                let r = R::new(
+                    ox + x.max(0),
+                    oy + y.max(0),
+                    cell + x.min(0),
+                    cell + y.min(0),
+                );
                 if let Some(k) = best {
                     ui.cv.fill(r, dark.lerp(acc, k));
                 }
@@ -172,13 +222,52 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let half = (b.w - 20) / 2;
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = crate::settings::title(ui, b.x, b.y, b.w, "визуализатор");
-    ui.toggle(R::new(b.x, y, b.w, 40), "звук по краям экрана", "пиксельные столбики вокруг стола, под окнами — от любого звука", s.edge_viz, Act::SBool("edge_viz"));
+    ui.toggle(
+        R::new(b.x, y, b.w, 40),
+        "звук по краям экрана",
+        "пиксельные столбики вокруг стола, под окнами — от любого звука",
+        s.edge_viz,
+        Act::SBool("edge_viz"),
+    );
     y += 50;
-    ui.slider(R::new(b.x, y, b.w, 40), "высота столбиков", (s.edge_viz_h - 24) as f32 / 216.0, &format!("{} px", thick(st)), 54, Act::SSlider("edge_viz_h", 24.0, 240.0, 54));
+    ui.slider(
+        R::new(b.x, y, b.w, 40),
+        "высота столбиков",
+        (s.edge_viz_h - 24) as f32 / 216.0,
+        &format!("{} px", thick(st)),
+        54,
+        Act::SSlider("edge_viz_h", 24.0, 240.0, 54),
+    );
     y += 50;
-    crate::settings::num_btn(ui, R::new(lx, y, half, 26), "размер пикселя", s.num("edge_viz_cell"), "edge_viz_cell");
-    crate::settings::num_btn(ui, R::new(rx, y, half, 26), "ступеней цвета", s.num("edge_viz_steps"), "edge_viz_steps");
+    crate::settings::num_btn(
+        ui,
+        R::new(lx, y, half, 26),
+        "размер пикселя",
+        s.num("edge_viz_cell"),
+        "edge_viz_cell",
+    );
+    crate::settings::num_btn(
+        ui,
+        R::new(rx, y, half, 26),
+        "ступеней цвета",
+        s.num("edge_viz_steps"),
+        "edge_viz_steps",
+    );
     y += 38;
-    ui.slider(R::new(lx, y, half, 40), "прозрачность у края", s.edge_viz_alpha, &format!("{}%", (s.edge_viz_alpha * 100.0).round()), 20, Act::SSlider("edge_viz_alpha", 0.0, 1.0, 20));
-    ui.slider(R::new(rx, y, half, 40), "плавность спада", s.edge_viz_smooth / 0.9, &format!("{}%", (s.edge_viz_smooth * 100.0).round()), 18, Act::SSlider("edge_viz_smooth", 0.0, 0.9, 18));
+    ui.slider(
+        R::new(lx, y, half, 40),
+        "прозрачность у края",
+        s.edge_viz_alpha,
+        &format!("{}%", (s.edge_viz_alpha * 100.0).round()),
+        20,
+        Act::SSlider("edge_viz_alpha", 0.0, 1.0, 20),
+    );
+    ui.slider(
+        R::new(rx, y, half, 40),
+        "плавность спада",
+        s.edge_viz_smooth / 0.9,
+        &format!("{}%", (s.edge_viz_smooth * 100.0).round()),
+        18,
+        Act::SSlider("edge_viz_smooth", 0.0, 0.9, 18),
+    );
 }

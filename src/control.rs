@@ -12,7 +12,6 @@ use crate::font::{self, PX};
 use crate::gfx::{BoxStyle, R};
 use crate::ui::{Act, Cur, Ui};
 
-
 /// вкладки панели: вид всплывашки, значок, подпись
 pub const TABS: &[(&str, &str, &str)] = &[
     ("control", "grid", "панель"),
@@ -57,8 +56,15 @@ pub fn rail(ui: &mut Ui, kind: &str, r: R) {
         } else if hov {
             ui.cv.pxbox(c, &BoxStyle::new(t.surface_hi, t.border));
         }
-        let fg = if on { t.on_accent } else if hov { t.text_hi } else { t.text_dim };
-        ui.cv.icon(icon, c.x + (c.w - 14) / 2, c.y + (c.h - 14) / 2, 2, fg);
+        let fg = if on {
+            t.on_accent
+        } else if hov {
+            t.text_hi
+        } else {
+            t.text_dim
+        };
+        ui.cv
+            .icon(icon, c.x + (c.w - 14) / 2, c.y + (c.h - 14) / 2, 2, fg);
         ui.zone(c, Act::CtlTab(k), Cur::Pointer);
     }
     ui.cv.fill(R::new(r.right() + 3, r.y, 1, r.h), t.border);
@@ -94,10 +100,19 @@ fn on(st: &State, k: &str) -> bool {
 
 /// аптайм системы из /proc/uptime
 fn uptime() -> String {
-    let s = std::fs::read_to_string("/proc/uptime").ok().and_then(|t| t.split_whitespace().next()?.parse::<f64>().ok()).unwrap_or(0.0) as u64;
+    let s = std::fs::read_to_string("/proc/uptime")
+        .ok()
+        .and_then(|t| t.split_whitespace().next()?.parse::<f64>().ok())
+        .unwrap_or(0.0) as u64;
     let (d, h, m) = (s / 86400, s / 3600 % 24, s / 60 % 60);
     if d > 0 {
-        crate::tf!("uptime {} д {} ч {} мин", "uptime {} d {} h {} min", d, h, m)
+        crate::tf!(
+            "uptime {} д {} ч {} мин",
+            "uptime {} d {} h {} min",
+            d,
+            h,
+            m
+        )
     } else {
         crate::tf!("uptime {} ч {} мин", "uptime {} h {} min", h, m)
     }
@@ -107,23 +122,61 @@ fn uptime() -> String {
 fn vslider(ui: &mut Ui, r: R, icon: &str, v: f32, off: bool, act: Act) {
     let t = ui.t;
     let hov = ui.hover(r);
-    ui.cv.pxbox(r, &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true));
+    ui.cv.pxbox(
+        r,
+        &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true),
+    );
     let track = R::new(r.x + 10, r.y + 10, r.w - 20, r.h - 64);
     let cells = 12;
     let ch = (track.h - (cells - 1) * 2) / cells;
-    let lit = if off { 0 } else { (v.clamp(0.0, 1.0) * cells as f32).round() as i32 };
+    let lit = if off {
+        0
+    } else {
+        (v.clamp(0.0, 1.0) * cells as f32).round() as i32
+    };
     for i in 0..cells {
         let y = track.bottom() - (i + 1) * ch - i * 2;
-        ui.cv.fill(R::new(track.x, y, track.w, ch), if i < lit { t.red } else { t.surface_hi.lerp(t.border, 0.45) });
+        ui.cv.fill(
+            R::new(track.x, y, track.w, ch),
+            if i < lit {
+                t.red
+            } else {
+                t.surface_hi.lerp(t.border, 0.45)
+            },
+        );
     }
-    ui.cv.icon(icon, r.x + r.w / 2 - 7, r.bottom() - 48, 2, if off { t.text_faint } else { t.red });
-    let pct = if off { "—".to_string() } else { format!("{}%", (v * 100.0).round()) };
-    ui.text_center(PX, R::new(r.x, r.bottom() - 28, r.w, 20), &pct, if off { t.text_faint } else { t.text });
-    ui.zone(R::new(track.x - 6, track.y, track.w + 12, track.h), act, Cur::Pointer);
+    ui.cv.icon(
+        icon,
+        r.x + r.w / 2 - 7,
+        r.bottom() - 48,
+        2,
+        if off { t.text_faint } else { t.red },
+    );
+    let pct = if off {
+        "—".to_string()
+    } else {
+        format!("{}%", (v * 100.0).round())
+    };
+    ui.text_center(
+        PX,
+        R::new(r.x, r.bottom() - 28, r.w, 20),
+        &pct,
+        if off { t.text_faint } else { t.text },
+    );
+    ui.zone(
+        R::new(track.x - 6, track.y, track.w + 12, track.h),
+        act,
+        Cur::Pointer,
+    );
 }
 
 /// значок и подпись плитки: у темы — по тому, какая сейчас
-fn face_of(st: &State, k: &str, name: &'static str, icon: &'static str) -> (&'static str, &'static str) {
+fn face_of(
+    st: &State,
+    k: &str,
+    name: &'static str,
+    icon: &'static str,
+) -> (&'static str, &'static str) {
     match k {
         "theme" if st.set.light => ("sun", "светлая тема"),
         "theme" => ("moon", "тёмная тема"),
@@ -150,38 +203,92 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     ui.cv.push_clip(inner);
     if let Some(img) = &crate::wall::shown(st) {
         let k = (inner.w as f32 / img.w.max(1) as f32).max(inner.h as f32 / img.h.max(1) as f32);
-        let (dw, dh) = ((img.w as f32 * k).ceil() as i32, (img.h as f32 * k).ceil() as i32);
-        ui.cv.image_scaled(img, R::new(inner.x + (inner.w - dw) / 2, inner.y + (inner.h - dh) / 2, dw, dh), 1.0);
+        let (dw, dh) = (
+            (img.w as f32 * k).ceil() as i32,
+            (img.h as f32 * k).ceil() as i32,
+        );
+        ui.cv.image_scaled(
+            img,
+            R::new(
+                inner.x + (inner.w - dw) / 2,
+                inner.y + (inner.h - dh) / 2,
+                dw,
+                dh,
+            ),
+            1.0,
+        );
     }
     ui.cv.fill(inner, yami_px::face::veil(&t, Some(0.45)));
     ui.cv.pop_clip();
     // щелчок по обоям — выбор обоев
     if ui.hover(card) {
         ui.cv.outline(card, t.red, 2);
-        ui.cv.icon("image", card.right() - 26, card.y + 10, 2, t.text);
+        ui.cv
+            .icon("image", card.right() - 26, card.y + 10, 2, t.text);
     }
     ui.zone(card, Act::CtlWall, Cur::Pointer);
     let tm = local_now();
     let face = font::px(64);
     // формат — как у часов бара (настройки → бар → вид: часы с секундами)
-    let time = if st.set.clock_seconds { format!("{:02}:{:02}:{:02}", tm.hour, tm.min, tm.sec) } else { format!("{:02}:{:02}", tm.hour, tm.min) };
+    let time = if st.set.clock_seconds {
+        format!("{:02}:{:02}:{:02}", tm.hour, tm.min, tm.sec)
+    } else {
+        format!("{:02}:{:02}", tm.hour, tm.min)
+    };
     let (lx, ty) = (card.x + 18, card.y + 16);
     ui.text(face, lx, ty, &time, t.text_hi);
-    let date = crate::tf!("{}, {} {}", "{}, {} {}", crate::i18n::tr(crate::clock::RU_DAY_FULL[tm.wday as usize]), tm.day, crate::i18n::tr(crate::clock::RU_MON[(tm.mon - 1) as usize]));
+    let date = crate::tf!(
+        "{}, {} {}",
+        "{}, {} {}",
+        crate::i18n::tr(crate::clock::RU_DAY_FULL[tm.wday as usize]),
+        tm.day,
+        crate::i18n::tr(crate::clock::RU_MON[(tm.mon - 1) as usize])
+    );
     let ly = ty + ui.f.line(face) + 4;
     ui.text_in(PX, R::new(lx, ly, card.w - 36, 18), &date, t.text);
     // заметнее тусклого, но не как основной текст
-    ui.text_in(PX, R::new(lx, card.bottom() - 34, card.w - 36, 18), &uptime(), t.text_dim.lerp(t.text, 0.5));
+    ui.text_in(
+        PX,
+        R::new(lx, card.bottom() - 34, card.w - 36, 18),
+        &uptime(),
+        t.text_dim.lerp(t.text, 0.5),
+    );
     // ползунки во всю высоту часов
     let sx = card.right() + 12;
     let a = &st.audio;
-    vslider(ui, R::new(sx, b.y, sw, top_h), if a.muted { "mute" } else { "speaker" }, a.volume as f32, a.muted, Act::CtlVol);
+    vslider(
+        ui,
+        R::new(sx, b.y, sw, top_h),
+        if a.muted { "mute" } else { "speaker" },
+        a.volume as f32,
+        a.muted,
+        Act::CtlVol,
+    );
     match st.leds.bright {
-        Some(v) => vslider(ui, R::new(sx + sw + GAP, b.y, sw, top_h), "sun", v, false, Act::CtlBright),
-        None => vslider(ui, R::new(sx + sw + GAP, b.y, sw, top_h), "sun", 0.0, true, Act::Block),
+        Some(v) => vslider(
+            ui,
+            R::new(sx + sw + GAP, b.y, sw, top_h),
+            "sun",
+            v,
+            false,
+            Act::CtlBright,
+        ),
+        None => vslider(
+            ui,
+            R::new(sx + sw + GAP, b.y, sw, top_h),
+            "sun",
+            0.0,
+            true,
+            Act::Block,
+        ),
     }
     // плитки — квадраты по центру полосы, одни значки
-    let tiles: Vec<(&String, &str, &str)> = st.set.control_tiles.iter().filter_map(|k| TILES.iter().find(|x| x.0 == k).map(|x| (k, x.1, x.2))).collect();
+    let tiles: Vec<(&String, &str, &str)> = st
+        .set
+        .control_tiles
+        .iter()
+        .filter_map(|k| TILES.iter().find(|x| x.0 == k).map(|x| (k, x.1, x.2)))
+        .collect();
     let n = tiles.len().min(MAX_TILES) as i32;
     let x0 = b.x + (b.w - n * side - (n - 1).max(0) * GAP) / 2;
     let ty = b.bottom() - side;
@@ -190,8 +297,33 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
         let (icon, _) = face_of(st, k, name, icon);
         let lit = on(st, k);
         let hov = ui.hover(rr);
-        ui.cv.pxbox(rr, &BoxStyle::new(if lit { t.red } else if hov { t.surface_hi } else { t.surface }, if lit { t.ember } else if hov { t.red } else { t.border }).bevel(true));
-        ui.cv.icon(icon, rr.x + (rr.w - 28) / 2, rr.y + (rr.h - 28) / 2, 4, if lit { t.on_accent } else { t.text });
+        ui.cv.pxbox(
+            rr,
+            &BoxStyle::new(
+                if lit {
+                    t.red
+                } else if hov {
+                    t.surface_hi
+                } else {
+                    t.surface
+                },
+                if lit {
+                    t.ember
+                } else if hov {
+                    t.red
+                } else {
+                    t.border
+                },
+            )
+            .bevel(true),
+        );
+        ui.cv.icon(
+            icon,
+            rr.x + (rr.w - 28) / 2,
+            rr.y + (rr.h - 28) / 2,
+            4,
+            if lit { t.on_accent } else { t.text },
+        );
         ui.zone(rr, Act::CtlTile(k.clone()), Cur::Pointer);
     }
 }
@@ -221,16 +353,30 @@ impl App {
 
     /// ползунок панели ещё «держит» значения
     pub fn ctl_holding(&self) -> bool {
-        self.st.ctl_hold.is_some_and(|t| std::time::Instant::now() < t)
+        self.st
+            .ctl_hold
+            .is_some_and(|t| std::time::Instant::now() < t)
     }
 
     pub fn control_tile(&mut self, k: &str) {
         match k {
             "wifi" => {
                 let on = !self.st.net.wifi_on;
-                crate::net::wifi_cmd(vec!["radio".into(), "wifi".into(), if on { "on" } else { "off" }.into()], self.tx.clone(), self.st.net.clone());
+                crate::net::wifi_cmd(
+                    vec![
+                        "radio".into(),
+                        "wifi".into(),
+                        if on { "on" } else { "off" }.into(),
+                    ],
+                    self.tx.clone(),
+                    self.st.net.clone(),
+                );
             }
-            "bt" => crate::net::bt_power(&self.st.bt.adapter.clone(), !self.st.bt.powered, self.tx.clone()),
+            "bt" => crate::net::bt_power(
+                &self.st.bt.adapter.clone(),
+                !self.st.bt.powered,
+                self.tx.clone(),
+            ),
             "dnd" => {
                 self.st.set.dnd = !self.st.set.dnd;
                 self.settings_changed();

@@ -15,8 +15,24 @@ use zbus::blocking::{Connection, MessageIterator, Proxy};
 const WAIT: Duration = Duration::from_secs(3);
 
 fn inhibit(c: &Connection) -> Option<zbus::zvariant::OwnedFd> {
-    let p = Proxy::new(c, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").ok()?;
-    let m = p.call_method("Inhibit", &("sleep", "yami-lite", crate::i18n::tr("заблокировать экран перед сном"), "delay")).ok()?;
+    let p = Proxy::new(
+        c,
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+    )
+    .ok()?;
+    let m = p
+        .call_method(
+            "Inhibit",
+            &(
+                "sleep",
+                "yami-lite",
+                crate::i18n::tr("заблокировать экран перед сном"),
+                "delay",
+            ),
+        )
+        .ok()?;
     m.body().deserialize::<zbus::zvariant::OwnedFd>().ok()
 }
 
@@ -26,14 +42,24 @@ pub fn spawn(tx: Sender<Msg>) -> mpsc::Sender<()> {
     std::thread::Builder::new()
         .name("sleep".into())
         .spawn(move || {
-            let Some(c) = crate::net::system() else { return };
-            let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface("org.freedesktop.login1.Manager").and_then(|b| b.member("PrepareForSleep")).map(|b| b.build());
+            let Some(c) = crate::net::system() else {
+                return;
+            };
+            let rule = zbus::MatchRule::builder()
+                .msg_type(zbus::message::Type::Signal)
+                .interface("org.freedesktop.login1.Manager")
+                .and_then(|b| b.member("PrepareForSleep"))
+                .map(|b| b.build());
             let Ok(rule) = rule else { return };
-            let Ok(it) = MessageIterator::for_match_rule(rule, &c, Some(8)) else { return };
+            let Ok(it) = MessageIterator::for_match_rule(rule, &c, Some(8)) else {
+                return;
+            };
             let mut fd = inhibit(&c);
             for m in it {
                 let Ok(m) = m else { continue };
-                let Ok(start) = m.body().deserialize::<bool>() else { continue };
+                let Ok(start) = m.body().deserialize::<bool>() else {
+                    continue;
+                };
                 if start {
                     // старые подтверждения (запирали и раньше) — мимо
                     while ack_rx.try_recv().is_ok() {}

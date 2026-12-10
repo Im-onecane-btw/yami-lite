@@ -40,33 +40,93 @@ pub struct BDrag {
 }
 
 pub(crate) fn mod_name(m: &str) -> &str {
-    ALL_MODULES.iter().find(|x| x.0 == m).map(|x| x.1).unwrap_or(m)
+    ALL_MODULES
+        .iter()
+        .find(|x| x.0 == m)
+        .map(|x| x.1)
+        .unwrap_or(m)
 }
-
-
 
 pub(crate) fn chip(ui: &mut Ui, r: R, m: &str, lifted: bool) {
     let t = ui.t;
     let hov = ui.hover(r) && !lifted;
-    let st = BoxStyle::new(if lifted || hov { t.surface_hi } else { t.surface }, if lifted { t.ember } else if hov { t.red } else { t.border }).bevel(true);
+    let st = BoxStyle::new(
+        if lifted || hov {
+            t.surface_hi
+        } else {
+            t.surface
+        },
+        if lifted {
+            t.ember
+        } else if hov {
+            t.red
+        } else {
+            t.border
+        },
+    )
+    .bevel(true);
     ui.cv.pxbox(r, &if lifted { st.shadow(4) } else { st });
     // ручка: 2×3 точки
     let gc = if hov || lifted { t.red } else { t.text_faint };
     for i in 0..3 {
         for j in 0..2 {
-            ui.cv.fill(R::new(r.x + 5 + j * 4, r.cy() - 5 + i * 4, 2, 2), gc);
+            ui.cv
+                .fill(R::new(r.x + 5 + j * 4, r.cy() - 5 + i * 4, 2, 2), gc);
         }
     }
     if m == "sep" {
         ui.cv.sep(r.x + 20, r.cy(), t.text_dim);
     } else {
-        ui.text_in(PX, R::new(r.x + 16, r.y, r.w - 36, r.h), mod_name(m), t.text);
+        ui.text_in(
+            PX,
+            R::new(r.x + 16, r.y, r.w - 36, r.h),
+            mod_name(m),
+            t.text,
+        );
     }
 }
 
+/// задачи: варианты выпадающих списков (их же берёт dropdown.rs)
+pub const JOBS_PCT: &[(&str, &str)] = &[("sector", "сектором"), ("dots", "точками")];
+pub const JOBS_LABEL: &[(&str, &str)] = &[
+    ("pct", "процент или время"),
+    ("count", "число задач"),
+    ("off", "без подписи"),
+];
+pub const JOBS_IDLE: &[(&str, &str)] = &[("hide", "модуля нет"), ("dim", "тусклое колесо")];
+pub const JOBS_SPEED: &[(&str, &str)] = &[
+    ("normal", "обычно"),
+    ("slow", "медленно"),
+    ("fast", "быстро"),
+];
+pub const JOBS_COLOR: &[(&str, &str)] = &[
+    ("accent", "акцент"),
+    ("accent2", "второй акцент"),
+    ("text", "как текст"),
+];
+
 /// есть ли у модуля свои настройки (шестерёнка)
 fn has_opts(m: &str) -> bool {
-    matches!(m, "workspaces" | "clock" | "cpu" | "ram" | "gpu" | "disk" | "temp" | "tray" | "media" | "bat" | "tasks" | "sep" | "launcher" | "notif" | "night" | "fan")
+    matches!(
+        m,
+        "workspaces"
+            | "clock"
+            | "cpu"
+            | "ram"
+            | "gpu"
+            | "disk"
+            | "temp"
+            | "tray"
+            | "media"
+            | "bat"
+            | "tasks"
+            | "sep"
+            | "launcher"
+            | "notif"
+            | "night"
+            | "fan"
+            | "jobs"
+    )
 }
 
 const ROW: i32 = 30;
@@ -90,14 +150,37 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
     for (si, list) in sides.iter().enumerate() {
         let x = b.x + si as i32 * (cw + 12);
         // строки без той, что в руке; щель там, куда её несут
-        let items: Vec<(usize, &String)> = list.iter().enumerate().filter(|(i, _)| drag.and_then(|d| d.from) != Some((si, *i))).collect();
-        let gap = drag.and_then(|d| d.target).filter(|t| t.0 == si).map(|t| t.1.min(items.len()));
+        let items: Vec<(usize, &String)> = list
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| drag.and_then(|d| d.from) != Some((si, *i)))
+            .collect();
+        let gap = drag
+            .and_then(|d| d.target)
+            .filter(|t| t.0 == si)
+            .map(|t| t.1.min(items.len()));
         let n = items.len() + gap.is_some() as usize;
         let col = R::new(x, y0, cw, 40 + n.max(1) as i32 * (ROW + 4) + 40);
         let target_here = gap.is_some();
-        ui.cv.pxbox(col, &BoxStyle::new(t.code_bg, if target_here { t.red } else { t.border }));
-        ui.text_in(PX, R::new(col.x + 10, col.y + 8, cw - 90, 20), side_name(si), t.text);
-        ui.button(R::new(col.right() - 82, col.y + 6, 74, 22), "сбросить", "", Tone::Ghost, false, true, Act::SBarReset(si));
+        ui.cv.pxbox(
+            col,
+            &BoxStyle::new(t.code_bg, if target_here { t.red } else { t.border }),
+        );
+        ui.text_in(
+            PX,
+            R::new(col.x + 10, col.y + 8, cw - 90, 20),
+            side_name(si),
+            t.text,
+        );
+        ui.button(
+            R::new(col.right() - 82, col.y + 6, 74, 22),
+            "сбросить",
+            "",
+            Tone::Ghost,
+            false,
+            true,
+            Act::SBarReset(si),
+        );
         let mut y = col.y + 36;
         let mut k = 0;
         for j in 0..n {
@@ -113,11 +196,24 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
             y += ROW + 4;
         }
         if n == 0 {
-            ui.text_in(PX, R::new(col.x + 12, y + 4, cw - 24, 20), "пусто", t.text_faint);
+            ui.text_in(
+                PX,
+                R::new(col.x + 12, y + 4, cw - 24, 20),
+                "пусто",
+                t.text_faint,
+            );
             y += ROW + 4;
         }
         let ab = R::new(col.x + 6, y + 2, cw - 12, 26);
-        ui.button(ab, "добавить", "plus", Tone::Ghost, ed.add == Some(si), true, Act::SBarAdd(si));
+        ui.button(
+            ab,
+            "добавить",
+            "plus",
+            Tone::Ghost,
+            ed.add == Some(si),
+            true,
+            Act::SBarAdd(si),
+        );
         add_btn[si] = ab;
         areas[si] = col;
     }
@@ -143,30 +239,55 @@ fn module_row(ui: &mut Ui, st: &State, r: R, si: usize, i: usize, m: &str, live:
     let t = ui.t;
     let hidden = st.set.bar_hidden.iter().any(|x| x == m);
     let hov = ui.hover(r);
-    ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if hov { t.red } else { t.border }).bevel(true));
+    ui.cv.pxbox(
+        r,
+        &BoxStyle::new(
+            if hov { t.surface_hi } else { t.surface },
+            if hov { t.red } else { t.border },
+        )
+        .bevel(true),
+    );
     let gc = if hov { t.red } else { t.text_faint };
     for a in 0..3 {
         for c in 0..2 {
-            ui.cv.fill(R::new(r.x + 6 + c * 4, r.cy() - 5 + a * 4, 2, 2), gc);
+            ui.cv
+                .fill(R::new(r.x + 6 + c * 4, r.cy() - 5 + a * 4, 2, 2), gc);
         }
     }
     let buttons = 3 * 22;
     if m == "sep" {
         ui.cv.sep(r.x + 22, r.cy(), t.text_dim);
     } else {
-        ui.text_in(PX, R::new(r.x + 18, r.y, r.w - 22 - buttons, r.h), mod_name(m), if hidden { t.text_faint } else { t.text });
+        ui.text_in(
+            PX,
+            R::new(r.x + 18, r.y, r.w - 22 - buttons, r.h),
+            mod_name(m),
+            if hidden { t.text_faint } else { t.text },
+        );
     }
-    ui.zone(R::new(r.x, r.y, r.w - buttons, r.h), Act::SModDrag(si, i), Cur::Grab);
+    ui.zone(
+        R::new(r.x, r.y, r.w - buttons, r.h),
+        Act::SModDrag(si, i),
+        Cur::Grab,
+    );
     if !live {
         return;
     }
     let mut bx = r.right() - 22;
     ui.ghost(R::new(bx, r.y + 4, 20, 22), "close", Act::SModDel(si, i));
     bx -= 22;
-    ui.ghost(R::new(bx, r.y + 4, 20, 22), if hidden { "shade" } else { "eye" }, Act::SModHide(m.to_string()));
+    ui.ghost(
+        R::new(bx, r.y + 4, 20, 22),
+        if hidden { "shade" } else { "eye" },
+        Act::SModHide(m.to_string()),
+    );
     bx -= 22;
     if has_opts(m) {
-        ui.ghost(R::new(bx, r.y + 4, 20, 22), "gear", Act::SModGear(m.to_string()));
+        ui.ghost(
+            R::new(bx, r.y + 4, 20, 22),
+            "gear",
+            Act::SModGear(m.to_string()),
+        );
     }
 }
 
@@ -174,14 +295,36 @@ fn module_row(ui: &mut Ui, st: &State, r: R, si: usize, i: usize, m: &str, live:
 fn add_list(ui: &mut Ui, st: &State, b: R, at: R) {
     let t = ui.t;
     let s = &st.set;
-    let all: Vec<&String> = s.bar_left.iter().chain(&s.bar_center).chain(&s.bar_right).collect();
-    let free: Vec<&str> = ALL_MODULES.iter().map(|m| m.0).filter(|id| crate::features::module_on(id)).filter(|id| *id == "sep" || !all.iter().any(|m| m == id)).collect();
+    let all: Vec<&String> = s
+        .bar_left
+        .iter()
+        .chain(&s.bar_center)
+        .chain(&s.bar_right)
+        .collect();
+    let free: Vec<&str> = ALL_MODULES
+        .iter()
+        .map(|m| m.0)
+        .filter(|id| crate::features::module_on(id))
+        .filter(|id| *id == "sep" || !all.iter().any(|m| m == id))
+        .collect();
     // клик мимо — закрыть
-    ui.zone(R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400), Act::SBarClose, Cur::Default);
-    let h = (free.len() as i32 * 26 + 8).min(b.bottom() - at.bottom() - 4).max(60);
+    ui.zone(
+        R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400),
+        Act::SBarClose,
+        Cur::Default,
+    );
+    let h = (free.len() as i32 * 26 + 8)
+        .min(b.bottom() - at.bottom() - 4)
+        .max(60);
     let up = at.bottom() + h > b.bottom() + 200;
-    let box_r = R::new(at.x, if up { at.y - h - 4 } else { at.bottom() + 4 }, at.w, h);
-    ui.cv.pxbox(box_r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
+    let box_r = R::new(
+        at.x,
+        if up { at.y - h - 4 } else { at.bottom() + 4 },
+        at.w,
+        h,
+    );
+    ui.cv
+        .pxbox(box_r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
     let mut y = box_r.y + 4;
     for id in free {
         if y + 26 > box_r.bottom() {
@@ -195,7 +338,12 @@ fn add_list(ui: &mut Ui, st: &State, b: R, at: R) {
         if id == "sep" {
             ui.cv.sep(r.x + 26, r.cy(), t.text_dim);
         } else {
-            ui.text_in(PX, R::new(r.x + 24, r.y, r.w - 28, r.h), mod_name(id), t.text);
+            ui.text_in(
+                PX,
+                R::new(r.x + 24, r.y, r.w - 28, r.h),
+                mod_name(id),
+                t.text,
+            );
         }
         ui.zone(r, Act::SModNew(id.to_string()), Cur::Pointer);
         y += 26;
@@ -206,15 +354,36 @@ fn add_list(ui: &mut Ui, st: &State, b: R, at: R) {
 fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
     let t = ui.t;
     let s = &st.set;
-    ui.zone(R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400), Act::SBarClose, Cur::Default);
+    ui.zone(
+        R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400),
+        Act::SBarClose,
+        Cur::Default,
+    );
     let w = 380.min(b.w);
     // окошко — в видимой части вкладки, как бы её ни пролистали
-    let d = R::new(b.x + (b.w - w) / 2, b.y + crate::settings::scroll_of(st) + 40, w, 280);
-    ui.cv.pxbox(d, &BoxStyle::new(t.glass_panel(), t.red).shadow(6));
+    // у задач настроек больше — окошко выше
+    let h = if m == "jobs" { 46 + 11 * 32 + 6 } else { 280 };
+    let d = R::new(
+        b.x + (b.w - w) / 2,
+        b.y + crate::settings::scroll_of(st) + 40,
+        w,
+        h,
+    );
+    ui.cv
+        .pxbox(d, &BoxStyle::new(t.glass_panel(), t.red).shadow(6));
     ui.zone(d, Act::Block, Cur::Default);
     ui.cv.icon("gear", d.x + 12, d.y + 12, 2, t.red);
-    ui.text_in(PX, R::new(d.x + 34, d.y + 9, d.w - 70, 20), mod_name(m), t.text);
-    ui.ghost(R::new(d.right() - 30, d.y + 6, 24, 22), "close", Act::SBarClose);
+    ui.text_in(
+        PX,
+        R::new(d.x + 34, d.y + 9, d.w - 70, 20),
+        mod_name(m),
+        t.text,
+    );
+    ui.ghost(
+        R::new(d.right() - 30, d.y + 6, 24, 22),
+        "close",
+        Act::SBarClose,
+    );
     ui.cv.fill(R::new(d.x + 1, d.y + 34, d.w - 2, 1), t.border);
     let (x, rw) = (d.x + 14, d.w - 28);
     let mut y = d.y + 46;
@@ -230,16 +399,60 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
         num_btn(ui, R::new(x, *y, rw, 26), label, s.num(key), key);
         *y += 32;
     };
-    let pick = |list: &[(&'static str, &'static str)], cur: &str| -> &'static str { list.iter().find(|v| v.0 == cur).map_or(list[0].1, |v| v.1) };
+    let pick = |list: &[(&'static str, &'static str)], cur: &str| -> &'static str {
+        list.iter().find(|v| v.0 == cur).map_or(list[0].1, |v| v.1)
+    };
     match m {
-        "workspaces" => opt(ui, &mut y, "вид", pick(&[("boxes", "квадраты с номером"), ("dots", "точки")], &s.ws_style), Act::Drop("ws_style")),
+        "workspaces" => opt(
+            ui,
+            &mut y,
+            "вид",
+            pick(
+                &[("boxes", "квадраты с номером"), ("dots", "точки")],
+                &s.ws_style,
+            ),
+            Act::Drop("ws_style"),
+        ),
         "clock" => {
             tog(ui, &mut y, "секунды", s.clock_seconds, "clock_seconds");
             tog(ui, &mut y, "дата", s.clock_date, "clock_date");
         }
-        "cpu" | "ram" | "gpu" | "disk" => opt(ui, &mut y, "вид", pick(&[("gauge", "шкала"), ("graph", "график"), ("number", "число")], &s.cpu_style), Act::Drop("cpu_style")),
-        "fan" => opt(ui, &mut y, "вид", pick(&[("gauge", "шкала"), ("graph", "график"), ("number", "число"), ("rpm", "значок и обороты")], &s.fan_style), Act::Drop("fan_style")),
-        "temp" => opt(ui, &mut y, "вид", if s.temp_style == "compact" { "коротко" } else { "как у процессора" }, Act::Drop("temp_style")),
+        "cpu" | "ram" | "gpu" | "disk" => opt(
+            ui,
+            &mut y,
+            "вид",
+            pick(
+                &[("gauge", "шкала"), ("graph", "график"), ("number", "число")],
+                &s.cpu_style,
+            ),
+            Act::Drop("cpu_style"),
+        ),
+        "fan" => opt(
+            ui,
+            &mut y,
+            "вид",
+            pick(
+                &[
+                    ("gauge", "шкала"),
+                    ("graph", "график"),
+                    ("number", "число"),
+                    ("rpm", "значок и обороты"),
+                ],
+                &s.fan_style,
+            ),
+            Act::Drop("fan_style"),
+        ),
+        "temp" => opt(
+            ui,
+            &mut y,
+            "вид",
+            if s.temp_style == "compact" {
+                "коротко"
+            } else {
+                "как у процессора"
+            },
+            Act::Drop("temp_style"),
+        ),
         "tray" => {
             let mode = match s.tray_mode.as_str() {
                 "arrow" => "всё под стрелкой",
@@ -248,41 +461,164 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
             };
             opt(ui, &mut y, "вид", mode, Act::Drop("tray_mode"));
             if s.tray_mode == "hybrid" {
-                ui.text_in(PX, R::new(x, y - 4, rw, 18), "закрепить — правый щелчок по значку", t.text_faint);
+                ui.text_in(
+                    PX,
+                    R::new(x, y - 4, rw, 18),
+                    "закрепить — правый щелчок по значку",
+                    t.text_faint,
+                );
                 y += 18;
             }
             tog(ui, &mut y, "значки клетками", s.tray_pixel, "tray_pixel");
         }
         "media" => {
-            let eq = if s.media_viz == "off" { "выкл" } else { crate::widgets::name_of(crate::widgets::STYLES, &s.media_viz) };
+            let eq = if s.media_viz == "off" {
+                "выкл"
+            } else {
+                crate::widgets::name_of(crate::widgets::STYLES, &s.media_viz)
+            };
             opt(ui, &mut y, "эквалайзер", eq, Act::Drop("media_viz"));
         }
-        "bat" => tog(ui, &mut y, "прятать полную батарею", s.bat_hide_full, "bat_hide_full"),
+        "bat" => tog(
+            ui,
+            &mut y,
+            "прятать полную батарею",
+            s.bat_hide_full,
+            "bat_hide_full",
+        ),
         "tasks" => {
             num(ui, &mut y, "ширина кнопки", "task_width");
             num(ui, &mut y, "зазор между окнами", "bar_task_gap");
         }
         "sep" => {
-            let style = pick(&[("dots", "точки"), ("line", "черта"), ("blocks", "клетки"), ("gap", "пусто")], &s.bar_sep);
+            let style = pick(
+                &[
+                    ("dots", "точки"),
+                    ("line", "черта"),
+                    ("blocks", "клетки"),
+                    ("gap", "пусто"),
+                ],
+                &s.bar_sep,
+            );
             opt(ui, &mut y, "вид", style, Act::Drop("bar_sep"));
-            opt(ui, &mut y, "цвет", pick(&[("border", "рамка"), ("accent", "акцент"), ("dim", "тусклый")], &s.bar_sep_color), Act::Drop("bar_sep_color"));
+            opt(
+                ui,
+                &mut y,
+                "цвет",
+                pick(
+                    &[
+                        ("border", "рамка"),
+                        ("accent", "акцент"),
+                        ("dim", "тусклый"),
+                    ],
+                    &s.bar_sep_color,
+                ),
+                Act::Drop("bar_sep_color"),
+            );
             num(ui, &mut y, "ширина", "bar_sep_w");
         }
         "launcher" => {
-            ui.text_in(PX, R::new(x, y, rw, 20), "команда (её же запускает кнопка в доке)", t.text_dim);
+            ui.text_in(
+                PX,
+                R::new(x, y, rw, 20),
+                "команда (её же запускает кнопка в доке)",
+                t.text_dim,
+            );
             y += 24;
             let focused = st.field_focus == Some("launcher_cmd");
             // пусто — встроенный лаунчер (если собран)
-            let hint = if !s.launcher_cmd.is_empty() { s.launcher_cmd.as_str() } else if crate::features::LAUNCHER { "пусто — встроенный лаунчер" } else { "fuzzel, rofi -show drun, …" };
-            ui.field(R::new(x, y, rw, 28), &st.launcher_field, hint, focused, false, Act::SField("launcher_cmd"));
+            let hint = if !s.launcher_cmd.is_empty() {
+                s.launcher_cmd.as_str()
+            } else if crate::features::LAUNCHER {
+                "пусто — встроенный лаунчер"
+            } else {
+                "fuzzel, rofi -show drun, …"
+            };
+            ui.field(
+                R::new(x, y, rw, 28),
+                &st.launcher_field,
+                hint,
+                focused,
+                false,
+                Act::SField("launcher_cmd"),
+            );
             y += 34;
-            ui.button(R::new(x, y, rw, 26), "применить", "check", Tone::Primary, false, true, Act::SCycle("launcher_apply"));
+            ui.button(
+                R::new(x, y, rw, 26),
+                "применить",
+                "check",
+                Tone::Primary,
+                false,
+                true,
+                Act::SCycle("launcher_apply"),
+            );
         }
         "notif" => {
             tog(ui, &mut y, "не беспокоить", s.dnd, "dnd");
             tog(ui, &mut y, "тихо при демонстрации", s.cast_dnd, "cast_dnd");
         }
         "night" => tog(ui, &mut y, "ночной свет", s.night, "night"),
+        "jobs" => {
+            opt(
+                ui,
+                &mut y,
+                "процент",
+                pick(JOBS_PCT, &s.jobs_pct),
+                Act::Drop("jobs_pct"),
+            );
+            opt(
+                ui,
+                &mut y,
+                "подпись",
+                pick(JOBS_LABEL, &s.jobs_label),
+                Act::Drop("jobs_label"),
+            );
+            opt(
+                ui,
+                &mut y,
+                "без задач",
+                pick(JOBS_IDLE, &s.jobs_idle),
+                Act::Drop("jobs_idle"),
+            );
+            opt(
+                ui,
+                &mut y,
+                "скорость",
+                pick(JOBS_SPEED, &s.jobs_speed),
+                Act::Drop("jobs_speed"),
+            );
+            opt(
+                ui,
+                &mut y,
+                "цвет",
+                pick(JOBS_COLOR, &s.jobs_color),
+                Act::Drop("jobs_color"),
+            );
+            tog(
+                ui,
+                &mut y,
+                "уведомлять, когда готово",
+                s.jobs_notify,
+                "jobs_notify",
+            );
+            tog(
+                ui,
+                &mut y,
+                "пакетники (pacman, paru, flatpak)",
+                s.jobs_pkg,
+                "jobs_pkg",
+            );
+            tog(
+                ui,
+                &mut y,
+                "сборки (cargo, make, npm)",
+                s.jobs_build,
+                "jobs_build",
+            );
+            tog(ui, &mut y, "загрузки браузера", s.jobs_dl, "jobs_dl");
+            tog(ui, &mut y, "curl, wget, git", s.jobs_fetch, "jobs_fetch");
+            tog(ui, &mut y, "таймеры", s.jobs_timers, "jobs_timers");
+        }
         _ => {}
     }
     let _ = y;
@@ -296,39 +632,129 @@ fn bar_layout(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     let mut y = title(ui, b.x, y, b.w, "форма бара");
     let cw = (b.w - 24) / 3;
     let col = |i: i32| b.x + i * (cw + 12);
-    ui.toggle(R::new(col(0), y, cw, 40), "плавает", "отступ от краёв, тень", s.bar_float, Act::SBool("bar_float"));
-    num_btn(ui, R::new(col(1), y + 6, cw, 26), "ширина, %", s.num("bar_width_pc"), "bar_width_pc");
-    num_btn(ui, R::new(col(2), y + 6, cw, 26), "отступ", s.num("bar_margin"), "bar_margin");
+    ui.toggle(
+        R::new(col(0), y, cw, 40),
+        "плавает",
+        "отступ от краёв, тень",
+        s.bar_float,
+        Act::SBool("bar_float"),
+    );
+    num_btn(
+        ui,
+        R::new(col(1), y + 6, cw, 26),
+        "ширина, %",
+        s.num("bar_width_pc"),
+        "bar_width_pc",
+    );
+    num_btn(
+        ui,
+        R::new(col(2), y + 6, cw, 26),
+        "отступ",
+        s.num("bar_margin"),
+        "bar_margin",
+    );
     y += 46;
-    let align = if s.bar_center_align == "after-left" { "за началом" } else { "по центру" };
-    opt_btn(ui, R::new(col(0), y, cw, 26), "середина", align, Act::Drop("bar_center_align"));
-    let pos = if crate::bar::low(s) { "снизу" } else { "сверху" };
-    opt_btn(ui, R::new(col(1), y, cw, 26), "край экрана", pos, Act::Drop("bar_pos"));
+    let align = if s.bar_center_align == "after-left" {
+        "за началом"
+    } else {
+        "по центру"
+    };
+    opt_btn(
+        ui,
+        R::new(col(0), y, cw, 26),
+        "середина",
+        align,
+        Act::Drop("bar_center_align"),
+    );
+    let pos = if crate::bar::low(s) {
+        "снизу"
+    } else {
+        "сверху"
+    };
+    opt_btn(
+        ui,
+        R::new(col(1), y, cw, 26),
+        "край экрана",
+        pos,
+        Act::Drop("bar_pos"),
+    );
     // у полосы во всю ширину углов нет — там подсказка вместо скругления
     if crate::bar::strip(s) {
-        ui.text_in(PX, R::new(col(2) + 4, y, cw - 4, 26), "полоса во всю ширину", t.text_faint);
+        ui.text_in(
+            PX,
+            R::new(col(2) + 4, y, cw - 4, 26),
+            "полоса во всю ширину",
+            t.text_faint,
+        );
     } else {
-        num_btn(ui, R::new(col(2), y, cw, 26), "скругление", s.num("bar_radius"), "bar_radius");
+        num_btn(
+            ui,
+            R::new(col(2), y, cw, 26),
+            "скругление",
+            s.num("bar_radius"),
+            "bar_radius",
+        );
     }
     y += 34;
-    ui.toggle(R::new(b.x, y, b.w, 40), "поверх полноэкранного", "подержать курсор у верхнего края секунду", s.bar_peek, Act::SBool("bar_peek"));
+    ui.toggle(
+        R::new(b.x, y, b.w, 40),
+        "поверх полноэкранного",
+        "подержать курсор у верхнего края секунду",
+        s.bar_peek,
+        Act::SBool("bar_peek"),
+    );
     y += 50;
-    opt_btn(ui, R::new(b.x, y, b.w, 26), "автоскрытие", crate::island::hide_name(&s.bar_hide), Act::Drop("bar_hide"));
+    opt_btn(
+        ui,
+        R::new(b.x, y, b.w, 26),
+        "автоскрытие",
+        crate::island::hide_name(&s.bar_hide),
+        Act::Drop("bar_hide"),
+    );
     y += 40;
     y = title(ui, b.x, y, b.w, "отступы");
-    for (i, (k, label)) in [("bar_pad_l", "край в начале"), ("bar_pad_r", "край в конце"), ("bar_gap", "между модулями")].into_iter().enumerate() {
+    for (i, (k, label)) in [
+        ("bar_pad_l", "край в начале"),
+        ("bar_pad_r", "край в конце"),
+        ("bar_gap", "между модулями"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         num_btn(ui, R::new(col(i as i32), y, cw, 26), label, s.num(k), k);
     }
     y += 32;
-    num_btn(ui, R::new(col(0), y, cw, 26), "до середины", s.num("bar_mid"), "bar_mid");
+    num_btn(
+        ui,
+        R::new(col(0), y, cw, 26),
+        "до середины",
+        s.num("bar_mid"),
+        "bar_mid",
+    );
     y += 40;
     // панель управления открывается правым щелчком по бару
     y = title(ui, b.x, y, b.w, "панель управления");
-    ui.text_in(PX, R::new(b.x, y - 6, b.w, 18), &crate::tf!("открывается правым щелчком по бару · плиток: {} из {}", "opens with a right click on the bar · tiles: {} of {}", s.control_tiles.len(), crate::control::MAX_TILES), t.text_faint);
+    ui.text_in(
+        PX,
+        R::new(b.x, y - 6, b.w, 18),
+        &crate::tf!(
+            "открывается правым щелчком по бару · плиток: {} из {}",
+            "opens with a right click on the bar · tiles: {} of {}",
+            s.control_tiles.len(),
+            crate::control::MAX_TILES
+        ),
+        t.text_faint,
+    );
     y += 18;
     for (i, (k, name, _)) in crate::control::TILES.iter().enumerate() {
         let on = s.control_tiles.iter().any(|x| x == k);
-        ui.toggle(R::new(col(i as i32 % 3), y + (i as i32 / 3) * 32, cw, 26), name, "", on, Act::SCtlTile(k));
+        ui.toggle(
+            R::new(col(i as i32 % 3), y + (i as i32 / 3) * 32, cw, 26),
+            name,
+            "",
+            on,
+            Act::SCtlTile(k),
+        );
     }
     y += (crate::control::TILES.len() as i32 + 2) / 3 * 32 + 8;
     y = title(ui, b.x, y, b.w, "как выглядит");
@@ -351,38 +777,69 @@ fn shape_preview(ui: &mut Ui, st: &State, r: R) {
     let strip = crate::bar::strip(s);
     let bh = sc(crate::app::BAR_H).max(8);
     let low = crate::bar::low(s);
-    let by = if low { inner.bottom() - sc(top) - bh } else { inner.y + sc(top) };
-    let bar = R::new(inner.x + sc(side), by, sc(1920 - 2 * side - if strip { 0 } else { crate::bar::SHADE }), bh);
+    let by = if low {
+        inner.bottom() - sc(top) - bh
+    } else {
+        inner.y + sc(top)
+    };
+    let bar = R::new(
+        inner.x + sc(side),
+        by,
+        sc(1920 - 2 * side - if strip { 0 } else { crate::bar::SHADE }),
+        bh,
+    );
     // окна под баром (над нижним) — с отступами из «окон»
     let gap = sc(s.num("win_top")).max(2);
-    let (wy, wb) = if low { (inner.y - 4, bar.y - gap) } else { (bar.bottom() + gap, inner.bottom() + 4) };
+    let (wy, wb) = if low {
+        (inner.y - 4, bar.y - gap)
+    } else {
+        (bar.bottom() + gap, inner.bottom() + 4)
+    };
     let (wl, wg) = (sc(s.num("win_left")).max(1), sc(s.num("win_gap")).max(1));
     let ww = (inner.w - 2 * wl - wg) / 2;
     for i in 0..2 {
         let wr = R::new(inner.x + wl + i * (ww + wg), wy, ww, wb - wy);
         ui.cv.fill(wr, t.surface);
-        ui.cv.fill(R::new(wr.x, wr.y, wr.w, 1), if i == 0 { t.red } else { t.border });
+        ui.cv.fill(
+            R::new(wr.x, wr.y, wr.w, 1),
+            if i == 0 { t.red } else { t.border },
+        );
     }
     if strip {
         ui.cv.fill(bar, t.panel);
-        ui.cv.fill(R::new(bar.x, if low { bar.y } else { bar.bottom() - 1 }, bar.w, 1), t.border);
+        ui.cv.fill(
+            R::new(bar.x, if low { bar.y } else { bar.bottom() - 1 }, bar.w, 1),
+            t.border,
+        );
     } else {
-        ui.cv.pxbox(bar, &BoxStyle::new(t.panel, t.border).shadow(1));
+        ui.cv
+            .pxbox(bar, &BoxStyle::new(t.panel, t.border).shadow(1));
     }
     // модули: слева — акцентные клетки, справа — тусклые, в середине — часы или окна
     let cy = bar.y + bar.h / 2 - 1;
     for i in 0..3 {
-        ui.cv.fill(R::new(bar.x + 4 + i * 6, cy - 1, 4, 4), if i == 0 { t.red } else { t.dim });
+        ui.cv.fill(
+            R::new(bar.x + 4 + i * 6, cy - 1, 4, 4),
+            if i == 0 { t.red } else { t.dim },
+        );
     }
     for i in 0..4 {
-        ui.cv.fill(R::new(bar.right() - 8 - i * 6, cy - 1, 4, 4), t.text_faint);
+        ui.cv
+            .fill(R::new(bar.right() - 8 - i * 6, cy - 1, 4, 4), t.text_faint);
     }
     // середина — часы или окна (#28: окна — обычный модуль, стоят там же, где остальные)
     if !s.bar_center.is_empty() {
         let win = s.bar_center.iter().any(|m| m == "tasks");
         let cw = if win { (bar.w / 6).max(18) } else { 18 };
-        let cx = if s.bar_center_align == "after-left" { bar.x + 26 } else { bar.x + bar.w / 2 - cw / 2 };
-        ui.cv.fill(R::new(cx, cy - 1, cw, 4), if win { t.text_dim } else { t.text });
+        let cx = if s.bar_center_align == "after-left" {
+            bar.x + 26
+        } else {
+            bar.x + bar.w / 2 - cw / 2
+        };
+        ui.cv.fill(
+            R::new(cx, cy - 1, cw, 4),
+            if win { t.text_dim } else { t.text },
+        );
     }
     ui.cv.pop_clip();
 }
@@ -394,7 +851,11 @@ impl App {
         if self.st.bar_ed.drag.is_none() {
             let (from, name) = match a {
                 Act::SModDrag(si, i) => {
-                    let l = [&self.st.set.bar_left, &self.st.set.bar_center, &self.st.set.bar_right][*si];
+                    let l = [
+                        &self.st.set.bar_left,
+                        &self.st.set.bar_center,
+                        &self.st.set.bar_right,
+                    ][*si];
                     let Some(m) = l.get(*i) else { return };
                     (Some((*si, *i)), m.clone())
                 }
@@ -402,15 +863,34 @@ impl App {
                 _ => return,
             };
             let off = (press.0 as i32 - zone.x, press.1 as i32 - zone.y);
-            self.st.bar_ed.drag = Some(BDrag { from, name, x, y, off, target: None, at: std::time::Instant::now() });
+            self.st.bar_ed.drag = Some(BDrag {
+                from,
+                name,
+                x,
+                y,
+                off,
+                target: None,
+                at: std::time::Instant::now(),
+            });
         }
         let areas = self.st.bar_ed.areas.get();
-        let side = areas.iter().position(|r| R::new(r.x - 8, r.y - 8, r.w + 16, r.h + 16).contains(x as f64, y as f64));
+        let side = areas.iter().position(|r| {
+            R::new(r.x - 8, r.y - 8, r.w + 16, r.h + 16).contains(x as f64, y as f64)
+        });
         let target = side.map(|si| {
-            let n = self.st.bar_ed.rects.borrow().iter().filter(|(s, _, r)| *s == si && r.y + r.h / 2 < y).count();
+            let n = self
+                .st
+                .bar_ed
+                .rects
+                .borrow()
+                .iter()
+                .filter(|(s, _, r)| *s == si && r.y + r.h / 2 < y)
+                .count();
             (si, n)
         });
-        let Some(d) = self.st.bar_ed.drag.as_mut() else { return };
+        let Some(d) = self.st.bar_ed.drag.as_mut() else {
+            return;
+        };
         (d.x, d.y) = (x, y);
         if d.target != target {
             d.target = target;
@@ -421,7 +901,9 @@ impl App {
 
     /// отпустили: переставить (мимо рядов — фишка возвращается на место)
     pub fn bar_drop(&mut self) {
-        let Some(d) = self.st.bar_ed.drag.take() else { return };
+        let Some(d) = self.st.bar_ed.drag.take() else {
+            return;
+        };
         if let Some((ts, ti)) = d.target {
             let s = &mut self.st.set;
             if let Some((fs, fi)) = d.from {

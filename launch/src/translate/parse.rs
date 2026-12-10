@@ -43,7 +43,8 @@ pub fn parse(q: &str) -> Option<Request> {
     if words[0].eq_ignore_ascii_case("tr") {
         let rest = &words[1..];
         if rest.len() >= 2
-            && let Some(l) = languages::by_code(rest[rest.len() - 1]).filter(|_| rest[rest.len() - 1].len() == 2)
+            && let Some(l) =
+                languages::by_code(rest[rest.len() - 1]).filter(|_| rest[rest.len() - 1].len() == 2)
         {
             return req(&rest[..rest.len() - 1].join(" "), Some(l));
         }
@@ -51,10 +52,17 @@ pub fn parse(q: &str) -> Option<Request> {
     }
     // `перевод <text>`, `translate <text> [to <lang>]`, `переведи <text> [на <lang>]`
     let first = words[0].to_lowercase();
-    let is_verb = first == "перевод" || first == "translate" || first.starts_with("перевед") || first.starts_with("перевест");
+    let is_verb = first == "перевод"
+        || first == "translate"
+        || first.starts_with("перевед")
+        || first.starts_with("перевест");
     if is_verb {
         let rest = words[1..].join(" ");
-        return Some(target_suffix(&rest).unwrap_or(Request { text: unquote(&rest), to: None })).filter(|r| !r.text.is_empty());
+        return Some(target_suffix(&rest).unwrap_or(Request {
+            text: unquote(&rest),
+            to: None,
+        }))
+        .filter(|r| !r.text.is_empty());
     }
     // `как будет <text> на <lang>`, `как сказать …`
     for prefix in ["как будет ", "как сказать ", "как по "] {
@@ -81,7 +89,9 @@ fn target_suffix(q: &str) -> Option<Request> {
     {
         return req(&words[..n - 1].join(" "), Some(l));
     }
-    if n >= 3 && words[n - 2].eq_ignore_ascii_case("по") && last_lower.ends_with("ки")
+    if n >= 3
+        && words[n - 2].eq_ignore_ascii_case("по")
+        && last_lower.ends_with("ки")
         && let Some(l) = languages::by_name(&last_lower)
     {
         return req(&words[..n - 2].join(" "), Some(l));
@@ -103,7 +113,10 @@ fn req(text: &str, to: Option<&'static Lang>) -> Option<Request> {
 }
 
 fn unquote(s: &str) -> String {
-    s.trim().trim_matches(['«', '»', '"', '“', '”', '„', '\'']).trim().to_owned()
+    s.trim()
+        .trim_matches(['«', '»', '"', '“', '”', '„', '\''])
+        .trim()
+        .to_owned()
 }
 
 #[cfg(test)]
@@ -129,9 +142,15 @@ mod tests {
         assert_eq!(p("спасибо по-турецки"), some("спасибо", "tr"));
         assert_eq!(p("привет по латышски"), some("привет", "lv"));
         assert_eq!(p("как будет «кошка» на японском"), some("кошка", "ja"));
-        assert_eq!(p("переведи доброе утро на испанский"), some("доброе утро", "es"));
+        assert_eq!(
+            p("переведи доброе утро на испанский"),
+            some("доброе утро", "es")
+        );
         assert_eq!(p("перевод доброе утро"), Some(("доброе утро".into(), None)));
-        assert_eq!(p("translate good morning"), Some(("good morning".into(), None)));
+        assert_eq!(
+            p("translate good morning"),
+            Some(("good morning".into(), None))
+        );
         assert_eq!(p("good night -> lv"), some("good night", "lv"));
         assert_eq!(p("de: hallo welt"), some("hallo welt", "de"));
         assert_eq!(p("tr cat lv"), some("cat", "lv"));
@@ -141,7 +160,19 @@ mod tests {
 
     #[test]
     fn not_translations() {
-        for q in ["zen", "5 km in mi", "100 usd to eur", "100 usd в rub", "2+2", "firefox", "на английском", "перевод", "tr", "a -> zz", "Visual Studio Code"] {
+        for q in [
+            "zen",
+            "5 km in mi",
+            "100 usd to eur",
+            "100 usd в rub",
+            "2+2",
+            "firefox",
+            "на английском",
+            "перевод",
+            "tr",
+            "a -> zz",
+            "Visual Studio Code",
+        ] {
             assert_eq!(p(q), None, "{q}");
         }
     }

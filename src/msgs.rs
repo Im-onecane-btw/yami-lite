@@ -57,25 +57,41 @@ impl App {
                         self.show_osd("mic");
                     }
                 }
-                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup | SKind::Osd | SKind::OvMedia));
+                self.dirty_where(|k| {
+                    matches!(k, SKind::Bar | SKind::Popup | SKind::Osd | SKind::OvMedia)
+                });
             }
             Msg::Viz(v) => {
                 self.halo_viz(&v);
                 // ~30 раз в секунду: перерисовать только то, где эквалайзер (всплывашка с плеером,
                 // виджет музыки, бар с модулем media), а не все бары и виджеты на всех мониторах
                 // кайма по краям — от любого звука; эквалайзеры плеера — пока он играет
-                let edge = crate::edge::on(&self.st) && self.st.edge.feed(&v, self.st.set.edge_viz_smooth);
+                let edge =
+                    crate::edge::on(&self.st) && self.st.edge.feed(&v, self.st.set.edge_viz_smooth);
                 self.st.viz = v;
                 let isl = crate::island::shows_viz(&self.st);
-                let (s, pop) = (&self.st.set, crate::popups::shows_viz(&self.st) || (isl && self.st.popup_is("island")));
+                let (s, pop) = (
+                    &self.st.set,
+                    crate::popups::shows_viz(&self.st) || (isl && self.st.popup_is("island")),
+                );
                 // эквалайзерам плеера хватит ~30 fps: каждый второй кадр
                 let playing = self.st.media.playing() && self.st.viz_at.elapsed().as_millis() >= 30;
                 if playing {
                     self.st.viz_at = std::time::Instant::now();
                 }
                 // островок раздвинут на смену трека — его эквалайзер в баре
-                let bar = playing && ((s.on_bar("media") && s.media_viz != "off") || (isl && !self.st.popup_is("island")));
-                let ws: Vec<u32> = if playing { s.widgets.iter().filter(|w| w.on && w.kind == "media").map(|w| w.id).collect() } else { vec![] };
+                let bar = playing
+                    && ((s.on_bar("media") && s.media_viz != "off")
+                        || (isl && !self.st.popup_is("island")));
+                let ws: Vec<u32> = if playing {
+                    s.widgets
+                        .iter()
+                        .filter(|w| w.on && w.kind == "media")
+                        .map(|w| w.id)
+                        .collect()
+                } else {
+                    vec![]
+                };
                 self.dirty_where(|k| match k {
                     SKind::Popup => pop && playing,
                     SKind::Bar => bar,
@@ -143,6 +159,7 @@ impl App {
             Msg::WhResults(gen, r) => self.wh_results(gen, r),
             Msg::WhThumb(gen, id, img) => self.wh_thumb(gen, id, img),
             Msg::WhApplied(r) => self.wh_applied(r),
+            Msg::Jobs(l) => self.on_jobs(l),
             Msg::Camera(u) => {
                 self.st.camera = u;
                 self.dirty(&SKind::Bar);
@@ -168,6 +185,15 @@ impl App {
             Msg::Weather(w) => self.weather_got(w),
             Msg::LaunchWake => self.launcher_woke(),
             Msg::Clip(e) => self.clip_event(e),
+            Msg::SnapGrabbed(imgs) => self.on_grabbed(imgs),
+            Msg::SnapNiri(info) => self.on_niri(info),
+            Msg::SnapDone {
+                path,
+                copied,
+                err,
+                thumb,
+            } => self.on_snap_done(path, copied, err, thumb),
+            Msg::SnapText(qr, text) => self.on_snap_text(qr, text),
             Msg::ClipThumb(job, key, img) => self.clip_thumb(job, key, img),
             Msg::ClipFile(job, path, info, thumb) => self.clip_file(job, path, info, thumb),
             Msg::LaunchRates(r) => self.launch_rates_done(r),
@@ -185,7 +211,9 @@ impl App {
                 self.dirty_all();
             }
             Msg::DeskPasted(paths, dest, cut, cell) => self.desk_pasted(paths, dest, cut, cell),
-            Msg::WallsListed(gen, dir, dirs, files, more) => self.walls_listed(gen, dir, dirs, files, more),
+            Msg::WallsListed(gen, dir, dirs, files, more) => {
+                self.walls_listed(gen, dir, dirs, files, more)
+            }
             Msg::WallThumb(gen, i, img) => self.walls_thumb(gen, i, img),
         }
     }

@@ -10,6 +10,8 @@ pub type Zone = yami_px::ui::Zone<Act>;
 pub enum Act {
     /// глушит клики (фон панели)
     Block,
+    /// кнопка оверлея скриншота (snap.rs): инструмент, цвет, толщина, действие
+    SnapBtn(&'static str),
     CloseModal,
     // бар
     Launcher,
@@ -169,6 +171,15 @@ pub enum Act {
     /// настройки виджета-таймера: громкость сигнала (ползунок) и «прослушать»
     TimerVol(u32),
     TimerTest(u32),
+    /// задачи (jobs.rs): щелчок по строке, к окну, стоп, папка скачанного, убрать
+    /// законченное, очистить законченные, убрать таймер
+    JobRow(String),
+    JobFocus(String),
+    JobStop(String),
+    JobOpen(String),
+    JobDismiss(String),
+    JobsClear,
+    JobTimerDel(u32),
     /// заметки: тело (двойной щелчок — правка, колесо — листать) и квадратик дела в строке
     NotesBody(u32),
     NotesCheck(u32, usize),
@@ -203,6 +214,8 @@ pub enum Act {
     SField(&'static str),
     // меню
     Menu(usize),
+    /// вариант в строке меню: строка, вариант
+    MenuChip(usize, usize),
     MenuBack,
     // всплывашки
     CalMonth(i32),
@@ -270,7 +283,33 @@ pub enum Act {
 
 impl Act {
     pub fn is_drag(&self) -> bool {
-        matches!(self, Act::SSlider(..) | Act::CtlVol | Act::CtlBright | Act::FanLevel | Act::VolSlider | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::MDrag | Act::WDrag(_) | Act::WResize(_) | Act::SModDrag(..) | Act::SModNew(_) | Act::IslVol | Act::IslBright | Act::IslTile(_) | Act::IslSize(_) | Act::IslNew(_) | Act::IslMod(_) | Act::DeskItem(_) | Act::DeskBg | Act::TimerVol(_) | Act::WatchTime | Act::LaunchDrag)
+        matches!(
+            self,
+            Act::SSlider(..)
+                | Act::CtlVol
+                | Act::CtlBright
+                | Act::FanLevel
+                | Act::VolSlider
+                | Act::MicSlider
+                | Act::AppVol(_)
+                | Act::MediaSeek
+                | Act::MDrag
+                | Act::WDrag(_)
+                | Act::WResize(_)
+                | Act::SModDrag(..)
+                | Act::SModNew(_)
+                | Act::IslVol
+                | Act::IslBright
+                | Act::IslTile(_)
+                | Act::IslSize(_)
+                | Act::IslNew(_)
+                | Act::IslMod(_)
+                | Act::DeskItem(_)
+                | Act::DeskBg
+                | Act::TimerVol(_)
+                | Act::WatchTime
+                | Act::LaunchDrag
+        )
     }
 }
 

@@ -53,12 +53,21 @@ fn pactl_json(args: &[&str]) -> Value {
     if let Ok(all) = std::env::var("LC_ALL") {
         c.env_remove("LC_ALL").env("LANG", all);
     }
-    let o = c.env("LC_NUMERIC", "C").arg("-f").arg("json").args(args).output();
-    o.ok().and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or(Value::Null)
+    let o = c
+        .env("LC_NUMERIC", "C")
+        .arg("-f")
+        .arg("json")
+        .args(args)
+        .output();
+    o.ok()
+        .and_then(|o| serde_json::from_slice(&o.stdout).ok())
+        .unwrap_or(Value::Null)
 }
 
 fn vol_of(v: &Value) -> f64 {
-    let Some(m) = v["volume"].as_object() else { return 0.0 };
+    let Some(m) = v["volume"].as_object() else {
+        return 0.0;
+    };
     let vals: Vec<f64> = m.values().filter_map(|c| c["value"].as_f64()).collect();
     if vals.is_empty() {
         0.0
@@ -78,18 +87,39 @@ fn dev(v: &Value) -> Dev {
 
 /// как показывать устройство: своё имя из настроек (audioNames) или описание PipeWire
 pub fn label(set: &crate::config::Settings, d: &Dev) -> String {
-    set.audio_names.get(&d.name).filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| d.desc.clone())
+    set.audio_names
+        .get(&d.name)
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .unwrap_or_else(|| d.desc.clone())
 }
 
 fn defaults() -> (String, String) {
     let info = pactl_json(&["info"]);
-    (info["default_sink_name"].as_str().unwrap_or("").to_string(), info["default_source_name"].as_str().unwrap_or("").to_string())
+    (
+        info["default_sink_name"].as_str().unwrap_or("").to_string(),
+        info["default_source_name"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
+    )
 }
 fn sinks() -> Vec<Dev> {
-    pactl_json(&["list", "sinks"]).as_array().map(|a| a.iter().map(dev).collect()).unwrap_or_default()
+    pactl_json(&["list", "sinks"])
+        .as_array()
+        .map(|a| a.iter().map(dev).collect())
+        .unwrap_or_default()
 }
 fn sources() -> Vec<Dev> {
-    pactl_json(&["list", "sources"]).as_array().map(|a| a.iter().map(dev).filter(|d| !d.name.ends_with(".monitor")).collect()).unwrap_or_default()
+    pactl_json(&["list", "sources"])
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(dev)
+                .filter(|d| !d.name.ends_with(".monitor"))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 fn streams() -> Vec<Stream> {
     pactl_json(&["list", "sink-inputs"])
@@ -100,7 +130,11 @@ fn streams() -> Vec<Stream> {
                     let p = &x["properties"];
                     Stream {
                         idx: x["index"].as_u64().unwrap_or(0) as u32,
-                        app: p["application.name"].as_str().or(p["application.process.binary"].as_str()).unwrap_or("?").into(),
+                        app: p["application.name"]
+                            .as_str()
+                            .or(p["application.process.binary"].as_str())
+                            .unwrap_or("?")
+                            .into(),
                         title: p["media.name"].as_str().unwrap_or("").into(),
                         icon: icon_names(p),
                         vol: vol_of(x),
@@ -113,14 +147,30 @@ fn streams() -> Vec<Stream> {
 }
 
 fn recorders() -> Vec<String> {
-    let monitors: Vec<u64> = pactl_json(&["list", "sources"]).as_array().map(|a| a.iter().filter(|s| s["name"].as_str().is_some_and(|n| n.ends_with(".monitor"))).filter_map(|s| s["index"].as_u64()).collect()).unwrap_or_default();
+    let monitors: Vec<u64> = pactl_json(&["list", "sources"])
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|s| s["name"].as_str().is_some_and(|n| n.ends_with(".monitor")))
+                .filter_map(|s| s["index"].as_u64())
+                .collect()
+        })
+        .unwrap_or_default();
     let mut out: Vec<String> = vec![];
-    for x in pactl_json(&["list", "source-outputs"]).as_array().into_iter().flatten() {
+    for x in pactl_json(&["list", "source-outputs"])
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
         if x["source"].as_u64().is_some_and(|s| monitors.contains(&s)) {
             continue;
         }
         let p = &x["properties"];
-        let name: String = p["application.name"].as_str().or(p["application.process.binary"].as_str()).unwrap_or("?").into();
+        let name: String = p["application.name"]
+            .as_str()
+            .or(p["application.process.binary"].as_str())
+            .unwrap_or("?")
+            .into();
         if !out.contains(&name) {
             out.push(name);
         }
@@ -139,7 +189,11 @@ const ALL: u8 = SINK | SOURCE | STREAM | SERVER | REC;
 /// «Event 'change' on sink-input #12» → что переспросить; записи программ (source-output) — для
 /// индикатора микрофона, только появление и уход; клиенты и модули шеллу не нужны
 fn facility(l: &str) -> u8 {
-    match l.split(" on ").nth(1).and_then(|r| r.split_whitespace().next()) {
+    match l
+        .split(" on ")
+        .nth(1)
+        .and_then(|r| r.split_whitespace().next())
+    {
         Some("sink") => SINK,
         Some("source") => SOURCE,
         Some("sink-input") => STREAM,
@@ -166,8 +220,18 @@ fn refresh(mut a: AudioState, what: u8) -> AudioState {
     if what & REC != 0 {
         a.recorders = recorders();
     }
-    let d = a.sinks.iter().find(|s| s.name == a.sink).cloned().unwrap_or_default();
-    let m = a.sources.iter().find(|s| s.name == a.source).cloned().unwrap_or_default();
+    let d = a
+        .sinks
+        .iter()
+        .find(|s| s.name == a.sink)
+        .cloned()
+        .unwrap_or_default();
+    let m = a
+        .sources
+        .iter()
+        .find(|s| s.name == a.source)
+        .cloned()
+        .unwrap_or_default();
     (a.volume, a.muted, a.mic, a.mic_muted, a.ready) = (d.vol, d.muted, m.vol, m.muted, true);
     a
 }
@@ -186,25 +250,53 @@ fn run_pactl(args: Vec<String>) {
 }
 
 pub fn set_volume(v: f64) {
-    run_pactl(vec!["set-sink-volume".into(), "@DEFAULT_SINK@".into(), format!("{}%", (v.clamp(0.0, 1.5) * 100.0).round())]);
+    run_pactl(vec![
+        "set-sink-volume".into(),
+        "@DEFAULT_SINK@".into(),
+        format!("{}%", (v.clamp(0.0, 1.5) * 100.0).round()),
+    ]);
 }
 pub fn step_volume(d: i32) {
-    run_pactl(vec!["set-sink-volume".into(), "@DEFAULT_SINK@".into(), format!("{}5%", if d > 0 { "+" } else { "-" })]);
+    run_pactl(vec![
+        "set-sink-volume".into(),
+        "@DEFAULT_SINK@".into(),
+        format!("{}5%", if d > 0 { "+" } else { "-" }),
+    ]);
 }
 pub fn toggle_mute() {
-    run_pactl(vec!["set-sink-mute".into(), "@DEFAULT_SINK@".into(), "toggle".into()]);
+    run_pactl(vec![
+        "set-sink-mute".into(),
+        "@DEFAULT_SINK@".into(),
+        "toggle".into(),
+    ]);
 }
 pub fn set_mic(v: f64) {
-    run_pactl(vec!["set-source-volume".into(), "@DEFAULT_SOURCE@".into(), format!("{}%", (v.clamp(0.0, 1.5) * 100.0).round())]);
+    run_pactl(vec![
+        "set-source-volume".into(),
+        "@DEFAULT_SOURCE@".into(),
+        format!("{}%", (v.clamp(0.0, 1.5) * 100.0).round()),
+    ]);
 }
 pub fn toggle_mic() {
-    run_pactl(vec!["set-source-mute".into(), "@DEFAULT_SOURCE@".into(), "toggle".into()]);
+    run_pactl(vec![
+        "set-source-mute".into(),
+        "@DEFAULT_SOURCE@".into(),
+        "toggle".into(),
+    ]);
 }
 pub fn set_stream(idx: u32, v: f64) {
-    run_pactl(vec!["set-sink-input-volume".into(), idx.to_string(), format!("{}%", (v.clamp(0.0, 1.5) * 100.0).round())]);
+    run_pactl(vec![
+        "set-sink-input-volume".into(),
+        idx.to_string(),
+        format!("{}%", (v.clamp(0.0, 1.5) * 100.0).round()),
+    ]);
 }
 pub fn mute_stream(idx: u32) {
-    run_pactl(vec!["set-sink-input-mute".into(), idx.to_string(), "toggle".into()]);
+    run_pactl(vec![
+        "set-sink-input-mute".into(),
+        idx.to_string(),
+        "toggle".into(),
+    ]);
 }
 pub fn set_sink(name: &str) {
     run_pactl(vec!["set-default-sink".into(), name.into()]);
@@ -239,7 +331,13 @@ pub fn spawn(tx: Sender<Msg>) {
                 let t0 = std::time::Instant::now();
                 let mut last = query();
                 let _ = tx2.send(Msg::Audio(last.clone()));
-                let Ok(mut c) = crate::proc::owned(Command::new("pactl").arg("subscribe").stdout(Stdio::piped()).stderr(Stdio::null())).spawn() else {
+                let Ok(mut c) = crate::proc::owned(
+                    Command::new("pactl")
+                        .arg("subscribe")
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::null()),
+                )
+                .spawn() else {
                     std::thread::sleep(std::time::Duration::from_secs(30));
                     continue;
                 };
@@ -273,7 +371,11 @@ pub fn spawn(tx: Sender<Msg>) {
                 }
                 let _ = c.kill();
                 let _ = c.wait();
-                wait = if t0.elapsed().as_secs() < 10 { (wait * 2).min(30) } else { 2 };
+                wait = if t0.elapsed().as_secs() < 10 {
+                    (wait * 2).min(30)
+                } else {
+                    2
+                };
                 std::thread::sleep(std::time::Duration::from_secs(wait));
             }
         })
@@ -322,7 +424,10 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
             let (mut cr, mut ci) = (1.0f32, 0.0f32);
             for k in 0..len / 2 {
                 let (ar, ai) = (re[i + k], im[i + k]);
-                let (br, bi) = (re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, re[i + k + len / 2] * ci + im[i + k + len / 2] * cr);
+                let (br, bi) = (
+                    re[i + k + len / 2] * cr - im[i + k + len / 2] * ci,
+                    re[i + k + len / 2] * ci + im[i + k + len / 2] * cr,
+                );
                 re[i + k] = ar + br;
                 im[i + k] = ai + bi;
                 re[i + k + len / 2] = ar - br;
@@ -342,8 +447,16 @@ fn viz_thread(tx: Sender<Msg>) {
         .spawn(move || {
             let _ = VIZ_THREAD.set(std::thread::current());
             // границы полос: логарифмически от 40 Гц до 14 кГц
-            let edges: Vec<usize> = (0..=BANDS).map(|i| ((40.0f32 * (14000.0f32 / 40.0).powf(i as f32 / BANDS as f32)) / RATE * N as f32).round() as usize).collect();
-            let win: Vec<f32> = (0..N).map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (N - 1) as f32).cos()).collect();
+            let edges: Vec<usize> = (0..=BANDS)
+                .map(|i| {
+                    ((40.0f32 * (14000.0f32 / 40.0).powf(i as f32 / BANDS as f32)) / RATE
+                        * N as f32)
+                        .round() as usize
+                })
+                .collect();
+            let win: Vec<f32> = (0..N)
+                .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (N - 1) as f32).cos())
+                .collect();
             // кусок ~6 мс: кадр каймы по краям — каждые ~16 мс (60 fps)
             const CHUNK: usize = 256;
             let (mut ring, mut re, mut im) = (vec![0f32; N], vec![0f32; N], vec![0f32; N]);
@@ -355,7 +468,15 @@ fn viz_thread(tx: Sender<Msg>) {
                 }
                 let Ok(mut c) = crate::proc::owned(
                     Command::new("parec")
-                        .args(["--raw", "--format=s16le", "--rate=44100", "--channels=1", "--latency-msec=20", "-d", "@DEFAULT_MONITOR@"])
+                        .args([
+                            "--raw",
+                            "--format=s16le",
+                            "--rate=44100",
+                            "--channels=1",
+                            "--latency-msec=20",
+                            "-d",
+                            "@DEFAULT_MONITOR@",
+                        ])
                         .stdout(Stdio::piped())
                         .stderr(Stdio::null()),
                 )
@@ -393,7 +514,10 @@ fn viz_thread(tx: Sender<Msg>) {
                     }
                     fft(&mut re, &mut im);
                     for b in 0..BANDS {
-                        let (lo, hi) = (edges[b].max(1), edges[b + 1].max(edges[b].max(1) + 1).min(N / 2));
+                        let (lo, hi) = (
+                            edges[b].max(1),
+                            edges[b + 1].max(edges[b].max(1) + 1).min(N / 2),
+                        );
                         let mut m = 0f32;
                         for k in lo..hi {
                             m = m.max(re[k] * re[k] + im[k] * im[k]);
@@ -406,7 +530,11 @@ fn viz_thread(tx: Sender<Msg>) {
                     for b in 0..BANDS {
                         let v = (bands[b] / peak).sqrt().min(1.0);
                         // быстро вверх, медленно вниз — как стрелочные индикаторы
-                        smooth[b] = if v > smooth[b] { v } else { smooth[b] * 0.76 + v * 0.24 };
+                        smooth[b] = if v > smooth[b] {
+                            v
+                        } else {
+                            smooth[b] * 0.76 + v * 0.24
+                        };
                     }
                     let _ = tx.send(Msg::Viz(smooth.clone()));
                 }

@@ -127,7 +127,9 @@ impl LineEditor {
         self.select(extend);
         let rest = &self.text[self.cursor..];
         let skip_space = rest.len() - rest.trim_start().len();
-        let word = rest[skip_space..].find(char::is_whitespace).unwrap_or(rest.len() - skip_space);
+        let word = rest[skip_space..]
+            .find(char::is_whitespace)
+            .unwrap_or(rest.len() - skip_space);
         self.cursor += skip_space + word;
     }
 
@@ -142,17 +144,25 @@ impl LineEditor {
     }
 
     fn prev_char(&self, at: usize) -> usize {
-        self.text[..at].char_indices().next_back().map_or(0, |(i, _)| i)
+        self.text[..at]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(i, _)| i)
     }
 
     fn next_char(&self, at: usize) -> usize {
-        self.text[at..].chars().next().map_or(at, |c| at + c.len_utf8())
+        self.text[at..]
+            .chars()
+            .next()
+            .map_or(at, |c| at + c.len_utf8())
     }
 
     /// Start of the word before `at`, skipping the spaces right before it.
     fn word_start(&self, at: usize) -> usize {
         let before = self.text[..at].trim_end();
-        before.rfind(char::is_whitespace).map_or(0, |i| i + before[i..].chars().next().map_or(1, char::len_utf8))
+        before.rfind(char::is_whitespace).map_or(0, |i| {
+            i + before[i..].chars().next().map_or(1, char::len_utf8)
+        })
     }
 }
 
@@ -239,7 +249,11 @@ mod tests {
         let mut e = ed("abc");
         e.home(true);
         e.right(false);
-        assert_eq!((e.cursor(), e.selection()), (3, None), "a move without shift goes to the selection's end");
+        assert_eq!(
+            (e.cursor(), e.selection()),
+            (3, None),
+            "a move without shift goes to the selection's end"
+        );
         e.home(true);
         e.left(false);
         assert_eq!((e.cursor(), e.selection()), (0, None));

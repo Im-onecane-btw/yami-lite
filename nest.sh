@@ -10,6 +10,8 @@
 # Всё своё: XDG-папки в target/nest (настройки при первом запуске копируются из ~/.config),
 # отдельная сессия D-Bus — уведомления и трей настоящего шелла не трогаются.
 # FEATURES=desktop,privacy ./nest.sh start — другие модули (по умолчанию full).
+# WM=umbriel ./nest.sh start — вложенный umbriel и сборка под него (./nest.sh umbriel … — его команды);
+# остальные команды сами видят, какой компоновщик поднят.
 set -eu
 
 cd "$(dirname "$0")"
@@ -18,6 +20,9 @@ nest="$root/target/nest"
 run="$nest/run"
 bin="$root/target/debug/yami-lite"
 features="${FEATURES:-full}"
+# какой вложенный компоновщик: из WM или по тому, что уже поднято
+wm="${WM:-$(cat "$nest/wm" 2>/dev/null || echo niri)}"
+[ "$wm" = umbriel ] && features="$features,umbriel"
 
 host_display="${WAYLAND_DISPLAY:-wayland-1}"
 case "$host_display" in
@@ -37,19 +42,79 @@ niri_sock() {
     ls "$run"/niri.*.sock 2>/dev/null | head -n1
 }
 
+umbriel_sock() {
+    ls "$run"/umbriel-*.sock 2>/dev/null | head -n1
+}
+
+# команды вложенному компоновщику — только по его живому сокету. Пустой сокет нельзя: клиент
+# umbriel (и niri) тогда идёт на сокет по умолчанию — в НАСТОЯЩИЙ сеанс (так однажды ушёл
+# session-quit и закрыл сеанс пользователя)
+nest_umbriel() {
+    s="$(umbriel_sock)"
+    case "$s" in "$run"/*) ;; *) echo "вложенный umbriel не запущен" >&2; return 1 ;; esac
+    [ -S "$s" ] || { echo "вложенный umbriel не запущен" >&2; return 1; }
+    UMBRIEL_SOCKET="$s" umbriel "$@"
+}
+
+nest_niri() {
+    s="$(niri_sock)"
+    case "$s" in "$run"/*) ;; *) echo "вложенный niri не запущен" >&2; return 1 ;; esac
+    [ -S "$s" ] || { echo "вложенный niri не запущен" >&2; return 1; }
+    NIRI_SOCKET="$s" niri "$@"
+}
+
+wm_sock() {
+    if [ "$wm" = umbriel ]; then umbriel_sock; else niri_sock; fi
+}
+
+# команда шелла внутри: пишет свой pid и лог
+shell_cmd() {
+    echo "echo \$\$ >'$nest/shell.pid'; RUST_BACKTRACE=1 exec '$bin' >>'$nest/shell.log' 2>&1"
+}
+
 build() {
     cargo build --features "$features" 2>&1 | grep -E "^(error|warning: unused)" -A5 || true
 }
 
 # шелл внутри: через niri, чтобы получил его окружение (дисплей, сокет niri, D-Bus)
 spawn_shell() {
-    NIRI_SOCKET="$(niri_sock)" niri msg action spawn -- sh -c "echo \$\$ >'$nest/shell.pid'; RUST_BACKTRACE=1 exec '$bin' >>'$nest/shell.log' 2>&1" >/dev/null
+    if [ "$wm" = umbriel ]; then
+        # spawn umbriel — одна строка для sh -c: команду шелла — в скрипт рядом
+        shell_cmd >"$nest/shell.sh"
+        nest_umbriel msg spawn sh "$nest/shell.sh" >/dev/null
+        return
+    fi
+    nest_niri msg action spawn -- sh -c "echo \$\$ >'$nest/shell.pid'; RUST_BACKTRACE=1 exec '$bin' >>'$nest/shell.log' 2>&1" >/dev/null
+}
+
+start_umbriel() {
+    shell_cmd >"$nest/shell.sh"
+    # в XDG-папке песочницы: туда же шелл пишет свои подключаемые файлы (цвета, курсор, приватность)
+    mkdir -p "$nest/config/umbriel"
+    cat >"$nest/config/umbriel/config.toml" <<EOF
+[general]
+show_cheatsheet = false
+autostart = ["sh $nest/shell.sh"]
+[appearance]
+prefer_no_csd = true
+[keybinds]
+"Mod+S" = "spawn $bin msg settings"
+"Mod+Escape" = "spawn $bin msg power"
+"Mod+Q" = "window-close"
+"Mod+T" = "spawn foot"
+EOF
+    (
+        sandbox_env
+        export WAYLAND_DISPLAY="$host_display"
+        unset UMBRIEL_SOCKET NIRI_SOCKET DISPLAY
+        exec setsid dbus-run-session -- umbriel >"$nest/niri.log" 2>&1
+    ) &
 }
 
 case "${1:-}" in
     start)
         build
-        if [ -n "$(niri_sock)" ] && kill -0 "$(cat "$nest/niri.pid" 2>/dev/null)" 2>/dev/null; then
+        if [ -n "$(wm_sock)" ] && kill -0 "$(cat "$nest/niri.pid" 2>/dev/null)" 2>/dev/null; then
             echo "уже запущен: ./nest.sh reload"
             exit 0
         fi
@@ -58,6 +123,16 @@ case "${1:-}" in
         mkdir -p "$nest/config" "$nest/state" "$nest/cache" "$nest/data"
         if [ ! -e "$nest/config/yami-lite" ] && [ -d "$HOME/.config/yami-lite" ]; then
             cp -r "$HOME/.config/yami-lite" "$nest/config/yami-lite"
+        fi
+        echo "$wm" >"$nest/wm"
+        if [ "$wm" = umbriel ]; then
+            start_umbriel
+            echo $! >"$nest/niri.pid"
+            i=0
+            while [ -z "$(umbriel_sock)" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+            [ -n "$(umbriel_sock)" ] || { echo "umbriel не поднялся, см. $nest/niri.log"; exit 1; }
+            echo "вложенный umbriel: $(umbriel_sock)"
+            exit 0
         fi
         cat >"$nest/niri.kdl" <<EOF
 hotkey-overlay { skip-at-startup; }
@@ -105,7 +180,14 @@ EOF
     shot)
         out="${2:-$nest/shot.png}"
         sandbox_env
-        WAYLAND_DISPLAY=wayland-1 grim "$out"
+        disp=wayland-1
+        if [ "$wm" = umbriel ]; then
+            sock="$(umbriel_sock)"
+            [ -n "$sock" ] || { echo "вложенный umbriel не запущен" >&2; exit 1; }
+            disp="$(basename "$sock" .sock)"
+            disp="${disp#umbriel-}"
+        fi
+        WAYLAND_DISPLAY="$disp" grim "$out"
         echo "$out"
         ;;
     msg)
@@ -115,16 +197,23 @@ EOF
         ;;
     niri)
         shift
-        NIRI_SOCKET="$(niri_sock)" exec niri msg "$@"
+        nest_niri msg "$@"
+        ;;
+    umbriel)
+        shift
+        nest_umbriel "$@"
         ;;
     log)
         tail -n "${2:-40}" "$nest/shell.log"
         ;;
     stop)
         pid="$(cat "$nest/niri.pid" 2>/dev/null || true)"
-        [ -n "$pid" ] && pkill -P "$pid" 2>/dev/null; [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
-        NIRI_SOCKET="$(niri_sock)" niri msg action quit --skip-confirmation 2>/dev/null || true
-        rm -f "$nest/niri.pid"
+        # номер мог уйти чужому процессу: трогать, только если это наш dbus-run-session
+        if [ -n "$pid" ] && tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q '^dbus-run-session'; then
+            # без quit-команд компоновщику: только сигнал своей группе процессов (setsid при запуске)
+            kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+        fi
+        rm -f "$nest/niri.pid" "$nest/wm"
         ;;
     *)
         sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'

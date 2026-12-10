@@ -1,26 +1,37 @@
 // Компоновщик: столы, окна, раскладки и показ экрана — одно состояние для бара, дока и островка.
 // С компоновщиком говорит бэкенд, выбранный при сборке: niri (по умолчанию), sway (`--features
-// sway`) или Hyprland (`--features hyprland`). Остальной шелл видит только Wm и действия Do.
+// sway`), Hyprland (`--features hyprland`) или umbriel (`--features umbriel`). Остальной шелл видит
+// только Wm и действия Do.
 //
 // Сворачивание делает шелл: свёрнутое окно уезжает со стола (у niri — на последний пустой, у
-// sway — в scratchpad, у Hyprland — на спрятанный special-стол) и прячется из бара.
+// sway — в scratchpad, у Hyprland — на спрятанный special-стол, у umbriel — в его родное свёрнутое)
+// и прячется из бара.
 
-#[cfg(all(feature = "sway", feature = "hyprland"))]
-compile_error!("features `sway` and `hyprland` are mutually exclusive: build for one compositor");
+#[cfg(any(
+    all(feature = "sway", feature = "hyprland"),
+    all(feature = "sway", feature = "umbriel"),
+    all(feature = "hyprland", feature = "umbriel")
+))]
+compile_error!(
+    "features `sway`, `hyprland` and `umbriel` are mutually exclusive: build for one compositor"
+);
 
-#[cfg(feature = "hyprland")]
+#[cfg(feature = "umbriel")]
+#[path = "umbriel.rs"]
+pub mod backend;
+#[cfg(all(feature = "hyprland", not(feature = "umbriel")))]
 #[path = "hypr.rs"]
 mod backend;
-#[cfg(all(feature = "sway", not(feature = "hyprland")))]
+#[cfg(all(feature = "sway", not(any(feature = "hyprland", feature = "umbriel"))))]
 #[path = "sway.rs"]
 mod backend;
-#[cfg(not(any(feature = "sway", feature = "hyprland")))]
+#[cfg(not(any(feature = "sway", feature = "hyprland", feature = "umbriel")))]
 #[path = "niri.rs"]
 mod backend;
 
-pub use backend::{game_focused, layout_only, spawn_stream, Raw, APPID_HINT, NAME};
-#[cfg(any(feature = "sway", feature = "hyprland"))]
+#[cfg(any(feature = "sway", feature = "hyprland", feature = "umbriel"))]
 pub use backend::set_cursor;
+pub use backend::{game_focused, layout_only, spawn_stream, Raw, APPID_HINT, NAME};
 
 use std::sync::mpsc;
 
@@ -42,6 +53,8 @@ pub struct Win {
     pub urgent: bool,
     pub ts: f64,
     pub layout: Layout,
+    /// процесс окна (0 — компоновщик не сказал): по нему задачи находят окно задачи
+    pub pid: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -55,7 +68,7 @@ pub struct Ws {
     pub urgent: bool,
 }
 
-/// что показывает поток (потоки знает только niri)
+/// что показывает поток (потоки знают niri и umbriel)
 #[allow(dead_code)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum CastTarget {
@@ -106,10 +119,20 @@ pub enum Do {
     /// окно на стол, фокус остаётся
     MoveToWs(u64, Ws),
     /// last — последний номер стола на мониторе окна (у niri он всегда пустой)
-    Minimize { id: u64, last: u32 },
+    Minimize {
+        id: u64,
+        last: u32,
+    },
     /// ws — активный стол монитора в фокусе; floating — окно плавало до сворачивания
-    Restore { id: u64, ws: Option<Ws>, floating: bool },
-    Maximize { id: u64, floating: bool },
+    Restore {
+        id: u64,
+        ws: Option<Ws>,
+        floating: bool,
+    },
+    Maximize {
+        id: u64,
+        floating: bool,
+    },
     Fullscreen(u64),
     ToggleFloat(u64),
     Center(u64),
@@ -164,7 +187,10 @@ impl Wm {
                 }
             })
             .ok();
-        Wm { tx: Some(tx), ..Default::default() }
+        Wm {
+            tx: Some(tx),
+            ..Default::default()
+        }
     }
 
     pub fn act(&self, a: Do) {
@@ -175,7 +201,12 @@ impl Wm {
 
     // ── запросы ─────────────────────────────────────────────────────────────
     pub fn focused_output(&self) -> String {
-        self.ws.iter().find(|w| w.focused).or(self.ws.first()).map(|w| w.output.clone()).unwrap_or_default()
+        self.ws
+            .iter()
+            .find(|w| w.focused)
+            .or(self.ws.first())
+            .map(|w| w.output.clone())
+            .unwrap_or_default()
     }
     pub fn active_ws(&self, output: &str) -> Option<&Ws> {
         self.ws.iter().find(|w| w.output == output && w.active)
@@ -197,7 +228,11 @@ impl Wm {
         })
     }
     pub fn kb_short(&self) -> String {
-        let n = self.kb_names.get(self.kb_idx).map(|s| s.to_lowercase()).unwrap_or_default();
+        let n = self
+            .kb_names
+            .get(self.kb_idx)
+            .map(|s| s.to_lowercase())
+            .unwrap_or_default();
         if n.starts_with("rus") {
             "RU".into()
         } else if n.starts_with("eng") {
@@ -215,8 +250,14 @@ impl Wm {
                 if ws.output != output {
                     return false;
                 }
-                let live = self.wins.iter().any(|w| w.ws == Some(ws.id) && !self.is_min(w));
-                let hidden = self.wins.iter().any(|w| w.ws == Some(ws.id) && self.hidden.contains(&w.id));
+                let live = self
+                    .wins
+                    .iter()
+                    .any(|w| w.ws == Some(ws.id) && !self.is_min(w));
+                let hidden = self
+                    .wins
+                    .iter()
+                    .any(|w| w.ws == Some(ws.id) && self.hidden.contains(&w.id));
                 ws.active || live || (!hidden && ws.name.is_some())
             })
             .cloned()
@@ -225,11 +266,18 @@ impl Wm {
         v
     }
     pub fn has_windows(&self, ws: u64) -> bool {
-        self.wins.iter().any(|w| w.ws == Some(ws) && !self.is_min(w))
+        self.wins
+            .iter()
+            .any(|w| w.ws == Some(ws) && !self.is_min(w))
     }
     /// окна стола в порядке колонок, плавающие — после
     pub fn windows_on(&self, ws: u64) -> Vec<Win> {
-        let mut v: Vec<Win> = self.wins.iter().filter(|w| w.ws == Some(ws) && !self.is_min(w)).cloned().collect();
+        let mut v: Vec<Win> = self
+            .wins
+            .iter()
+            .filter(|w| w.ws == Some(ws) && !self.is_min(w))
+            .cloned()
+            .collect();
         v.sort_by_key(|w| match w.layout.col {
             Some((c, t)) => c as u64 * 1000 + t as u64,
             None => 1_000_000 + w.id,
@@ -241,7 +289,12 @@ impl Wm {
         self.casts.iter().find(|c| c.dynamic).map(|c| &c.target)
     }
     pub fn minimized(&self) -> Vec<Win> {
-        let mut v: Vec<Win> = self.wins.iter().filter(|w| self.is_min(w)).cloned().collect();
+        let mut v: Vec<Win> = self
+            .wins
+            .iter()
+            .filter(|w| self.is_min(w))
+            .cloned()
+            .collect();
         v.sort_by_key(|w| self.min_order.iter().position(|x| *x == w.id).unwrap_or(0));
         v
     }
@@ -264,7 +317,9 @@ impl Wm {
     }
 
     pub fn minimize(&mut self, id: u64) {
-        let Some(w) = self.win(id).cloned() else { return };
+        let Some(w) = self.win(id).cloned() else {
+            return;
+        };
         if self.is_min(&w) {
             return;
         }
@@ -274,8 +329,17 @@ impl Wm {
         if w.floating {
             self.min_float.push(id);
         }
-        let out = w.ws.and_then(|i| self.ws.iter().find(|x| x.id == i)).map(|x| x.output.clone()).unwrap_or_else(|| self.focused_output());
-        let last = self.ws.iter().filter(|x| x.output == out).map(|x| x.idx).max().unwrap_or(1);
+        let out =
+            w.ws.and_then(|i| self.ws.iter().find(|x| x.id == i))
+                .map(|x| x.output.clone())
+                .unwrap_or_else(|| self.focused_output());
+        let last = self
+            .ws
+            .iter()
+            .filter(|x| x.output == out)
+            .map(|x| x.idx)
+            .max()
+            .unwrap_or(1);
         self.hidden.push(id);
         self.act(Do::Minimize { id, last });
     }
@@ -288,7 +352,9 @@ impl Wm {
         self.act(Do::Restore { id, ws, floating });
     }
     pub fn toggle_minimize(&mut self, id: u64) {
-        let Some(w) = self.win(id).cloned() else { return };
+        let Some(w) = self.win(id).cloned() else {
+            return;
+        };
         if self.is_min(&w) {
             self.restore(id);
         } else if w.focused {
@@ -312,7 +378,10 @@ impl Wm {
         let mut out = vec![Ev::Changed];
         let first = !self.synced;
         self.synced = true;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
         let mut wins = s.wins;
         for w in wins.iter_mut() {
             match self.wins.iter().find(|o| o.id == w.id) {
@@ -329,7 +398,12 @@ impl Wm {
                 }
             }
         }
-        let gone: Vec<u64> = self.wins.iter().filter(|o| !wins.iter().any(|w| w.id == o.id)).map(|o| o.id).collect();
+        let gone: Vec<u64> = self
+            .wins
+            .iter()
+            .filter(|o| !wins.iter().any(|w| w.id == o.id))
+            .map(|o| o.id)
+            .collect();
         for id in gone {
             self.forget(id);
         }

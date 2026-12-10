@@ -18,7 +18,12 @@ pub struct Translation {
 pub trait Translator: Send + Sync {
     fn name(&self) -> &'static str;
     /// `to` is an ISO 639-1 code; the source is detected.
-    fn translate(&self, agent: &crate::http::Agent, text: &str, to: &str) -> Result<Translation, String>;
+    fn translate(
+        &self,
+        agent: &crate::http::Agent,
+        text: &str,
+        to: &str,
+    ) -> Result<Translation, String>;
     /// A page with this translation, for opening in the browser.
     fn web_url(&self, text: &str, to: &str) -> Option<String> {
         let _ = (text, to);
@@ -27,7 +32,11 @@ pub trait Translator: Send + Sync {
 }
 
 pub fn agent(timeout: Duration) -> crate::http::Agent {
-    crate::http::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(true).build().new_agent()
+    crate::http::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .http_status_as_error(true)
+        .build()
+        .new_agent()
 }
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -38,7 +47,9 @@ pub fn percent_encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -54,7 +65,12 @@ impl Translator for Google {
         "Google"
     }
 
-    fn translate(&self, agent: &crate::http::Agent, text: &str, to: &str) -> Result<Translation, String> {
+    fn translate(
+        &self,
+        agent: &crate::http::Agent,
+        text: &str,
+        to: &str,
+    ) -> Result<Translation, String> {
         #[derive(Deserialize)]
         struct Sentence {
             trans: Option<String>,
@@ -83,16 +99,33 @@ impl Translator for Google {
             .body_mut()
             .read_json()
             .map_err(err)?;
-        let text_out: String = r.sentences.iter().filter_map(|s| s.trans.as_deref()).collect();
+        let text_out: String = r
+            .sentences
+            .iter()
+            .filter_map(|s| s.trans.as_deref())
+            .collect();
         if text_out.is_empty() {
             return Err("empty answer".into());
         }
-        let alternatives = r.dict.unwrap_or_default().into_iter().flat_map(|d| d.terms).filter(|t| *t != text_out).collect();
-        Ok(Translation { text: text_out, source: r.src, alternatives })
+        let alternatives = r
+            .dict
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|d| d.terms)
+            .filter(|t| *t != text_out)
+            .collect();
+        Ok(Translation {
+            text: text_out,
+            source: r.src,
+            alternatives,
+        })
     }
 
     fn web_url(&self, text: &str, to: &str) -> Option<String> {
-        Some(format!("https://translate.google.com/?sl=auto&tl={to}&text={}&op=translate", percent_encode(text)))
+        Some(format!(
+            "https://translate.google.com/?sl=auto&tl={to}&text={}&op=translate",
+            percent_encode(text)
+        ))
     }
 }
 
@@ -105,9 +138,18 @@ impl Translator for DeepL {
         "DeepL"
     }
 
-    fn translate(&self, agent: &crate::http::Agent, text: &str, to: &str) -> Result<Translation, String> {
+    fn translate(
+        &self,
+        agent: &crate::http::Agent,
+        text: &str,
+        to: &str,
+    ) -> Result<Translation, String> {
         // Free keys end in ":fx" and have their own host.
-        let host = if self.key.ends_with(":fx") { "api-free.deepl.com" } else { "api.deepl.com" };
+        let host = if self.key.ends_with(":fx") {
+            "api-free.deepl.com"
+        } else {
+            "api.deepl.com"
+        };
         let target = match to {
             "en" => "EN-US".to_owned(),
             "pt" => "PT-PT".to_owned(),
@@ -123,14 +165,22 @@ impl Translator for DeepL {
             .map_err(err)?;
         let t = &v["translations"][0];
         Ok(Translation {
-            text: t["text"].as_str().ok_or("no text in the answer")?.to_owned(),
-            source: t["detected_source_language"].as_str().map(str::to_lowercase),
+            text: t["text"]
+                .as_str()
+                .ok_or("no text in the answer")?
+                .to_owned(),
+            source: t["detected_source_language"]
+                .as_str()
+                .map(str::to_lowercase),
             alternatives: Vec::new(),
         })
     }
 
     fn web_url(&self, text: &str, to: &str) -> Option<String> {
-        Some(format!("https://www.deepl.com/translator#auto/{to}/{}", percent_encode(text)))
+        Some(format!(
+            "https://www.deepl.com/translator#auto/{to}/{}",
+            percent_encode(text)
+        ))
     }
 }
 
@@ -144,7 +194,12 @@ impl Translator for LibreTranslate {
         "LibreTranslate"
     }
 
-    fn translate(&self, agent: &crate::http::Agent, text: &str, to: &str) -> Result<Translation, String> {
+    fn translate(
+        &self,
+        agent: &crate::http::Agent,
+        text: &str,
+        to: &str,
+    ) -> Result<Translation, String> {
         let mut body = json!({ "q": text, "source": "auto", "target": to, "format": "text", "alternatives": 3 });
         if let Some(k) = &self.key {
             body["api_key"] = json!(k);
@@ -157,9 +212,21 @@ impl Translator for LibreTranslate {
             .read_json()
             .map_err(err)?;
         Ok(Translation {
-            text: v["translatedText"].as_str().ok_or("no translatedText in the answer")?.to_owned(),
-            source: v["detectedLanguage"]["language"].as_str().map(str::to_owned),
-            alternatives: v["alternatives"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
+            text: v["translatedText"]
+                .as_str()
+                .ok_or("no translatedText in the answer")?
+                .to_owned(),
+            source: v["detectedLanguage"]["language"]
+                .as_str()
+                .map(str::to_owned),
+            alternatives: v["alternatives"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default(),
         })
     }
 }
@@ -174,22 +241,50 @@ impl Translator for Lingva {
         "Lingva"
     }
 
-    fn translate(&self, agent: &crate::http::Agent, text: &str, to: &str) -> Result<Translation, String> {
-        let url = format!("{}/api/v1/auto/{to}/{}", self.url.trim_end_matches('/'), percent_encode(text));
-        let v: Value = agent.get(&url).call().map_err(err)?.body_mut().read_json().map_err(err)?;
+    fn translate(
+        &self,
+        agent: &crate::http::Agent,
+        text: &str,
+        to: &str,
+    ) -> Result<Translation, String> {
+        let url = format!(
+            "{}/api/v1/auto/{to}/{}",
+            self.url.trim_end_matches('/'),
+            percent_encode(text)
+        );
+        let v: Value = agent
+            .get(&url)
+            .call()
+            .map_err(err)?
+            .body_mut()
+            .read_json()
+            .map_err(err)?;
         let alternatives = v["info"]["extraTranslations"]
             .as_array()
-            .map(|groups| groups.iter().flat_map(|g| g["list"].as_array().into_iter().flatten()).filter_map(|x| x["word"].as_str().map(str::to_owned)).collect())
+            .map(|groups| {
+                groups
+                    .iter()
+                    .flat_map(|g| g["list"].as_array().into_iter().flatten())
+                    .filter_map(|x| x["word"].as_str().map(str::to_owned))
+                    .collect()
+            })
             .unwrap_or_default();
         Ok(Translation {
-            text: v["translation"].as_str().ok_or("no translation in the answer")?.to_owned(),
+            text: v["translation"]
+                .as_str()
+                .ok_or("no translation in the answer")?
+                .to_owned(),
             source: v["info"]["detectedSource"].as_str().map(str::to_owned),
             alternatives,
         })
     }
 
     fn web_url(&self, text: &str, to: &str) -> Option<String> {
-        Some(format!("{}/auto/{to}/{}", self.url.trim_end_matches('/'), percent_encode(text)))
+        Some(format!(
+            "{}/auto/{to}/{}",
+            self.url.trim_end_matches('/'),
+            percent_encode(text)
+        ))
     }
 }
 
@@ -203,18 +298,28 @@ impl Translator for Yandex {
         "Яндекс"
     }
 
-    fn translate(&self, agent: &crate::http::Agent, text: &str, to: &str) -> Result<Translation, String> {
+    fn translate(
+        &self,
+        agent: &crate::http::Agent,
+        text: &str,
+        to: &str,
+    ) -> Result<Translation, String> {
         let v: Value = agent
             .post("https://translate.api.cloud.yandex.net/translate/v2/translate")
             .header("Authorization", &format!("Api-Key {}", self.key))
-            .send_json(json!({ "folderId": self.folder_id, "texts": [text], "targetLanguageCode": to }))
+            .send_json(
+                json!({ "folderId": self.folder_id, "texts": [text], "targetLanguageCode": to }),
+            )
             .map_err(err)?
             .body_mut()
             .read_json()
             .map_err(err)?;
         let t = &v["translations"][0];
         Ok(Translation {
-            text: t["text"].as_str().ok_or("no text in the answer")?.to_owned(),
+            text: t["text"]
+                .as_str()
+                .ok_or("no text in the answer")?
+                .to_owned(),
             source: t["detectedLanguageCode"].as_str().map(str::to_owned),
             alternatives: Vec::new(),
         })
@@ -227,14 +332,19 @@ mod tests {
 
     #[test]
     fn encoding() {
-        assert_eq!(percent_encode("рычаг a/b"), "%D1%80%D1%8B%D1%87%D0%B0%D0%B3%20a%2Fb");
+        assert_eq!(
+            percent_encode("рычаг a/b"),
+            "%D1%80%D1%8B%D1%87%D0%B0%D0%B3%20a%2Fb"
+        );
     }
 
     /// Hits Google: `cargo test -p dart-translate -- --ignored live_google --nocapture`.
     #[test]
     #[ignore]
     fn live_google() {
-        let t = Google.translate(&agent(Duration::from_secs(5)), "рычаг", "lv").unwrap();
+        let t = Google
+            .translate(&agent(Duration::from_secs(5)), "рычаг", "lv")
+            .unwrap();
         println!("{t:?}");
         assert_eq!(t.source.as_deref(), Some("ru"));
         assert!(!t.text.is_empty());

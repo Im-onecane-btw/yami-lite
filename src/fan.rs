@@ -22,7 +22,6 @@ const AUTO: usize = 1;
 const FULL: usize = 10;
 const NAMES: [&str; CELLS] = ["C", "A", "0", "1", "2", "3", "4", "5", "6", "7", "F"];
 
-
 /// шкала температуры на графике, °C: 20…100 — по 10° на строку уровня, сетка общая
 const T_LO: f32 = 20.0;
 const T_HI: f32 = 100.0;
@@ -67,7 +66,14 @@ pub struct Fan {
 /// /sys/class/hwmon/hwmonN с name = thinkpad
 fn hwmon() -> Option<&'static Path> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    DIR.get_or_init(|| fs::read_dir("/sys/class/hwmon").ok()?.flatten().map(|e| e.path()).find(|p| fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "thinkpad"))).as_deref()
+    DIR.get_or_init(|| {
+        fs::read_dir("/sys/class/hwmon")
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| fs::read_to_string(p.join("name")).is_ok_and(|n| n.trim() == "thinkpad"))
+    })
+    .as_deref()
 }
 
 fn read_num(p: &Path) -> Option<f64> {
@@ -76,21 +82,39 @@ fn read_num(p: &Path) -> Option<f64> {
 
 /// tempN_input с подписью label («CPU», «GPU»); 0 — датчик не подключён
 fn temp_by_label(dir: &Path, label: &str) -> Option<f32> {
-    (1..=16).find(|i| fs::read_to_string(dir.join(format!("temp{i}_label"))).is_ok_and(|l| l.trim() == label)).and_then(|i| read_num(&dir.join(format!("temp{i}_input")))).map(|v| (v / 1000.0) as f32).filter(|v| *v > 0.0)
+    (1..=16)
+        .find(|i| {
+            fs::read_to_string(dir.join(format!("temp{i}_label"))).is_ok_and(|l| l.trim() == label)
+        })
+        .and_then(|i| read_num(&dir.join(format!("temp{i}_input"))))
+        .map(|v| (v / 1000.0) as f32)
+        .filter(|v| *v > 0.0)
 }
 
 fn config_path() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config"));
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config")
+        });
     base.join("thfn-gtk/curve.conf")
 }
 
 fn state_path() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp")).join("thfn-gtk.state")
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .join("thfn-gtk.state")
 }
 
 /// значение `key=…` из текста k=v
 fn kv<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    text.lines().find_map(|l| l.trim().split_once('=').filter(|(k, _)| k.trim() == key).map(|(_, v)| v.trim()))
+    text.lines().find_map(|l| {
+        l.trim()
+            .split_once('=')
+            .filter(|(k, _)| k.trim() == key)
+            .map(|(_, v)| v.trim())
+    })
 }
 
 /// curve.conf с полем enabled = on; остальные строки — как были (их пишет окно thfn-gtk)
@@ -100,7 +124,10 @@ fn with_enabled(text: &str, on: bool) -> String {
     let mut out: Vec<String> = text
         .lines()
         .map(|l| {
-            if l.trim().split_once('=').is_some_and(|(k, _)| k.trim() == "enabled") {
+            if l.trim()
+                .split_once('=')
+                .is_some_and(|(k, _)| k.trim() == "enabled")
+            {
                 found = true;
                 line.clone()
             } else {
@@ -134,7 +161,9 @@ fn set_level(level: &str) -> Result<(), String> {
 }
 
 fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 impl Fan {
@@ -145,7 +174,9 @@ impl Fan {
             return;
         };
         self.present = true;
-        self.level = kv(&text.replace(':', "="), "level").unwrap_or("").to_string();
+        self.level = kv(&text.replace(':', "="), "level")
+            .unwrap_or("")
+            .to_string();
         if let Some(dir) = hwmon() {
             self.cpu = temp_by_label(dir, "CPU");
             self.gpu = temp_by_label(dir, "GPU");
@@ -154,11 +185,19 @@ impl Fan {
             let sane = |v: f64| (v >= 0.0 && v <= RPM_SANE as f64).then_some(v as u32);
             self.rpm = read_num(&dir.join("fan1_input")).and_then(sane);
             self.rpm2 = read_num(&dir.join("fan2_input")).and_then(sane);
-            self.rpm_max = self.rpm_max.max(RPM_FULL).max(self.rpm.unwrap_or(0)).max(self.rpm2.unwrap_or(0)).min(RPM_SANE);
+            self.rpm_max = self
+                .rpm_max
+                .max(RPM_FULL)
+                .max(self.rpm.unwrap_or(0))
+                .max(self.rpm2.unwrap_or(0))
+                .min(RPM_SANE);
         }
         let conf = fs::read_to_string(config_path()).unwrap_or_default();
         self.curve = kv(&conf, "enabled") == Some("true");
-        let poll: u64 = kv(&conf, "poll").and_then(|v| v.parse().ok()).unwrap_or(2).max(1);
+        let poll: u64 = kv(&conf, "poll")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(2)
+            .max(1);
         // демон пишет состояние каждый опрос, даже когда кривая выключена; старое — его нет
         let state = fs::read_to_string(state_path()).unwrap_or_default();
         let ts: u64 = kv(&state, "ts").and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -167,14 +206,18 @@ impl Fan {
         if let Some(t) = self.temp() {
             self.h_temp.push(t);
         }
-        self.h_level.push(self.level_num().map_or(-1.0, |l| l as f32));
+        self.h_level
+            .push(self.level_num().map_or(-1.0, |l| l as f32));
         let pct = self.pct();
         self.h_pct.push(pct);
     }
 
     /// как сильно работают вентиляторы: быстрый из двух от самых больших оборотов, 0..1
     pub fn pct(&self) -> f32 {
-        self.rpm.max(self.rpm2).map_or(0.0, |r| r as f32 / self.rpm_max.max(1) as f32).min(1.0)
+        self.rpm
+            .max(self.rpm2)
+            .map_or(0.0, |r| r as f32 / self.rpm_max.max(1) as f32)
+            .min(1.0)
     }
 
     /// уровень 0…8 (8 — полные обороты); None — ведёт прошивка
@@ -221,7 +264,11 @@ impl Fan {
             eprintln!("fan: {e}");
         }
         // показать сразу, не дожидаясь тика (историю не трогаем)
-        let hist = (std::mem::take(&mut self.h_temp), std::mem::take(&mut self.h_level), std::mem::take(&mut self.h_pct));
+        let hist = (
+            std::mem::take(&mut self.h_temp),
+            std::mem::take(&mut self.h_level),
+            std::mem::take(&mut self.h_pct),
+        );
         self.sample();
         (self.h_temp, self.h_level, self.h_pct) = hist;
         if cell == CURVE {
@@ -232,8 +279,16 @@ impl Fan {
     /// шаг по шкале колесом (C без демона пропускаем)
     pub fn step(&mut self, up: bool) {
         let c = self.cell();
-        let next = if up { (c + 1).min(FULL) } else { c.saturating_sub(1) };
-        let next = if next == CURVE && !self.daemon { AUTO } else { next };
+        let next = if up {
+            (c + 1).min(FULL)
+        } else {
+            c.saturating_sub(1)
+        };
+        let next = if next == CURVE && !self.daemon {
+            AUTO
+        } else {
+            next
+        };
         self.apply(next);
     }
 }
@@ -252,7 +307,19 @@ fn rows(h: i32) -> [(i32, i32); CELLS] {
 /// клетка под указателем: y от верха дорожки высотой h (между строками — ближайшая)
 pub fn cell_at(y: f64, h: i32) -> usize {
     let y = y as i32;
-    rows(h).iter().enumerate().min_by_key(|(_, (top, ch))| if y < *top { top - y } else if y >= top + ch { y - top - ch + 1 } else { 0 }).map_or(AUTO, |(i, _)| i)
+    rows(h)
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, (top, ch))| {
+            if y < *top {
+                top - y
+            } else if y >= top + ch {
+                y - top - ch + 1
+            } else {
+                0
+            }
+        })
+        .map_or(AUTO, |(i, _)| i)
 }
 
 /// пиксельный ползунок снизу вверх, клетками, как громкость и микрофон: горит всё до выбранной.
@@ -261,17 +328,40 @@ fn slider(ui: &mut Ui, f: &Fan, r: R) {
     let t = ui.t;
     let track = R::new(r.x + 8, r.y + 8, r.w - 16, r.h - 16);
     let hov = ui.hover(track);
-    ui.cv.pxbox(r, &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true));
+    ui.cv.pxbox(
+        r,
+        &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true),
+    );
     let sel = f.cell();
     let lit = if hov { t.ember } else { t.red };
-    let empty = if hov { t.surface_hi } else { t.surface.lerp(t.border, 0.3) };
+    let empty = if hov {
+        t.surface_hi
+    } else {
+        t.surface.lerp(t.border, 0.3)
+    };
     let real = f.level_num().map_or(0, |l| l as usize + 2);
     for (i, (top, ch)) in rows(track.h).iter().enumerate() {
         let row = R::new(track.x, track.y + top, track.w, *ch);
         let off = i == CURVE && !f.daemon;
         let on = if sel == CURVE { i == CURVE } else { i <= sel };
-        let c = if f.critical && on { t.ember } else if on { lit } else if sel == CURVE && (AUTO + 1..=real).contains(&i) { lit.fade(0.4) } else if off { empty.fade(0.5) } else { empty };
-        let tc = if off { t.text_faint.fade(0.5) } else if i == sel { t.text } else { t.text_faint };
+        let c = if f.critical && on {
+            t.ember
+        } else if on {
+            lit
+        } else if sel == CURVE && (AUTO + 1..=real).contains(&i) {
+            lit.fade(0.4)
+        } else if off {
+            empty.fade(0.5)
+        } else {
+            empty
+        };
+        let tc = if off {
+            t.text_faint.fade(0.5)
+        } else if i == sel {
+            t.text
+        } else {
+            t.text_faint
+        };
         ui.text_in(PX, R::new(row.x, row.y, 12, row.h), NAMES[i], tc);
         ui.cv.fill(R::new(row.x + 16, row.y, row.w - 16, row.h), c);
     }
@@ -318,14 +408,36 @@ fn graph(ui: &mut Ui, f: &Fan, r: R) {
         }
         if l % 2 == 0 {
             ui.cv.fill(R::new(r.right(), y, 3, 1), t.border);
-            ui.text_right(PX, R::new(r.right() + 4, y - 9, AXIS_W - 4, 18), &format!("{}°", T_LO as i32 + l * 10), t.text_faint);
+            ui.text_right(
+                PX,
+                R::new(r.right() + 4, y - 9, AXIS_W - 4, 18),
+                &format!("{}°", T_LO as i32 + l * 10),
+                t.text_faint,
+            );
         }
     }
     let n = crate::sys::HIST;
-    let temp: Vec<f32> = f.h_temp.tail(n).iter().map(|v| if *v == 0.0 { -1.0 } else { (v - T_LO) / (T_HI - T_LO) }).collect();
+    let temp: Vec<f32> = f
+        .h_temp
+        .tail(n)
+        .iter()
+        .map(|v| {
+            if *v == 0.0 {
+                -1.0
+            } else {
+                (v - T_LO) / (T_HI - T_LO)
+            }
+        })
+        .collect();
     // недостающие в начале точки tail() добивает нулями: у уровня это «0», а не «нет данных»
     let empty = n.saturating_sub(f.h_level.v.len());
-    let lvl: Vec<f32> = f.h_level.tail(n).iter().enumerate().map(|(i, v)| if i < empty || *v < 0.0 { -1.0 } else { v / 8.0 }).collect();
+    let lvl: Vec<f32> = f
+        .h_level
+        .tail(n)
+        .iter()
+        .enumerate()
+        .map(|(i, v)| if i < empty || *v < 0.0 { -1.0 } else { v / 8.0 })
+        .collect();
     ui.cv.push_clip(g);
     line(ui, g, &temp, t.red);
     line(ui, g, &lvl, t.accent2);
@@ -352,7 +464,12 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     for (i, (label, val, hot)) in cols.iter().enumerate() {
         let c = R::new(gr.x + i as i32 * cw, y, cw, 18);
         ui.text_center(PX, c, label, t.text_faint);
-        ui.text_center(PX, R::new(c.x, y + 18, cw, 20), val, if *hot { t.ember } else { t.text });
+        ui.text_center(
+            PX,
+            R::new(c.x, y + 18, cw, 20),
+            val,
+            if *hot { t.ember } else { t.text },
+        );
     }
 }
 
@@ -363,7 +480,10 @@ mod tests {
     #[test]
     fn enabled_is_rewritten_in_place() {
         let conf = "# thfn-gtk\nenabled=false\ncurve=30:1,45:2\npoll=2\n";
-        assert_eq!(with_enabled(conf, true), "# thfn-gtk\nenabled=true\ncurve=30:1,45:2\npoll=2\n");
+        assert_eq!(
+            with_enabled(conf, true),
+            "# thfn-gtk\nenabled=true\ncurve=30:1,45:2\npoll=2\n"
+        );
         assert_eq!(with_enabled("", true), "enabled=true\n");
         assert_eq!(kv(conf, "curve"), Some("30:1,45:2"));
     }
@@ -386,7 +506,10 @@ mod tests {
 
     #[test]
     fn cells_follow_the_proc_level() {
-        let mut f = Fan { level: "auto".into(), ..Default::default() };
+        let mut f = Fan {
+            level: "auto".into(),
+            ..Default::default()
+        };
         assert_eq!(f.cell(), AUTO);
         f.level = "disengaged".into();
         assert_eq!(f.cell(), FULL);

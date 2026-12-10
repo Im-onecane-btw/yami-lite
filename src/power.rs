@@ -26,7 +26,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let r = R::new(16, 44 + i as i32 * 38, fr.w - 32, 32);
         let danger = i == ACTIONS.len() - 1;
         let cur = st.power_cur == i;
-        ui.button(r, text, icon, if danger { Tone::Danger } else { Tone::Plain }, false, true, Act::PowerDo(i));
+        ui.button(
+            r,
+            text,
+            icon,
+            if danger { Tone::Danger } else { Tone::Plain },
+            false,
+            true,
+            Act::PowerDo(i),
+        );
         if cur {
             ui.cv.outline(r, t.ember, 1);
         }
@@ -61,8 +69,12 @@ impl App {
         let n = ACTIONS.len();
         match e.keysym {
             Keysym::Escape => self.close_modal(),
-            Keysym::Down | Keysym::Right | Keysym::Tab => self.st.power_cur = (self.st.power_cur + 1) % n,
-            Keysym::Up | Keysym::Left | Keysym::ISO_Left_Tab => self.st.power_cur = (self.st.power_cur + n - 1) % n,
+            Keysym::Down | Keysym::Right | Keysym::Tab => {
+                self.st.power_cur = (self.st.power_cur + 1) % n
+            }
+            Keysym::Up | Keysym::Left | Keysym::ISO_Left_Tab => {
+                self.st.power_cur = (self.st.power_cur + n - 1) % n
+            }
             Keysym::Return | Keysym::KP_Enter | Keysym::space => {
                 let c = self.st.power_cur;
                 self.power_do(c);

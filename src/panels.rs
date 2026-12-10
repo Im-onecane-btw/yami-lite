@@ -35,37 +35,89 @@ impl App {
             // как в Vortex: без затемнения, щелчок мимо закрывает; бар не перекрывает (зона 0)
             self.mk_catcher_on(&out, Layer::Overlay);
             let (anchor, size, margin) = crate::clipboard::geometry(&self.st);
-            self.mk(SKind::Modal, &out, Layer::Overlay, "yami-clipboard", anchor, size, margin, 0, KeyboardInteractivity::Exclusive);
+            self.mk(
+                SKind::Modal,
+                &out,
+                Layer::Overlay,
+                "yami-clipboard",
+                anchor,
+                size,
+                margin,
+                0,
+                KeyboardInteractivity::Exclusive,
+            );
             return;
         }
         if m == Modal::Launcher {
             // как Spotlight: без затемнения, щелчок мимо закрывает; на четверти высоты сверху
             self.mk_catcher_on(&out, Layer::Overlay);
             let (x, y, saved) = self.launcher_place(&out);
-            let (anchor, margin) = if saved { (Anchor::TOP | Anchor::LEFT, (y, 0, 0, x)) } else { (Anchor::TOP, (y, 0, 0, 0)) };
-            let id = self.mk(SKind::Modal, &out, Layer::Overlay, "yami-launcher", anchor, (w, h + 12), margin, -1, KeyboardInteractivity::Exclusive);
+            let (anchor, margin) = if saved {
+                (Anchor::TOP | Anchor::LEFT, (y, 0, 0, x))
+            } else {
+                (Anchor::TOP, (y, 0, 0, 0))
+            };
+            let id = self.mk(
+                SKind::Modal,
+                &out,
+                Layer::Overlay,
+                "yami-launcher",
+                anchor,
+                (w, h + 12),
+                margin,
+                -1,
+                KeyboardInteractivity::Exclusive,
+            );
             if let Some(s) = self.surfs.get_mut(&id) {
                 s.margin = (x, y);
                 s.applied = (x, y);
-                s.anchor_side = if saved { "launcher-free".into() } else { "launcher".into() };
+                s.anchor_side = if saved {
+                    "launcher-free".into()
+                } else {
+                    "launcher".into()
+                };
             }
             return;
         }
-        self.mk(SKind::Dim, &out, Layer::Overlay, "yami-dim", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
-        self.mk(SKind::Modal, &out, Layer::Overlay, match m {
-            Modal::Power => "yami-power",
-            Modal::Reply => "yami-reply",
-            Modal::Walls | Modal::Launcher | Modal::Clipboard => "yami-walls",
-        }, Anchor::empty(), (w, h + 12), (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
+        self.mk(
+            SKind::Dim,
+            &out,
+            Layer::Overlay,
+            "yami-dim",
+            Anchor::all(),
+            (0, 0),
+            (0, 0, 0, 0),
+            -1,
+            KeyboardInteractivity::None,
+        );
+        self.mk(
+            SKind::Modal,
+            &out,
+            Layer::Overlay,
+            match m {
+                Modal::Power => "yami-power",
+                Modal::Reply => "yami-reply",
+                Modal::Walls | Modal::Launcher | Modal::Clipboard => "yami-walls",
+            },
+            Anchor::empty(),
+            (w, h + 12),
+            (0, 0, 0, 0),
+            -1,
+            KeyboardInteractivity::Exclusive,
+        );
     }
 
     /// тащим настройки за заголовок: окно открывается по центру (без якоря), при первом сдвиге
     /// получает якорь сверху слева и дальше едет полями. Заголовок не уходит за край экрана
     pub fn modal_drag(&mut self, sid: u32, dx: f64, dy: f64) {
-        let Some((w, h, out)) = self.surfs.get(&sid).map(|s| (s.w, s.h, s.output.clone())) else { return };
+        let Some((w, h, out)) = self.surfs.get(&sid).map(|s| (s.w, s.h, s.output.clone())) else {
+            return;
+        };
         let (ow, oh) = self.output_size(&out);
         let at = self.modal_at.filter(|m| m.0 == sid).map(|m| m.1);
-        let start = *self.mdrag.get_or_insert(at.unwrap_or(((ow - w) / 2, (oh - h) / 2)));
+        let start = *self
+            .mdrag
+            .get_or_insert(at.unwrap_or(((ow - w) / 2, (oh - h) / 2)));
         let nx = (start.0 + dx.round() as i32).clamp(80 - w, ow - 80);
         let ny = (start.1 + dy.round() as i32).clamp(0, (oh - 40).max(0));
         if at.is_none() {
@@ -97,7 +149,10 @@ impl App {
                 self.close_kind(&SKind::Catcher);
             }
         }
-        if std::mem::take(&mut self.st.walls_anchored) && self.st.menu.is_none() && self.st.popup.is_none() {
+        if std::mem::take(&mut self.st.walls_anchored)
+            && self.st.menu.is_none()
+            && self.st.popup.is_none()
+        {
             self.close_kind(&SKind::Catcher);
         }
         // код выбора обоев велик, а нужен изредка: через полминуты — из памяти. После
@@ -123,7 +178,14 @@ impl App {
         }
         let same = self.st.popup_is(kind);
         // панель уже открыта на другой вкладке: переключить на месте — размер у всех один
-        if !same && crate::control::is_tab(kind) && self.st.popup.as_ref().is_some_and(|p| crate::control::is_tab(p.kind) && p.out == out) {
+        if !same
+            && crate::control::is_tab(kind)
+            && self
+                .st
+                .popup
+                .as_ref()
+                .is_some_and(|p| crate::control::is_tab(p.kind) && p.out == out)
+        {
             self.switch_tab(kind);
             return;
         }
@@ -139,7 +201,10 @@ impl App {
             return;
         }
         self.close_modal();
-        self.st.popup = Some(Popup { kind, out: out.into() });
+        self.st.popup = Some(Popup {
+            kind,
+            out: out.into(),
+        });
         self.popup_opened(kind);
         let (w, h) = popups::size(kind, &self.st);
         let (ow, _) = self.output_size(out);
@@ -157,7 +222,17 @@ impl App {
                 crate::island::Edge::Top => ((ow - w) / 2, m),
                 crate::island::Edge::Bottom => ((ow - w) / 2, oh - m - h),
             };
-            let id = self.mk(SKind::Popup, out, self.bar_layer(), "yami-island", Anchor::TOP | Anchor::LEFT, (w, h), (y, 0, 0, x), -1, KeyboardInteractivity::OnDemand);
+            let id = self.mk(
+                SKind::Popup,
+                out,
+                self.bar_layer(),
+                "yami-island",
+                Anchor::TOP | Anchor::LEFT,
+                (w, h),
+                (y, 0, 0, x),
+                -1,
+                KeyboardInteractivity::OnDemand,
+            );
             if let Some(s) = self.surfs.get_mut(&id) {
                 s.anchor_side = "island".into();
             }
@@ -174,9 +249,22 @@ impl App {
         let (anchor, margin) = if low > 0 {
             (Anchor::BOTTOM | Anchor::LEFT, (0, 0, low + 6, x))
         } else {
-            (Anchor::TOP | Anchor::LEFT, ((self.bar_bottom(out) + 6 - 12).max(0), 0, 0, x))
+            (
+                Anchor::TOP | Anchor::LEFT,
+                ((self.bar_bottom(out) + 6 - 12).max(0), 0, 0, x),
+            )
         };
-        let id = self.mk(SKind::Popup, out, layer, "yami-popup", anchor, (w, h + 12), margin, -1, kb);
+        let id = self.mk(
+            SKind::Popup,
+            out,
+            layer,
+            "yami-popup",
+            anchor,
+            (w, h + 12),
+            margin,
+            -1,
+            kb,
+        );
         if low > 0 {
             // верх поверхности на мониторе: от него меню трея во всплывашке ищет свою строку
             let (_, oh) = self.output_size(out);
@@ -222,14 +310,24 @@ impl App {
 
     /// вкладка панели управления: окно то же, меняется только содержимое
     pub fn switch_tab(&mut self, kind: &'static str) {
-        let Some(p) = self.st.popup.as_mut() else { return };
+        let Some(p) = self.st.popup.as_mut() else {
+            return;
+        };
         if p.kind == kind || !crate::control::is_tab(p.kind) {
             return;
         }
         p.kind = kind;
         // на калькуляторе клавиатура — его сразу, на остальных — по щелчку
-        let kb = if kind == "calc" { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
-        for s in self.surfs.values_mut().filter(|s| s.kind == SKind::Popup && !s.closing) {
+        let kb = if kind == "calc" {
+            KeyboardInteractivity::Exclusive
+        } else {
+            KeyboardInteractivity::OnDemand
+        };
+        for s in self
+            .surfs
+            .values_mut()
+            .filter(|s| s.kind == SKind::Popup && !s.closing)
+        {
             s.layer.set_keyboard_interactivity(kb);
             s.layer.commit();
         }
@@ -295,13 +393,32 @@ impl App {
     /// ловец на своём слое: над полноэкранным окном — Overlay, как и всплывашка
     pub fn mk_catcher_on(&mut self, out: &str, layer: Layer) {
         if self.find(&SKind::Catcher).is_empty() {
-            let id = self.mk(SKind::Catcher, out, layer, "yami-catch", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
+            let id = self.mk(
+                SKind::Catcher,
+                out,
+                layer,
+                "yami-catch",
+                Anchor::all(),
+                (0, 0),
+                (0, 0, 0, 0),
+                -1,
+                KeyboardInteractivity::None,
+            );
             // ловит всё, кроме самого бара: бар живой, а поля вокруг плавающего — нет
             let (w, h) = self.output_size(out);
             let mut rs = vec![R::new(0, 0, w, h)];
             // поверхность бара как она есть (сверху, снизу, сбоку — островок): вокруг неё четыре куска
-            if let Some(b) = self.find_on(&SKind::Bar, out).and_then(|id| self.surfs.get(&id)).map(|s| R::new(s.margin.0, s.margin.1, s.w, s.h)) {
-                rs = vec![R::new(0, 0, w, b.y), R::new(0, b.y, b.x, b.h), R::new(b.right(), b.y, w - b.right(), b.h), R::new(0, b.bottom(), w, h - b.bottom())];
+            if let Some(b) = self
+                .find_on(&SKind::Bar, out)
+                .and_then(|id| self.surfs.get(&id))
+                .map(|s| R::new(s.margin.0, s.margin.1, s.w, s.h))
+            {
+                rs = vec![
+                    R::new(0, 0, w, b.y),
+                    R::new(0, b.y, b.x, b.h),
+                    R::new(b.right(), b.y, w - b.right(), b.h),
+                    R::new(0, b.bottom(), w, h - b.bottom()),
+                ];
                 rs.retain(|r| r.w > 0 && r.h > 0);
             }
             if let Some(s) = self.surfs.get_mut(&id) {
@@ -324,7 +441,17 @@ impl App {
         m.last = Some((w, h));
         self.st.menu = Some(m);
         self.mk_catcher(&out);
-        self.mk(SKind::Menu, &out, Layer::Overlay, "yami-menu", Anchor::TOP | Anchor::LEFT, (w, h + 4), (y, 0, 0, x), -1, KeyboardInteractivity::OnDemand);
+        self.mk(
+            SKind::Menu,
+            &out,
+            Layer::Overlay,
+            "yami-menu",
+            Anchor::TOP | Anchor::LEFT,
+            (w, h + 4),
+            (y, 0, 0, x),
+            -1,
+            KeyboardInteractivity::OnDemand,
+        );
     }
     pub fn close_menu(&mut self) {
         if self.st.menu.take().is_some() {

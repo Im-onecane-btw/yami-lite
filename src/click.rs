@@ -14,7 +14,9 @@ impl App {
     /// откуда открывать всплывашку: центр зоны в координатах монитора
     fn anchor(&self, sid: u32, zone: R) -> (String, i32, i32) {
         let s = self.surfs.get(&sid);
-        let out = s.map(|s| s.output.clone()).unwrap_or_else(|| self.focus_out());
+        let out = s
+            .map(|s| s.output.clone())
+            .unwrap_or_else(|| self.focus_out());
         let (mx, my) = s.map(|s| s.margin).unwrap_or((0, 0));
         (out, mx + zone.x + zone.w / 2, my + zone.bottom())
     }
@@ -39,6 +41,16 @@ impl App {
             Act::SwGo => return self.sw_go(),
             Act::SwLap => return self.sw_lap(),
             Act::TimerGo(id) => return self.timer_go(*id),
+            Act::JobRow(_)
+            | Act::JobFocus(_)
+            | Act::JobStop(_)
+            | Act::JobOpen(_)
+            | Act::JobDismiss(_)
+            | Act::JobsClear
+            | Act::JobTimerDel(_) => {
+                self.job_click(&a);
+                return;
+            }
             Act::TimerReset(id) => return self.timer_reset(*id),
             Act::TimerTest(id) => {
                 crate::sound::chime(self.timer_volume(*id));
@@ -46,7 +58,11 @@ impl App {
             }
             Act::NotesCheck(id, line) => return self.notes_check(*id, *line),
             Act::NotesBody(id) => {
-                let (x, y) = self.ptr.filter(|p| p.0 == sid).map(|p| (p.1 as i32, p.2 as i32)).unwrap_or((zone.x, zone.y));
+                let (x, y) = self
+                    .ptr
+                    .filter(|p| p.0 == sid)
+                    .map(|p| (p.1 as i32, p.2 as i32))
+                    .unwrap_or((zone.x, zone.y));
                 return self.notes_click(*id, x, y);
             }
             _ => {}
@@ -78,10 +94,24 @@ impl App {
         // ПКМ по бару: окна, трей и замок приватности — свои меню, в остальном месте — панель
         // управления
         // у островка правый щелчок — как левый (раскрыть), без старой панели
-        if kind == Some(SKind::Bar) && button == RMB && !crate::island::on(&self.st.set) && !matches!(a, Act::Task(_) | Act::Tray(_) | Act::Popup("hidden") | Act::Popup("tray")) {
+        if kind == Some(SKind::Bar)
+            && button == RMB
+            && !crate::island::on(&self.st.set)
+            && !matches!(
+                a,
+                Act::Task(_) | Act::Tray(_) | Act::Popup("hidden") | Act::Popup("tray")
+            )
+        {
             let (mx, _) = self.surfs.get(&sid).map(|s| s.margin).unwrap_or((0, 0));
-            let px = self.ptr.filter(|p| p.0 == sid).map_or(zone.x + zone.w / 2, |p| p.1 as i32);
-            let py = if crate::bar::low(&self.st.set) { ay } else { self.bar_bottom(&out) + 2 };
+            let px = self
+                .ptr
+                .filter(|p| p.0 == sid)
+                .map_or(zone.x + zone.w / 2, |p| p.1 as i32);
+            let py = if crate::bar::low(&self.st.set) {
+                ay
+            } else {
+                self.bar_bottom(&out) + 2
+            };
             let _ = py;
             self.toggle_control(&out, mx + px);
             return;
@@ -99,13 +129,20 @@ impl App {
             Act::WallsUp => self.walls_up(),
             Act::WallsHere => self.walls_here(),
             Act::WallsSort => {
-                self.st.set.walls_sort = if self.st.set.walls_sort == "name" { "new" } else { "name" }.into();
+                self.st.set.walls_sort = if self.st.set.walls_sort == "name" {
+                    "new"
+                } else {
+                    "name"
+                }
+                .into();
                 let d = self.st.walls.dir.clone();
                 self.walls_go(d);
             }
             // ── бар ─────────────────────────────────────────────────────────
             // своя команда (fuzzel, rofi…) — она; без неё — встроенный лаунчер
-            Act::Launcher | Act::DockLauncher if self.st.set.launcher_cmd.trim().is_empty() => self.launcher_toggle(),
+            Act::Launcher | Act::DockLauncher if self.st.set.launcher_cmd.trim().is_empty() => {
+                self.launcher_toggle()
+            }
             Act::Launcher | Act::DockLauncher => App::sh(&self.st.set.launcher_cmd.clone()),
             Act::LaunchRow(i) => self.launcher_click(i),
             Act::ClipCard(i) => self.clip_copy(i),
@@ -159,17 +196,33 @@ impl App {
                 _ => self.st.wm.toggle_minimize(id),
             },
             Act::Tray(svc) => {
-                let Some(it) = self.st.tray.iter().find(|t| t.service == svc) else { return };
-                let (bus, path, menu, is_menu) = (it.bus.clone(), it.path.clone(), it.menu.clone(), it.is_menu);
+                let Some(it) = self.st.tray.iter().find(|t| t.service == svc) else {
+                    return;
+                };
+                let (bus, path, menu, is_menu) =
+                    (it.bus.clone(), it.path.clone(), it.menu.clone(), it.is_menu);
                 // меню программы: под значком в баре или под её строкой во всплывашке трея
                 // раскрытый островок — тоже всплывашка, но меню у него под полосой, как у бара
                 let in_popup = kind == Some(SKind::Popup) && !self.st.popup_is("island");
                 // из списка трея — меню над курсором; из бара — под баром (над нижним)
-                let at_ptr = self.ptr.filter(|p| p.0 == sid).zip(self.surfs.get(&sid)).map(|(p, s)| (s.margin.0 + p.1 as i32, s.margin.1 + p.2 as i32));
+                let at_ptr = self
+                    .ptr
+                    .filter(|p| p.0 == sid)
+                    .zip(self.surfs.get(&sid))
+                    .map(|(p, s)| (s.margin.0 + p.1 as i32, s.margin.1 + p.2 as i32));
                 self.tray_anchor = Some(match (in_popup, at_ptr) {
                     (true, Some((px, py))) => (out.clone(), px - 12, py - 4, true),
                     (true, None) => (out.clone(), ax - zone.w / 2 + 8, ay - zone.h, true),
-                    _ => (out.clone(), ax - 20, if crate::bar::low(&self.st.set) { ay } else { self.bar_bottom(&out) + 2 }, false),
+                    _ => (
+                        out.clone(),
+                        ax - 20,
+                        if crate::bar::low(&self.st.set) {
+                            ay
+                        } else {
+                            self.bar_bottom(&out) + 2
+                        },
+                        false,
+                    ),
                 });
                 if button == RMB || (button == LMB && is_menu) {
                     if !menu.is_empty() {
@@ -178,7 +231,17 @@ impl App {
                         crate::dbus::tray_call(&bus, &path, "ContextMenu", ax, ay);
                     }
                 } else {
-                    crate::dbus::tray_call(&bus, &path, if button == MMB { "SecondaryActivate" } else { "Activate" }, ax, ay);
+                    crate::dbus::tray_call(
+                        &bus,
+                        &path,
+                        if button == MMB {
+                            "SecondaryActivate"
+                        } else {
+                            "Activate"
+                        },
+                        ax,
+                        ay,
+                    );
                     // программа открыла окно: всплывашка трея своё сделала
                     if in_popup {
                         self.close_popup();
@@ -192,7 +255,12 @@ impl App {
                 // музыка: ПКМ — пауза/играть, СКМ — следующий трек
                 ("media", RMB) => self.media_ctl("play-pause"),
                 ("media", MMB) => self.media_ctl("next"),
-                ("net", RMB) | ("bt", RMB) => App::spawn(&[if k == "net" { "nm-connection-editor" } else { "blueman-manager" }.into()]),
+                ("net", RMB) | ("bt", RMB) => App::spawn(&[if k == "net" {
+                    "nm-connection-editor"
+                } else {
+                    "blueman-manager"
+                }
+                .into()]),
                 ("cal", RMB) => {
                     self.st.set.dnd = !self.st.set.dnd;
                     self.settings_changed();
@@ -214,10 +282,20 @@ impl App {
             // ── меню ────────────────────────────────────────────────────────
             // ПКМ по программе в списке трея (из островка) — её меню, как ПКМ по значку
             Act::Menu(i) if button == RMB && self.menu_tray_svc(i).is_some() => {
-                let Some(svc) = self.menu_tray_svc(i) else { return };
-                let Some(it) = self.st.tray.iter().find(|t| t.service == svc) else { return };
+                let Some(svc) = self.menu_tray_svc(i) else {
+                    return;
+                };
+                let Some(it) = self.st.tray.iter().find(|t| t.service == svc) else {
+                    return;
+                };
                 let (bus, path, menu) = (it.bus.clone(), it.path.clone(), it.menu.clone());
-                let at = self.ptr.filter(|p| p.0 == sid).zip(self.surfs.get(&sid)).map_or((ax, ay), |(p, s)| (s.margin.0 + p.1 as i32, s.margin.1 + p.2 as i32));
+                let at = self
+                    .ptr
+                    .filter(|p| p.0 == sid)
+                    .zip(self.surfs.get(&sid))
+                    .map_or((ax, ay), |(p, s)| {
+                        (s.margin.0 + p.1 as i32, s.margin.1 + p.2 as i32)
+                    });
                 // меню программы — под курсором, на месте строки: курсор сразу на нём
                 self.tray_anchor = Some((out.clone(), at.0 - 12, at.1 - 10, false));
                 // меню программы встанет подуровнем списка («назад» — к списку); без своего меню у
@@ -232,6 +310,7 @@ impl App {
             }
             Act::Menu(i) => self.menu_pick(i),
             Act::MenuBack => self.menu_pick(0),
+            Act::MenuChip(i, j) => self.menu_chip(i, j),
             // ── всплывашки ──────────────────────────────────────────────────
             Act::CalMonth(d) => {
                 self.st.cal_month = if d == 0 { 0 } else { self.st.cal_month + d };
@@ -241,7 +320,11 @@ impl App {
                 }
             }
             Act::CalDay(day) => {
-                self.st.cal_pick = if self.st.cal_pick == Some(day) { None } else { Some(day) };
+                self.st.cal_pick = if self.st.cal_pick == Some(day) {
+                    None
+                } else {
+                    Some(day)
+                };
             }
             Act::VolSlider | Act::MicSlider | Act::AppVol(_) => {}
             Act::VolMute => audio::toggle_mute(),
@@ -253,7 +336,8 @@ impl App {
             // сразу на экране и в списке плееров (из него собирается показанный), плеер подтвердит
             // своей строкой
             Act::MediaRepeat => {
-                let rep: String = crate::media::repeat_next(&self.st.media.inst, &self.st.media.repeat).into();
+                let rep: String =
+                    crate::media::repeat_next(&self.st.media.inst, &self.st.media.repeat).into();
                 self.media_patch(|m| m.repeat = rep.clone());
             }
             Act::MediaShuffle => {
@@ -265,7 +349,15 @@ impl App {
             // шапка всплывашки музыки: ЛКМ — следующий плеер, ПКМ — прошлый
             Act::MediaFocus => self.ovmedia_focus(),
             Act::MediaPlayer => self.media_step(if button == RMB { -1 } else { 1 }),
-            Act::Wifi(on) => net::wifi_cmd(vec!["radio".into(), "wifi".into(), if on { "on" } else { "off" }.into()], self.tx.clone(), self.st.net.clone()),
+            Act::Wifi(on) => net::wifi_cmd(
+                vec![
+                    "radio".into(),
+                    "wifi".into(),
+                    if on { "on" } else { "off" }.into(),
+                ],
+                self.tx.clone(),
+                self.st.net.clone(),
+            ),
             Act::WifiNet(ssid) => self.wifi_connect(&ssid),
             Act::WifiRescan => {
                 let tx = self.tx.clone();
@@ -283,17 +375,25 @@ impl App {
             }
             Act::BtPower(on) => net::bt_power(&self.st.bt.adapter.clone(), on, self.tx.clone()),
             Act::BtDev(path) => {
-                let Some(d) = self.st.bt.devices.iter().find(|d| d.path == path).cloned() else { return };
+                let Some(d) = self.st.bt.devices.iter().find(|d| d.path == path).cloned() else {
+                    return;
+                };
                 self.st.bt.busy = path;
                 net::bt_toggle_dev(d, self.tx.clone(), self.st.bt.clone());
             }
             Act::BtOpen(path) => {
                 // свернул — список остаётся там, куда его докрутило раскрытое
                 self.st.bt_scroll = self.st.bt_shown.get();
-                self.st.bt_open = if self.st.bt_open == path { String::new() } else { path };
+                self.st.bt_open = if self.st.bt_open == path {
+                    String::new()
+                } else {
+                    path
+                };
             }
             Act::BtTrust(path) => {
-                let Some(d) = self.st.bt.devices.iter().find(|d| d.path == path).cloned() else { return };
+                let Some(d) = self.st.bt.devices.iter().find(|d| d.path == path).cloned() else {
+                    return;
+                };
                 let on = !d.trusted;
                 net::bt_trust(d, on, self.tx.clone());
             }
@@ -306,7 +406,9 @@ impl App {
                 self.settings_changed();
             }
             Act::BtForget(path) => {
-                let Some(d) = self.st.bt.devices.iter().find(|d| d.path == path).cloned() else { return };
+                let Some(d) = self.st.bt.devices.iter().find(|d| d.path == path).cloned() else {
+                    return;
+                };
                 self.st.bt_open.clear();
                 net::bt_remove(&self.st.bt.adapter.clone(), d, self.tx.clone());
             }
@@ -316,7 +418,14 @@ impl App {
                 self.settings_changed();
             }
             Act::NotifClear => {
-                for id in self.st.notifs.history.iter().map(|n| n.id).collect::<Vec<_>>() {
+                for id in self
+                    .st
+                    .notifs
+                    .history
+                    .iter()
+                    .map(|n| n.id)
+                    .collect::<Vec<_>>()
+                {
                     crate::dbus::notif_closed(id, 2);
                 }
                 self.st.notifs.history.clear();
@@ -333,7 +442,10 @@ impl App {
             }
             Act::NotifAct(id, key) if key == "inline-reply" => self.reply_open(id),
             Act::NotifAct(id, key) => {
-                crate::dbus::notif_action(id, &key);
+                // своё уведомление скриншота: открыть снимок или его папку
+                if !self.own_note_action(id, &key) {
+                    crate::dbus::notif_action(id, &key);
+                }
                 self.st.notifs.remove(id, false);
                 crate::dbus::notif_closed(id, 2);
                 self.sync_notifs();
@@ -375,18 +487,46 @@ impl App {
 
     pub fn on_wheel(&mut self, a: Act, d: i32) {
         let up = d < 0;
+        // режим расстановки: колесо над виджетом — его размер
+        if let Act::WDrag(id) | Act::WMenu(id) = a {
+            if let Some(w) = self.st.set.widget_mut(id) {
+                let n = crate::widgets::next_size(w, d);
+                if n != w.size {
+                    w.size = n;
+                    w.w = 0;
+                    w.h = 0;
+                    self.settings_changed();
+                }
+            }
+            return;
+        }
         // большой вид уведомлений островка: колесо листает карточки
-        if self.st.popup_is("island") && self.st.island.big.as_ref().is_some_and(|b| b.kind == "notifs" && !b.back) {
+        if self.st.popup_is("island")
+            && self
+                .st
+                .island
+                .big
+                .as_ref()
+                .is_some_and(|b| b.kind == "notifs" && !b.back)
+        {
             let n = self.st.notifs.history.len();
             let s = &mut self.st.island.notif_skip;
-            *s = if up { s.saturating_sub(1) } else { (*s + 1).min(n.saturating_sub(1)) };
+            *s = if up {
+                s.saturating_sub(1)
+            } else {
+                (*s + 1).min(n.saturating_sub(1))
+            };
             self.dirty(&SKind::Popup);
             return;
         }
         match a {
-            Act::Popup("sound" | "media") | Act::VolSlider | Act::VolMute => audio::step_volume(if up { 1 } else { -1 }),
-            Act::CtlBright => self.ctl_brightness(self.st.leds.bright.unwrap_or(0.5) + if up { 0.05 } else { -0.05 }),
-            Act::CtlVol => self.ctl_volume((self.st.audio.volume + if up { 0.05 } else { -0.05 }).clamp(0.0, 1.0)),
+            Act::Popup("sound" | "media") | Act::VolSlider | Act::VolMute => {
+                audio::step_volume(if up { 1 } else { -1 })
+            }
+            Act::CtlBright => self
+                .ctl_brightness(self.st.leds.bright.unwrap_or(0.5) + if up { 0.05 } else { -0.05 }),
+            Act::CtlVol => self
+                .ctl_volume((self.st.audio.volume + if up { 0.05 } else { -0.05 }).clamp(0.0, 1.0)),
             Act::Popup("fan") | Act::FanLevel => {
                 self.st.fan.step(up);
                 self.dirty(&SKind::Popup);
@@ -412,43 +552,76 @@ impl App {
             Act::WatchTime => self.timer_wheel(crate::timer::TAB, up),
             Act::CalcList | Act::CalcHist(_) => self.calc_scroll(up),
             Act::LaunchList | Act::LaunchRow(_) => self.launcher_scroll(up),
-            Act::ClipList | Act::ClipCard(_) | Act::ClipPin(_) | Act::ClipDel(_) => self.clip_scroll(up),
+            Act::ClipList | Act::ClipCard(_) | Act::ClipPin(_) | Act::ClipDel(_) => {
+                self.clip_scroll(up)
+            }
             // уведомления в календаре: колесо над списком или карточкой
             Act::NotifList | Act::NotifClick(_) | Act::NotifDel(_) if self.st.popup_is("cal") => {
                 let max = self.st.notif_scroll_max.get();
-                self.st.notif_scroll = (self.st.notif_scroll.min(max) + if up { -40 } else { 40 }).clamp(0, max);
+                self.st.notif_scroll =
+                    (self.st.notif_scroll.min(max) + if up { -40 } else { 40 }).clamp(0, max);
                 self.dirty(&SKind::Popup);
             }
             Act::NotesBody(id) => {
-                let h = self.surfs.values().find(|s| s.kind == SKind::Widget(id)).map_or(300, |s| s.h);
+                let h = self
+                    .surfs
+                    .values()
+                    .find(|s| s.kind == SKind::Widget(id))
+                    .map_or(300, |s| s.h);
                 self.notes_scroll(id, up, h - 40);
             }
             // колонки bluetooth: колесо над колонкой или её строкой листает её
-            Act::BtList(_) | Act::BtOpen(_) | Act::BtDev(_) | Act::BtTrust(_) | Act::BtForget(_) => {
+            Act::BtList(_)
+            | Act::BtOpen(_)
+            | Act::BtDev(_)
+            | Act::BtTrust(_)
+            | Act::BtForget(_) => {
                 let mine = match &a {
                     Act::BtList(m) => *m,
-                    Act::BtOpen(p) | Act::BtDev(p) | Act::BtTrust(p) | Act::BtForget(p) => self.st.bt.devices.iter().find(|d| &d.path == p).is_none_or(|d| d.paired),
+                    Act::BtOpen(p) | Act::BtDev(p) | Act::BtTrust(p) | Act::BtForget(p) => self
+                        .st
+                        .bt
+                        .devices
+                        .iter()
+                        .find(|d| &d.path == p)
+                        .is_none_or(|d| d.paired),
                     _ => true,
                 };
                 let k = if mine { 0 } else { 1 };
                 let max = self.st.bt_scroll_max.get()[k];
                 // от того, что видно: раскрытое могло докрутить список в кадре
-                self.st.bt_scroll[k] = (self.st.bt_shown.get()[k] + if up { -1 } else { 1 }).clamp(0, max);
+                self.st.bt_scroll[k] =
+                    (self.st.bt_shown.get()[k] + if up { -1 } else { 1 }).clamp(0, max);
                 self.dirty(&SKind::Popup);
             }
             Act::CtlTab(_) => {
-                if let Some(k) = self.st.popup.as_ref().map(|p| crate::control::tab_step(p.kind, up)) {
+                if let Some(k) = self
+                    .st
+                    .popup
+                    .as_ref()
+                    .map(|p| crate::control::tab_step(p.kind, up))
+                {
                     self.switch_tab(k);
                 }
             }
-            Act::Kb => self.st.wm.kb(if up { crate::wm::Kb::Prev } else { crate::wm::Kb::Next }),
+            Act::Kb => self.st.wm.kb(if up {
+                crate::wm::Kb::Prev
+            } else {
+                crate::wm::Kb::Next
+            }),
             Act::CalMonth(_) | Act::Popup("cal") => {
                 self.st.cal_month += if up { -1 } else { 1 };
                 self.dirty(&SKind::Popup);
             }
             Act::Tray(svc) => {
                 if let Some(it) = self.st.tray.iter().find(|t| t.service == svc) {
-                    crate::dbus::tray_call(&it.bus, &it.path, "Scroll", if up { -120 } else { 120 }, 0);
+                    crate::dbus::tray_call(
+                        &it.bus,
+                        &it.path,
+                        "Scroll",
+                        if up { -120 } else { 120 },
+                        0,
+                    );
                 }
             }
             Act::SSlider(key, from, to, seg) => {
@@ -471,7 +644,9 @@ impl App {
             App::spawn(&[g.to_string()]);
             return true;
         }
-        let Some(bin) = tui.iter().find(|b| crate::proc::which(b)) else { return false };
+        let Some(bin) = tui.iter().find(|b| crate::proc::which(b)) else {
+            return false;
+        };
         let term = crate::proc::term();
         let mut v = vec![term.clone()];
         if !term.ends_with("kitty") {
@@ -488,4 +663,3 @@ impl App {
         }
     }
 }
-

@@ -3,8 +3,8 @@
 //! принимает клавиши шелл (src/launcher.rs), здесь — только что показать и что сделать.
 
 pub mod base;
-pub mod http;
 pub mod editor;
+pub mod http;
 pub mod matcher;
 
 pub mod apps;
@@ -20,7 +20,14 @@ pub use base::{Action, Config, Icon, Item, Provider, Spawn, Waker};
 /// (`dedup`). Ошибки разбора секций — строками, остальные провайдеры работают.
 pub fn providers(config: &Config) -> (Vec<Box<dyn Provider>>, Vec<String>) {
     type Ctor = fn(&Config) -> Result<Option<Box<dyn Provider>>, String>;
-    let all: &[Ctor] = &[calc::from_config, convert::from_config, translate::from_config, apps::from_config, power::from_config, shell::from_config];
+    let all: &[Ctor] = &[
+        calc::from_config,
+        convert::from_config,
+        translate::from_config,
+        apps::from_config,
+        power::from_config,
+        shell::from_config,
+    ];
     let (mut providers, mut errors) = (Vec::new(), Vec::new());
     for ctor in all {
         match ctor(config) {
@@ -40,6 +47,9 @@ mod tests {
         let (providers, errors) = super::providers(&config);
         assert!(errors.is_empty(), "{errors:?}");
         let ids: Vec<&str> = providers.iter().map(|p| p.id()).collect();
-        assert_eq!(ids, ["calc", "convert", "translate", "apps", "power", "shell"]);
+        assert_eq!(
+            ids,
+            ["calc", "convert", "translate", "apps", "power", "shell"]
+        );
     }
 }

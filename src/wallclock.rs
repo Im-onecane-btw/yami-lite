@@ -39,7 +39,11 @@ pub const MIN: (i32, i32) = (140, 90);
 
 /// виджет часов за объектом, если он включён
 pub fn widget(st: &State) -> Option<&Widget> {
-    st.set.widgets.iter().find(|w| w.kind == "wallclock" && w.on).filter(|_| !st.locked)
+    st.set
+        .widgets
+        .iter()
+        .find(|w| w.kind == "wallclock" && w.on)
+        .filter(|_| !st.locked)
 }
 
 pub fn on(st: &State) -> bool {
@@ -112,7 +116,10 @@ pub fn frame_size(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
         return (w.w.max(MIN.0), w.h.max(MIN.1));
     }
     let fc = preset(w);
-    (f.width(fc, row_tpl(w)) + 2 * PAD, f.line(fc) + info_h(w, f) + 2 * PAD)
+    (
+        f.width(fc, row_tpl(w)) + 2 * PAD,
+        f.line(fc) + info_h(w, f) + 2 * PAD,
+    )
 }
 
 /// раскладка цифр в рамке W×H
@@ -136,9 +143,17 @@ pub fn lay(w: &Widget, f: &mut crate::font::Fonts, fw: i32, fh: i32) -> Lay {
     // растеризации огромных глифов на каждое движение мыши
     let base = crate::font::px(24);
     let n = stack_n(w);
-    let (w4, w2, lh) = (f.width(base, row_tpl(w)) as f32 / 24.0, f.width(base, "00") as f32 / 24.0, f.line(base) as f32 / 24.0);
+    let (w4, w2, lh) = (
+        f.width(base, row_tpl(w)) as f32 / 24.0,
+        f.width(base, "00") as f32 / 24.0,
+        f.line(base) as f32 / 24.0,
+    );
     let fit = |stacked: bool| -> u16 {
-        let (kw, kh) = if stacked { (w2, n as f32 * lh) } else { (w4, lh) };
+        let (kw, kh) = if stacked {
+            (w2, n as f32 * lh)
+        } else {
+            (w4, lh)
+        };
         // запас на округление ширины глифов в крупном кегле
         let n = (aw as f32 / kw).min(ah as f32 / kh) * 0.97;
         ((n / 24.0).floor() as i32 * 24).clamp(24, 480) as u16
@@ -146,10 +161,20 @@ pub fn lay(w: &Widget, f: &mut crate::font::Fonts, fw: i32, fh: i32) -> Lay {
     let (row, col) = (fit(false), fit(true));
     let stacked = col > row;
     let face = crate::font::px(row.max(col));
-    let dig_h = if stacked { n * f.line(face) } else { f.line(face) };
+    let dig_h = if stacked {
+        n * f.line(face)
+    } else {
+        f.line(face)
+    };
     let content = info + dig_h;
     let top = ((fh - content) / 2).max(PAD);
-    Lay { face, stacked, dig_y: top + info, dig_h, top }
+    Lay {
+        face,
+        stacked,
+        dig_y: top + info,
+        dig_h,
+        top,
+    }
 }
 
 /// прежние настройки «больших часов» — в виджет, один раз
@@ -160,7 +185,11 @@ pub fn migrate(s: &mut Settings) {
     if s.wclock && !s.widgets.iter().any(|w| w.kind == "wallclock") {
         let id = s.next_widget_id();
         let mut w = Widget::new(id, "wallclock");
-        w.size = if SIZES.iter().any(|x| x.0 == s.wclock_size) { s.wclock_size.clone() } else { "m".into() };
+        w.size = if SIZES.iter().any(|x| x.0 == s.wclock_size) {
+            s.wclock_size.clone()
+        } else {
+            "m".into()
+        };
         w.date = s.wclock_date;
         w.weather = s.wclock_weather;
         w.seconds = s.wclock_seconds;
@@ -171,7 +200,16 @@ pub fn migrate(s: &mut Settings) {
 
 /// место часов w×h на мониторе ow×oh: по карте объекта (cutout::occlusion, уровень 2) — где он
 /// закрывает около четверти часов, и больше снизу, чем сверху. Верх часов — не выше бара
-fn place(st: &State, ow: i32, oh: i32, w: i32, h: i32, top: i32, dig_y: i32, digits: i32) -> (i32, i32) {
+fn place(
+    st: &State,
+    ow: i32,
+    oh: i32,
+    w: i32,
+    h: i32,
+    top: i32,
+    dig_y: i32,
+    digits: i32,
+) -> (i32, i32) {
     let fallback = ((ow - w) / 2, top + oh / 10);
     let (occ, cols) = crate::cutout::occlusion(st, ow, oh);
     if occ.is_empty() || cols <= 0 {
@@ -190,10 +228,19 @@ fn place(st: &State, ow: i32, oh: i32, w: i32, h: i32, top: i32, dig_y: i32, dig
         }
     }
     let area = |x0: i32, y0: i32, x1: i32, y1: i32| -> f32 {
-        let (x0, y0) = ((x0 / cell).clamp(0, cols) as usize, (y0 / cell).clamp(0, rows) as usize);
-        let (x1, y1) = ((x1 / cell).clamp(0, cols) as usize, (y1 / cell).clamp(0, rows) as usize);
+        let (x0, y0) = (
+            (x0 / cell).clamp(0, cols) as usize,
+            (y0 / cell).clamp(0, rows) as usize,
+        );
+        let (x1, y1) = (
+            (x1 / cell).clamp(0, cols) as usize,
+            (y1 / cell).clamp(0, rows) as usize,
+        );
         let n = ((x1 - x0) * (y1 - y0)).max(1) as f32;
-        (sum[y1 * stride + x1] + sum[y0 * stride + x0] - sum[y0 * stride + x1] - sum[y1 * stride + x0]) as f32 / n
+        (sum[y1 * stride + x1] + sum[y0 * stride + x0]
+            - sum[y0 * stride + x1]
+            - sum[y1 * stride + x0]) as f32
+            / n
     };
     let mut best = (f32::MIN, fallback);
     let (ymin, ymax) = (top + 24, (oh * 2 / 3 - h).max(top + 24));
@@ -208,8 +255,22 @@ fn place(st: &State, ow: i32, oh: i32, w: i32, h: i32, top: i32, dig_y: i32, dig
             let down = area(x, dy + digits / 2, x + w, dy + digits);
             // ни одна цифра не скрыта больше чем наполовину: «11:23» не должно читаться как «1:23»
             let slot = (w - 2 * PAD) / 5;
-            let worst = [0, 1, 3, 4].iter().map(|&i| area(x + PAD + i * slot, dy, x + PAD + (i + 1) * slot, dy + digits)).fold(0.0f32, f32::max);
-            let score = -line * 6.0 - (up - 0.08).max(0.0) * 3.0 - (down - 0.35).abs() * 1.5 - (worst - 0.45).max(0.0) * 5.0 - (y - ymin) as f32 / oh as f32 * 0.3;
+            let worst = [0, 1, 3, 4]
+                .iter()
+                .map(|&i| {
+                    area(
+                        x + PAD + i * slot,
+                        dy,
+                        x + PAD + (i + 1) * slot,
+                        dy + digits,
+                    )
+                })
+                .fold(0.0f32, f32::max);
+            let score = -line * 6.0
+                - (up - 0.08).max(0.0) * 3.0
+                - (down - 0.35).abs() * 1.5
+                - (worst - 0.45).max(0.0) * 5.0
+                - (y - ymin) as f32 / oh as f32 * 0.3;
             if down > 0.08 && score > best.0 {
                 best = (score, (x, y));
             }
@@ -220,56 +281,82 @@ fn place(st: &State, ow: i32, oh: i32, w: i32, h: i32, top: i32, dig_y: i32, dig
     best.1
 }
 
-
 pub fn draw(ui: &mut Ui, st: &State, fw: i32, fh: i32) {
     ui.cv.clear(C(0));
     let Some(w) = widget(st) else { return };
     let t = ui.t;
-    let l = lay(w, ui.f, fw, fh);
-    let fc = l.face;
-    let tm = local_now();
-    let ink = t.text_hi;
-    let shade = C(0xff00_0000).alpha(0.35);
-    let off = (fc.px as i32 / 32).max(3);
-    // ширина блока цифр — по ней строка даты и секунды; блок по середине рамки
-    let dw = mono_w(ui.f, fc, if l.stacked { "00" } else { row_tpl(w) });
-    let cw = dw.max(if w.date || w.weather { (fw - 2 * PAD).min(dw.max(320)) } else { 0 });
-    let x0 = (fw - cw) / 2;
-    let mut y = l.top;
-    // сверху — дата и погода: объект заходит на цифры снизу, а эта строка остаётся видна
-    if w.date || w.weather {
-        let f24 = crate::font::PX24;
-        if w.date {
-            let s = crate::tf!("{}, {} {}", "{}, {} {}", crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]), tm.day, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
-            ui.text(f24, x0 + 2, y + 2, &s, shade);
-            ui.text(f24, x0, y, &s, ink);
+    // стиль часов не «цифры»: тот же рисунок, что у обычных часов, вписанный в рамку
+    if crate::widgets::clock_style_of(w) != "digits" {
+        let mut w2 = w.clone();
+        w2.frame = false;
+        crate::widgets::clock_fit(
+            ui,
+            &w2,
+            R::new(0, 0, fw, fh),
+            crate::widgets::color(&t, &w.color),
+        );
+    } else {
+        let l = lay(w, ui.f, fw, fh);
+        let fc = l.face;
+        let tm = local_now();
+        let ink = t.text_hi;
+        let shade = C(0xff00_0000).alpha(0.35);
+        let off = (fc.px as i32 / 32).max(3);
+        // ширина блока цифр — по ней строка даты и секунды; блок по середине рамки
+        let dw = mono_w(ui.f, fc, if l.stacked { "00" } else { row_tpl(w) });
+        let cw = dw.max(if w.date || w.weather {
+            (fw - 2 * PAD).min(dw.max(320))
+        } else {
+            0
+        });
+        let x0 = (fw - cw) / 2;
+        let mut y = l.top;
+        // сверху — дата и погода: объект заходит на цифры снизу, а эта строка остаётся видна
+        if w.date || w.weather {
+            let f24 = crate::font::PX24;
+            if w.date {
+                let s = crate::tf!(
+                    "{}, {} {}",
+                    "{}, {} {}",
+                    crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]),
+                    tm.day,
+                    crate::i18n::tr(RU_MON[(tm.mon - 1) as usize])
+                );
+                ui.text(f24, x0 + 2, y + 2, &s, shade);
+                ui.text(f24, x0, y, &s, ink);
+            }
+            let wt = &st.weather;
+            if w.weather && wt.at > 0 {
+                let s = crate::weather::deg(wt.temp);
+                let tw = ui.f.width(f24, &s);
+                let tx = x0 + cw - tw;
+                ui.text(f24, tx + 2, y + 2, &s, shade);
+                ui.text(f24, tx, y, &s, ink);
+                let cell = 3;
+                let iy = y + (ui.f.line(f24) - 7 * cell) / 2;
+                let icon = crate::weather::icon(wt.code, wt.day);
+                ui.cv
+                    .icon(icon, tx - 7 * cell - 10 + 2, iy + 2, cell, shade);
+                ui.cv.icon(icon, tx - 7 * cell - 10, iy, cell, ink);
+            }
         }
-        let wt = &st.weather;
-        if w.weather && wt.at > 0 {
-            let s = crate::weather::deg(wt.temp);
-            let tw = ui.f.width(f24, &s);
-            let tx = x0 + cw - tw;
-            ui.text(f24, tx + 2, y + 2, &s, shade);
-            ui.text(f24, tx, y, &s, ink);
-            let cell = 3;
-            let iy = y + (ui.f.line(f24) - 7 * cell) / 2;
-            let icon = crate::weather::icon(wt.code, wt.day);
-            ui.cv.icon(icon, tx - 7 * cell - 10 + 2, iy + 2, cell, shade);
-            ui.cv.icon(icon, tx - 7 * cell - 10, iy, cell, ink);
+        y = l.dig_y;
+        // цифры с мягкой тенью — на любых обоях читаются
+        let dx = (fw - dw) / 2;
+        let mut parts = vec![format!("{:02}", tm.hour), format!("{:02}", tm.min)];
+        if w.seconds {
+            parts.push(format!("{:02}", tm.sec));
         }
-    }
-    y = l.dig_y;
-    // цифры с мягкой тенью — на любых обоях читаются
-    let dx = (fw - dw) / 2;
-    let mut parts = vec![format!("{:02}", tm.hour), format!("{:02}", tm.min)];
-    if w.seconds {
-        parts.push(format!("{:02}", tm.sec));
-    }
-    let rows: Vec<String> = if l.stacked { parts } else { vec![parts.join(":")] };
-    for r in &rows {
-        mono(ui, fc, dx + off, y + off, r, shade);
-        mono(ui, fc, dx, y, r, ink);
-        y += ui.f.line(fc);
+        let rows: Vec<String> = if l.stacked {
+            parts
+        } else {
+            vec![parts.join(":")]
+        };
+        for r in &rows {
+            mono(ui, fc, dx + off, y + off, r, shade);
+            mono(ui, fc, dx, y, r, ink);
+            y += ui.f.line(fc);
+        }
     }
     // расстановка: рамка, вся — ручка, шестерёнка — меню, уголок — размер
     if st.editing {
@@ -279,14 +366,28 @@ pub fn draw(ui: &mut Ui, st: &State, fw: i32, fh: i32) {
         let name = crate::i18n::tr(crate::widgets::name_of(crate::widgets::KINDS, "wallclock"));
         let tag = R::new(2, 2, ui.f.width(crate::font::PX, name) + 12, 22);
         ui.cv.fill(tag, t.red);
-        ui.text_in(crate::font::PX, R::new(tag.x + 6, tag.y, tag.w, tag.h), name, t.on_accent);
+        ui.text_in(
+            crate::font::PX,
+            R::new(tag.x + 6, tag.y, tag.w, tag.h),
+            name,
+            t.on_accent,
+        );
         ui.zone(r, Act::WDrag(w.id), Cur::Grab);
-        ui.button(R::new(fw - 28, 4, 24, 22), "", "gear", Tone::Primary, false, true, Act::WMenu(w.id));
+        ui.button(
+            R::new(fw - 28, 4, 24, 22),
+            "",
+            "gear",
+            Tone::Primary,
+            false,
+            true,
+            Act::WMenu(w.id),
+        );
         // уголок: три ступеньки пикселей
         let g = R::new(fw - 22, fh - 22, 20, 20);
         for i in 0..3 {
             let k = 4 + i * 6;
-            ui.cv.fill(R::new(g.right() - k, g.bottom() - 4 - i * 6, k, 4), t.red);
+            ui.cv
+                .fill(R::new(g.right() - k, g.bottom() - 4 - i * 6, k, 4), t.red);
         }
         ui.zone(g, Act::WResize(w.id), Cur::Resize);
     }
@@ -299,8 +400,18 @@ impl App {
         let have = self.find(&SKind::WallClock);
         // «за объектом» выключили, места своего нет — остаются там, где стояли
         let rect = self.st.wclock.rect;
-        if let Some(w) = self.st.set.widgets.iter_mut().find(|w| w.kind == "wallclock" && !w.auto && (w.x < 0 || w.y < 0)) {
-            (w.x, w.y) = if rect.w > 0 { (rect.x, rect.y) } else { (48, 120) };
+        if let Some(w) = self
+            .st
+            .set
+            .widgets
+            .iter_mut()
+            .find(|w| w.kind == "wallclock" && !w.auto && (w.x < 0 || w.y < 0))
+        {
+            (w.x, w.y) = if rect.w > 0 {
+                (rect.x, rect.y)
+            } else {
+                (48, 120)
+            };
         }
         let Some(w) = widget(&self.st).cloned() else {
             for id in have {
@@ -322,8 +433,20 @@ impl App {
         let (ow, oh) = self.output_size(&out);
         let (fw, fh) = frame_size(&w, &mut self.res.wfonts);
         let s = &self.st.set;
-        let spot = if w.auto { "auto".to_string() } else { format!("{},{}", w.x, w.y) };
-        let key = format!("{out}|{ow}x{oh}|{fw}x{fh}|{spot}|{}|{}|{}|{}|{}{}", self.st.wall_stamp, self.st.cut.job, self.st.cut.data.is_some(), s.wall_fit, w.date || w.weather, w.seconds);
+        let spot = if w.auto {
+            "auto".to_string()
+        } else {
+            format!("{},{}", w.x, w.y)
+        };
+        let key = format!(
+            "{out}|{ow}x{oh}|{fw}x{fh}|{spot}|{}|{}|{}|{}|{}{}",
+            self.st.wall_stamp,
+            self.st.cut.job,
+            self.st.cut.data.is_some(),
+            s.wall_fit,
+            w.date || w.weather,
+            w.seconds
+        );
         let fresh = key != self.st.wclock.key;
         if fresh {
             let (x, y) = if w.auto {
@@ -337,7 +460,10 @@ impl App {
             self.st.wclock.key = key;
         }
         let r = self.st.wclock.rect;
-        let cur = have.iter().copied().find(|id| self.surfs.get(id).is_some_and(|s| s.output == out));
+        let cur = have
+            .iter()
+            .copied()
+            .find(|id| self.surfs.get(id).is_some_and(|s| s.output == out));
         for id in have.iter().copied().filter(|id| Some(*id) != cur) {
             self.destroy(id);
         }
@@ -350,7 +476,11 @@ impl App {
                 if let Some(s) = self.surfs.get_mut(&id) {
                     if s.anchor_side != side {
                         s.anchor_side = side.into();
-                        s.layer.set_layer(if edit { Layer::Bottom } else { Layer::Background });
+                        s.layer.set_layer(if edit {
+                            Layer::Bottom
+                        } else {
+                            Layer::Background
+                        });
                         s.input = if edit { None } else { Some(vec![]) };
                         back = !edit;
                     }
@@ -372,8 +502,22 @@ impl App {
                 }
             }
             None => {
-                let layer = if edit { Layer::Bottom } else { Layer::Background };
-                let id = self.mk(SKind::WallClock, &out, layer, crate::atmo::WALL_NS, Anchor::TOP | Anchor::LEFT, (r.w, r.h), (r.y, 0, 0, r.x), -1, KeyboardInteractivity::None);
+                let layer = if edit {
+                    Layer::Bottom
+                } else {
+                    Layer::Background
+                };
+                let id = self.mk(
+                    SKind::WallClock,
+                    &out,
+                    layer,
+                    crate::atmo::WALL_NS,
+                    Anchor::TOP | Anchor::LEFT,
+                    (r.w, r.h),
+                    (r.y, 0, 0, r.x),
+                    -1,
+                    KeyboardInteractivity::None,
+                );
                 if let Some(s) = self.surfs.get_mut(&id) {
                     s.margin = (r.x, r.y);
                     s.applied = (r.x, r.y);
@@ -399,8 +543,16 @@ impl App {
 
     /// тянут уголок часов: размер от начального на сдвиг мыши; место перестаёт быть «само»
     pub fn wallclock_resize(&mut self, id: u32, dx: f64, dy: f64) {
-        let Some(sid) = self.find(&SKind::WallClock).into_iter().next() else { return };
-        let Some((sw, sh, mx, my, out)) = self.surfs.get(&sid).map(|s| (s.w, s.h, s.margin.0, s.margin.1, s.output.clone())) else { return };
+        let Some(sid) = self.find(&SKind::WallClock).into_iter().next() else {
+            return;
+        };
+        let Some((sw, sh, mx, my, out)) = self
+            .surfs
+            .get(&sid)
+            .map(|s| (s.w, s.h, s.margin.0, s.margin.1, s.output.clone()))
+        else {
+            return;
+        };
         let from = *self.st.wclock.resize_from.get_or_insert((sw, sh));
         let (ow, oh) = self.output_size(&out);
         // ступенями по 8 px: меньше пересчётов и новых буферов
@@ -428,13 +580,19 @@ mod tests {
 
     #[test]
     fn old_big_clock_becomes_a_widget_once() {
-        let mut s: Settings = serde_json::from_str(r#"{"fxV":1,"wclock":true,"wclockSize":"l","wclockSeconds":true,"widgets":[]}"#).unwrap();
+        let mut s: Settings = serde_json::from_str(
+            r#"{"fxV":1,"wclock":true,"wclockSize":"l","wclockSeconds":true,"widgets":[]}"#,
+        )
+        .unwrap();
         s.sanitize();
         let w: Vec<&Widget> = s.widgets.iter().filter(|w| w.kind == "wallclock").collect();
         assert_eq!(w.len(), 1);
         assert!(w[0].auto && w[0].seconds && w[0].size == "l");
         s.sanitize();
-        assert_eq!(s.widgets.iter().filter(|w| w.kind == "wallclock").count(), 1);
+        assert_eq!(
+            s.widgets.iter().filter(|w| w.kind == "wallclock").count(),
+            1
+        );
         assert!(!serde_json::to_string(&s).unwrap().contains("wclock"));
     }
 

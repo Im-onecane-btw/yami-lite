@@ -75,7 +75,11 @@ impl Default for Widget {
 
 impl Widget {
     pub fn new(id: u32, kind: &str) -> Widget {
-        let mut w = Widget { id, kind: kind.into(), ..Default::default() };
+        let mut w = Widget {
+            id,
+            kind: kind.into(),
+            ..Default::default()
+        };
         if kind == "clock" {
             w.frame = false;
         }
@@ -262,6 +266,23 @@ pub struct Settings {
     pub theme_apps: Vec<String>,
     pub clock_seconds: bool,
     pub clock_date: bool,
+    /// задачи (модуль `jobs`, jobs.rs): процент — сектором или точками (sector | dots); подпись
+    /// справа — процент / время таймера, только число задач или ничего (pct | count | off); без
+    /// задач — модуля нет или тусклое колесо (hide | dim); скорость хвоста (slow | normal | fast);
+    /// цвет (accent | accent2 | text)
+    pub jobs_pct: String,
+    pub jobs_label: String,
+    pub jobs_idle: String,
+    pub jobs_speed: String,
+    pub jobs_color: String,
+    /// уведомление, когда задача закончилась
+    pub jobs_notify: bool,
+    /// что считать задачей: пакетники, сборки, загрузки браузера, curl / wget / git, таймеры
+    pub jobs_pkg: bool,
+    pub jobs_build: bool,
+    pub jobs_dl: bool,
+    pub jobs_fetch: bool,
+    pub jobs_timers: bool,
     pub task_width: i32,
     /// разделитель-модуль "sep": dots | line | blocks | gap
     pub bar_sep: String,
@@ -321,7 +342,6 @@ pub struct Settings {
     pub cursor_theme: String,
     pub cursor_size: i32,
 
-
     // система
     pub lock_after: u32,
     pub screen_off_after: u32,
@@ -348,8 +368,6 @@ pub struct Settings {
     pub notif_offset_x: i32,
     /// отступ OSD от края экрана (сверху — от низа бара), px; по центру не нужен (#8)
     pub osd_offset: i32,
-
-
 
     // док
     pub dock: bool,
@@ -404,7 +422,6 @@ pub struct Settings {
     /// виджеты без подложки — в тон обоям под ними: на светлом месте тёмный текст, на тёмном
     /// светлый, и жёсткая тень у букв (widgets.rs)
     pub widget_contrast: bool,
-
 
     pub game_dnd: bool,
     /// ночной свет (wlsunset): температура, координаты «lat, lon» или часы вкл/выкл
@@ -461,7 +478,18 @@ pub struct Settings {
     pub clip_opacity: f32,
     pub clip_blur: bool,
     pub clip_blur_private: bool,
-
+    /// скриншоты (snap.rs): куда снимок (both — папка и буфер, folder, clipboard), шаблон пути
+    /// strftime (как screenshot-path у niri), enter — выделил и Enter / instant — отпустил мышь,
+    /// лупа у курсора (пробел), уведомление, курсор на снимке, недавние цвета меню; ysnap.json
+    /// уже перенесён
+    pub shot_save: String,
+    pub shot_path: String,
+    pub shot_confirm: String,
+    pub shot_loupe: bool,
+    pub shot_notify: bool,
+    pub shot_pointer: bool,
+    pub shot_recent: Vec<String>,
+    pub shot_imported: bool,
 }
 
 /// группа модуля — только для переноса старых настроек (migrate_seps)
@@ -470,9 +498,10 @@ fn group(m: &str) -> i32 {
         "launcher" => 0,
         "workspaces" => 1,
         "tray" => 3,
-        "net" | "netspeed" | "bt" | "kb" | "cpu" | "ram" | "temp" | "bat" | "night" | "walls" | "wallhaven" | "fan" | "privacy_mic" | "privacy_screen" | "privacy_cam" | "cast" => 4,
+        "net" | "netspeed" | "bt" | "kb" | "cpu" | "ram" | "temp" | "bat" | "night" | "walls"
+        | "wallhaven" | "fan" | "privacy_mic" | "privacy_screen" | "privacy_cam" | "cast" => 4,
         "vol" | "media" => 5,
-        "clock" | "notif" | "settings" | "power" => 6,
+        "clock" | "notif" | "settings" | "power" | "jobs" => 6,
         _ => 7,
     }
 }
@@ -504,6 +533,7 @@ pub const ALL_MODULES: &[(&str, &str)] = &[
     ("privacy_hidden", "скрытые окна"),
     ("cast", "цель трансляции"),
     ("clock", "часы"),
+    ("jobs", "задачи"),
     ("notif", "уведомления"),
     ("settings", "настройки"),
     ("power", "питание"),
@@ -512,7 +542,6 @@ pub const ALL_MODULES: &[(&str, &str)] = &[
 
 /// ключи прошлых версий: `config check` не зовёт их незнакомыми
 const RETIRED: &[&str] = &[];
-
 
 /// числа в пикселях, что меняются стрелками в настройках: ключ, от, до, шаг
 pub const NUMS: &[(&str, i32, i32, i32)] = &[
@@ -617,7 +646,25 @@ impl Default for Settings {
             bar_left: v(&["launcher", "sep", "workspaces"]),
             bar_center: v(&["tasks"]),
             bar_hidden: vec![],
-            bar_right: v(&["privacy_mic", "privacy_screen", "privacy_cam", "tray", "sep", "net", "kb", "cpu", "ram", "bat", "sep", "vol", "sep", "clock", "sep", "settings", "power"]),
+            bar_right: v(&[
+                "privacy_mic",
+                "privacy_screen",
+                "privacy_cam",
+                "tray",
+                "sep",
+                "net",
+                "kb",
+                "cpu",
+                "ram",
+                "bat",
+                "sep",
+                "vol",
+                "sep",
+                "clock",
+                "sep",
+                "settings",
+                "power",
+            ]),
             cpu_style: "gauge".into(),
             fan_style: "gauge".into(),
             ws_style: "boxes".into(),
@@ -629,6 +676,17 @@ impl Default for Settings {
             theme_apps: vec![],
             clock_seconds: false,
             clock_date: true,
+            jobs_pct: "sector".into(),
+            jobs_label: "pct".into(),
+            jobs_idle: "hide".into(),
+            jobs_speed: "normal".into(),
+            jobs_color: "accent".into(),
+            jobs_notify: true,
+            jobs_pkg: true,
+            jobs_build: true,
+            jobs_dl: true,
+            jobs_fetch: true,
+            jobs_timers: true,
             task_width: 190,
             bar_sep: "dots".into(),
             bar_sep_w: 10,
@@ -648,12 +706,22 @@ impl Default for Settings {
             bar_pos: "top".into(),
             bar_island: false,
             island_hang: true,
-            island_mods: v(&["workspaces", "clock", "privacy_mic", "privacy_screen", "privacy_cam", "bat"]),
+            island_mods: v(&[
+                "workspaces",
+                "clock",
+                "privacy_mic",
+                "privacy_screen",
+                "privacy_cam",
+                "bat",
+            ]),
             island_edge: "top".into(),
             island_left: vec![],
             island_right: vec![],
             island_tiles: crate::island::default_tiles(),
-            island_events: crate::island::EVENTS.iter().map(|e| e.0.to_string()).collect(),
+            island_events: crate::island::EVENTS
+                .iter()
+                .map(|e| e.0.to_string())
+                .collect(),
             bar_peek: false,
             bar_hide: "never".into(),
             cursor_theme: String::new(),
@@ -668,7 +736,10 @@ impl Default for Settings {
             notif_timeout: 7,
             notif_pos: "top-right".into(),
             osd_pos: "bottom".into(),
-            osd_kinds: crate::notif::OSD_KINDS.iter().map(|k| k.0.to_string()).collect(),
+            osd_kinds: crate::notif::OSD_KINDS
+                .iter()
+                .map(|k| k.0.to_string())
+                .collect(),
             osd_time: 1.5,
             notif_offset: 10,
             notif_offset_x: 6,
@@ -684,7 +755,9 @@ impl Default for Settings {
             dock_launcher: true,
             launcher_cmd: String::new(),
             launcher: serde_json::json!({}),
-            control_tiles: ["wifi", "bt", "dnd", "night", "theme"].map(String::from).to_vec(),
+            control_tiles: ["wifi", "bt", "dnd", "night", "theme"]
+                .map(String::from)
+                .to_vec(),
             dock_trash: true,
             ovm: true,
             ovm_side: "bar".into(),
@@ -698,9 +771,27 @@ impl Default for Settings {
             ovm_gap: 10,
             font_shell: String::new(),
             font_widgets: String::new(),
-            dock_pins: ["yami-files", "kitty", "librewolf", "firefox", "chromium", "org.telegram.desktop", "steam", "yami-view"].iter().map(|s| s.to_string()).collect(),
+            dock_pins: [
+                "yami-files",
+                "kitty",
+                "librewolf",
+                "firefox",
+                "chromium",
+                "org.telegram.desktop",
+                "steam",
+                "yami-view",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             widgets: vec![
-                Widget { id: 1, x: 48, y: 72, frame: false, ..Widget::new(1, "clock") },
+                Widget {
+                    id: 1,
+                    x: 48,
+                    y: 72,
+                    frame: false,
+                    ..Widget::new(1, "clock")
+                },
                 Widget::new(2, "wallclock"),
             ],
             widget_contrast: true,
@@ -737,6 +828,14 @@ impl Default for Settings {
             clip_opacity: 0.94,
             clip_blur: true,
             clip_blur_private: true,
+            shot_save: "both".into(),
+            shot_path: crate::snap::DEFAULT_PATH.into(),
+            shot_confirm: "enter".into(),
+            shot_loupe: true,
+            shot_notify: true,
+            shot_pointer: true,
+            shot_recent: vec![],
+            shot_imported: false,
         }
     }
 }
@@ -761,7 +860,11 @@ impl Settings {
     /// строки из файла (правка руками, чужая тема): имена — без управляющих символов, кавычек и
     /// разделителей, акцент — только #rrggbb
     pub fn sanitize(&mut self) {
-        if self.ctl_viz != "off" && !crate::widgets::STYLES.iter().any(|(k, _)| *k == self.ctl_viz) {
+        if self.ctl_viz != "off"
+            && !crate::widgets::STYLES
+                .iter()
+                .any(|(k, _)| *k == self.ctl_viz)
+        {
             self.ctl_viz = "bars".into();
         }
         if ![48, 56, 64, 96].contains(&self.desk_size) {
@@ -797,11 +900,18 @@ impl Settings {
         // как у ползунка: ниже 0.15 панели почти невидимы, а тень и размытие под ними — «битые рамки» (#8)
         self.glass = self.glass.clamp(0.15, 1.0);
         // модули, которых больше нет (лаунчер, «стол», профиль, погода, скрипты)
-        for l in [&mut self.bar_left, &mut self.bar_center, &mut self.bar_right] {
+        for l in [
+            &mut self.bar_left,
+            &mut self.bar_center,
+            &mut self.bar_right,
+        ] {
             // модули, которых нет в каталоге или не собранных (features.rs), — убрать
-            l.retain(|m| ALL_MODULES.iter().any(|(id, _)| id == m) && crate::features::module_on(m));
+            l.retain(|m| {
+                ALL_MODULES.iter().any(|(id, _)| id == m) && crate::features::module_on(m)
+            });
         }
-        self.widgets.retain(|w| crate::widgets::KINDS.iter().any(|(k, _)| *k == w.kind));
+        self.widgets
+            .retain(|w| crate::widgets::KINDS.iter().any(|(k, _)| *k == w.kind));
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();
         }
@@ -812,7 +922,8 @@ impl Settings {
         if !matches!(self.bar_hide.as_str(), "smart" | "always") {
             self.bar_hide = "never".into();
         }
-        self.control_tiles.retain(|k| crate::control::TILES.iter().any(|t| t.0 == k));
+        self.control_tiles
+            .retain(|k| crate::control::TILES.iter().any(|t| t.0 == k));
         self.control_tiles.dedup();
         self.control_tiles.truncate(crate::control::MAX_TILES);
         if self.control_tiles.is_empty() {
@@ -825,7 +936,13 @@ impl Settings {
         crate::fxset::migrate(self);
         crate::wallclock::migrate(self);
         crate::atmo::clamp(self);
-        for p in [&mut self.fx_snow, &mut self.fx_rain, &mut self.fx_storm, &mut self.fx_leaves, &mut self.fx_sakura] {
+        for p in [
+            &mut self.fx_snow,
+            &mut self.fx_rain,
+            &mut self.fx_storm,
+            &mut self.fx_leaves,
+            &mut self.fx_sakura,
+        ] {
             p.clamp();
         }
         if !crate::halo::SIZES.iter().any(|t| t.0 == self.halo_size) {
@@ -874,21 +991,41 @@ impl Settings {
         if self.temp_style != "compact" {
             self.temp_style = "full".into();
         }
-        self.theme_apps.retain(|a| crate::recolor::apps().any(|t| t.0 == a));
-        self.theme_apps.sort_by_key(|a| crate::recolor::apps().position(|t| t.0 == a));
+        self.theme_apps
+            .retain(|a| crate::recolor::apps().any(|t| t.0 == a));
+        self.theme_apps
+            .sort_by_key(|a| crate::recolor::apps().position(|t| t.0 == a));
         self.theme_apps.dedup();
+        let pick = |v: &mut String, ok: &[&str]| {
+            if !ok.contains(&v.as_str()) {
+                *v = ok[0].into();
+            }
+        };
+        pick(&mut self.jobs_pct, &["sector", "dots"]);
+        pick(&mut self.jobs_label, &["pct", "count", "off"]);
+        pick(&mut self.jobs_idle, &["hide", "dim"]);
+        pick(&mut self.jobs_speed, &["normal", "slow", "fast"]);
+        pick(&mut self.jobs_color, &["accent", "accent2", "text"]);
         if !matches!(self.tray_mode.as_str(), "arrow" | "hybrid") {
             self.tray_mode = "icons".into();
         }
-        if self.media_viz != "off" && !crate::widgets::STYLES.iter().any(|(k, _)| *k == self.media_viz) {
+        if self.media_viz != "off"
+            && !crate::widgets::STYLES
+                .iter()
+                .any(|(k, _)| *k == self.media_viz)
+        {
             self.media_viz = "bars".into();
         }
         if !crate::notif::POS.iter().any(|(k, _)| *k == self.notif_pos) {
             self.notif_pos = "top-right".into();
         }
-        self.osd_kinds.retain(|k| crate::notif::OSD_KINDS.iter().any(|x| x.0 == k));
+        self.osd_kinds
+            .retain(|k| crate::notif::OSD_KINDS.iter().any(|x| x.0 == k));
         self.osd_time = self.osd_time.clamp(0.5, 5.0);
-        if !crate::notif::OSD_POS.iter().any(|(k, _)| *k == self.osd_pos) {
+        if !crate::notif::OSD_POS
+            .iter()
+            .any(|(k, _)| *k == self.osd_pos)
+        {
             self.osd_pos = "bottom".into();
         }
     }
@@ -898,8 +1035,20 @@ impl Settings {
     pub fn lenient(text: &str) -> Settings {
         // всегда через Value: разбор Settings прямо из текста — ещё ~100 КБ кода в бинаре (второй
         // экземпляр serde-посетителя на ~200 полей) ради микросекунд на файл в несколько КБ
-        let Some(user) = serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| if let serde_json::Value::Object(m) = v { Some(m) } else { None }) else {
-            eprintln!("yami-lite: {} is not JSON, defaults used", settings_path().display());
+        let Some(user) = serde_json::from_str::<serde_json::Value>(text)
+            .ok()
+            .and_then(|v| {
+                if let serde_json::Value::Object(m) = v {
+                    Some(m)
+                } else {
+                    None
+                }
+            })
+        else {
+            eprintln!(
+                "yami-lite: {} is not JSON, defaults used",
+                settings_path().display()
+            );
             return Settings::default();
         };
         if let Ok(s) = serde_json::from_value::<Settings>(serde_json::Value::Object(user.clone())) {
@@ -919,7 +1068,9 @@ impl Settings {
     }
 
     /// ключи файла с негодным значением и неизвестные ключи
-    pub fn problems(user: &serde_json::Map<String, serde_json::Value>) -> (Vec<String>, Vec<String>) {
+    pub fn problems(
+        user: &serde_json::Map<String, serde_json::Value>,
+    ) -> (Vec<String>, Vec<String>) {
         let base = serde_json::to_value(Settings::default()).unwrap_or_default();
         let known = base.as_object().cloned().unwrap_or_default();
         let (mut bad, mut unknown) = (vec![], vec![]);
@@ -965,12 +1116,17 @@ impl Settings {
             "edge_viz_steps" => self.edge_viz_steps,
             _ => 0,
         };
-        NUMS.iter().find(|n| n.0 == k).map(|n| v.clamp(n.1, n.2)).unwrap_or(v)
+        NUMS.iter()
+            .find(|n| n.0 == k)
+            .map(|n| v.clamp(n.1, n.2))
+            .unwrap_or(v)
     }
 
     /// шаг числа стрелкой или колесом: d = ±1 шаг
     pub fn step_num(&mut self, k: &str, d: i32) {
-        let Some(&(_, lo, hi, step)) = NUMS.iter().find(|n| n.0 == k) else { return };
+        let Some(&(_, lo, hi, step)) = NUMS.iter().find(|n| n.0 == k) else {
+            return;
+        };
         let v = (self.num(k) + d * step).clamp(lo, hi);
         match k {
             "bar_pad_l" => self.bar_pad_l = v,
@@ -1000,7 +1156,11 @@ impl Settings {
 
     /// модуль m есть в баре (с любой стороны)
     pub fn on_bar(&self, m: &str) -> bool {
-        self.bar_left.iter().chain(&self.bar_center).chain(&self.bar_right).any(|x| x == m)
+        self.bar_left
+            .iter()
+            .chain(&self.bar_center)
+            .chain(&self.bar_right)
+            .any(|x| x == m)
     }
 
     /// плеер виден и без всплывашки звука: модуль `media` в баре или виджет музыки
@@ -1010,7 +1170,8 @@ impl Settings {
 
     /// эквалайзер рисуется вне всплывашек: в модуле `media` (если не выключен) или в виджете музыки
     pub fn viz_placed(&self) -> bool {
-        (self.on_bar("media") && self.media_viz != "off") || self.widgets.iter().any(|w| w.on && w.kind == "media")
+        (self.on_bar("media") && self.media_viz != "off")
+            || self.widgets.iter().any(|w| w.on && w.kind == "media")
     }
 
     /// модули стороны бара: 0 — слева, 1 — по центру, 2 — справа
@@ -1028,7 +1189,12 @@ impl Settings {
             return;
         }
         self.bar_v = 1;
-        if self.bar_left.iter().chain(&self.bar_right).any(|m| m == "sep") {
+        if self
+            .bar_left
+            .iter()
+            .chain(&self.bar_right)
+            .any(|m| m == "sep")
+        {
             return;
         }
         for l in [&mut self.bar_left, &mut self.bar_right] {
@@ -1043,11 +1209,23 @@ impl Settings {
         }
     }
 
-
     fn migrate(&mut self, raw: &str) {
-        const MODS: &[(&str, &str)] = &[("tray", "barTray"), ("net", "barNet"), ("kb", "barKb"), ("cpu", "barCpu"), ("ram", "barRam"), ("vol", "barVol"), ("clock", "barClock")];
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else { return };
-        let old = ["clockOn", "clockX", "clockY", "barTasks"].iter().chain(MODS.iter().map(|(_, k)| k)).any(|k| v.get(*k).is_some());
+        const MODS: &[(&str, &str)] = &[
+            ("tray", "barTray"),
+            ("net", "barNet"),
+            ("kb", "barKb"),
+            ("cpu", "barCpu"),
+            ("ram", "barRam"),
+            ("vol", "barVol"),
+            ("clock", "barClock"),
+        ];
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else {
+            return;
+        };
+        let old = ["clockOn", "clockX", "clockY", "barTasks"]
+            .iter()
+            .chain(MODS.iter().map(|(_, k)| k))
+            .any(|k| v.get(*k).is_some());
         if v.get("widgets").is_some() || !old {
             return;
         }
@@ -1087,7 +1265,11 @@ impl Settings {
         if let Some(h) = crate::theme::parse_hex(&self.accent) {
             return h;
         }
-        crate::theme::PRESETS.iter().find(|p| p.id == self.palette).unwrap_or(&crate::theme::PRESETS[0]).accent
+        crate::theme::PRESETS
+            .iter()
+            .find(|p| p.id == self.palette)
+            .unwrap_or(&crate::theme::PRESETS[0])
+            .accent
     }
 
     pub fn next_widget_id(&self) -> u32 {
@@ -1098,7 +1280,6 @@ impl Settings {
         self.widgets.iter_mut().find(|w| w.id == id)
     }
 
-
     pub fn anim(&self) -> bool {
         self.animations
     }
@@ -1106,7 +1287,6 @@ impl Settings {
     pub fn blur_on(&self) -> bool {
         self.blur_shell
     }
-
 }
 
 #[cfg(test)]
@@ -1126,12 +1306,14 @@ mod tests {
         let s = load(r#"{"palette": "ash", "lang": "en", "fontUi": ""}"#);
         assert_eq!(s.bar_right, Settings::default().bar_right);
         // свой barRight без widgets — как написан
-        assert_eq!(load(r#"{"barRight": ["vol", "settings"]}"#).bar_right, ["vol", "settings"]);
+        assert_eq!(
+            load(r#"{"barRight": ["vol", "settings"]}"#).bar_right,
+            ["vol", "settings"]
+        );
         // настоящий старый формат: флаги модулей и часы → список
         let s = load(r#"{"barKb": false, "barCpu": false, "clockX": 10}"#);
         assert_eq!(s.widgets.len(), 1);
         assert_eq!(s.widgets[0].x, 10);
         assert!(!s.bar_right.iter().any(|m| m == "kb" || m == "cpu"));
     }
-
 }

@@ -80,11 +80,19 @@ pub struct Sys {
 fn find_gpu() -> Option<(String, Option<String>)> {
     for e in fs::read_dir("/sys/class/hwmon").ok()?.flatten() {
         let p = e.path();
-        if fs::read_to_string(p.join("name")).unwrap_or_default().trim() != "amdgpu" || !p.join("temp1_input").exists() {
+        if fs::read_to_string(p.join("name"))
+            .unwrap_or_default()
+            .trim()
+            != "amdgpu"
+            || !p.join("temp1_input").exists()
+        {
             continue;
         }
         let busy = p.join("device/gpu_busy_percent");
-        return Some((p.join("temp1_input").to_string_lossy().into(), busy.exists().then(|| busy.to_string_lossy().into())));
+        return Some((
+            p.join("temp1_input").to_string_lossy().into(),
+            busy.exists().then(|| busy.to_string_lossy().into()),
+        ));
     }
     None
 }
@@ -106,15 +114,28 @@ fn read_bat() -> Option<Bat> {
     let (mut charging, mut plugged, mut discharging) = (false, false, false);
     for e in fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
         let p = e.path();
-        let rd = |k: &str| fs::read_to_string(p.join(k)).map(|s| s.trim().to_string()).unwrap_or_default();
+        let rd = |k: &str| {
+            fs::read_to_string(p.join(k))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
+        };
         if rd("type") != "Battery" || rd("scope") == "Device" || rd("present") == "0" {
             continue;
         }
         let num = |k: &str| rd(k).parse::<f64>().ok();
-        let (n, f) = match (num("energy_now").or(num("charge_now")), num("energy_full").or(num("charge_full"))) {
+        let (n, f) = match (
+            num("energy_now").or(num("charge_now")),
+            num("energy_full").or(num("charge_full")),
+        ) {
             (Some(n), Some(f)) if f > 0.0 => {
                 // мощность в тех же единицах, что запас: µW к µWh, µA к µAh
-                rate += if num("energy_now").is_some() { num("power_now") } else { num("current_now") }.unwrap_or(0.0).abs();
+                rate += if num("energy_now").is_some() {
+                    num("power_now")
+                } else {
+                    num("current_now")
+                }
+                .unwrap_or(0.0)
+                .abs();
                 (n, f)
             }
             _ => match num("capacity") {
@@ -138,15 +159,25 @@ fn read_bat() -> Option<Bat> {
     // одна батарея разряжается, другая полная — значит, от батареи
     let plugged = plugged && !discharging && !charging;
     let left = if charging { full - now } else { now };
-    let mins = (rate > 0.0 && (charging || discharging)).then(|| (left / rate * 60.0).round() as u32).filter(|m| *m > 0 && *m < 100 * 60);
-    Some(Bat { pct: ((now / full.max(1e-9)) * 100.0).round().clamp(0.0, 100.0) as u8, charging, plugged, mins })
+    let mins = (rate > 0.0 && (charging || discharging))
+        .then(|| (left / rate * 60.0).round() as u32)
+        .filter(|m| *m > 0 && *m < 100 * 60);
+    Some(Bat {
+        pct: ((now / full.max(1e-9)) * 100.0).round().clamp(0.0, 100.0) as u8,
+        charging,
+        plugged,
+        mins,
+    })
 }
 
 fn find_temp() -> Option<String> {
     let mut best: Option<(i32, String)> = None;
     for e in fs::read_dir("/sys/class/hwmon").ok()?.flatten() {
         let p = e.path();
-        let name = fs::read_to_string(p.join("name")).unwrap_or_default().trim().to_string();
+        let name = fs::read_to_string(p.join("name"))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
         let rank = match name.as_str() {
             "k10temp" | "zenpower" => 3,
             "coretemp" => 3,
@@ -169,14 +200,25 @@ fn find_temp() -> Option<String> {
 
 /// число из строки «Ключ: N kB» файлов /proc (meminfo, status, smaps_rollup)
 pub fn kv_num(text: &str, key: &str) -> Option<f64> {
-    text.lines().find(|l| l.starts_with(key))?.split_whitespace().nth(1)?.parse().ok()
+    text.lines()
+        .find(|l| l.starts_with(key))?
+        .split_whitespace()
+        .nth(1)?
+        .parse()
+        .ok()
 }
 
 /// видеокарты: папки device у /sys/class/drm/cardN (разъёмы cardN-… — не карты)
 pub fn drm_cards() -> Vec<std::path::PathBuf> {
-    let Ok(rd) = fs::read_dir("/sys/class/drm") else { return vec![] };
+    let Ok(rd) = fs::read_dir("/sys/class/drm") else {
+        return vec![];
+    };
     rd.flatten()
-        .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("card") && !n.contains('-')))
+        .filter(|e| {
+            e.file_name()
+                .to_str()
+                .is_some_and(|n| n.starts_with("card") && !n.contains('-'))
+        })
         .map(|e| e.path().join("device"))
         .collect()
 }
@@ -184,7 +226,11 @@ pub fn drm_cards() -> Vec<std::path::PathBuf> {
 /// карта NVIDIA: файл её состояния питания
 fn find_nv_pm() -> Option<String> {
     for d in drm_cards() {
-        if fs::read_to_string(d.join("vendor")).unwrap_or_default().trim() == "0x10de" {
+        if fs::read_to_string(d.join("vendor"))
+            .unwrap_or_default()
+            .trim()
+            == "0x10de"
+        {
             let p = d.join("power/runtime_status");
             return p.exists().then(|| p.to_string_lossy().to_string());
         }
@@ -196,7 +242,15 @@ impl Sys {
     pub fn new() -> Sys {
         let gpu_sys = find_gpu();
         let has_gpu = gpu_sys.is_some() || crate::proc::which("nvidia-smi");
-        let mut s = Sys { temp_path: find_temp(), gpu_sys, has_gpu, nv_pm: find_nv_pm(), bat: read_bat(), online: true, ..Default::default() };
+        let mut s = Sys {
+            temp_path: find_temp(),
+            gpu_sys,
+            has_gpu,
+            nv_pm: find_nv_pm(),
+            bat: read_bat(),
+            online: true,
+            ..Default::default()
+        };
         s.sample();
         s
     }
@@ -204,7 +258,11 @@ impl Sys {
     fn read_cpu() -> Option<(u64, u64)> {
         let t = fs::read_to_string("/proc/stat").ok()?;
         let line = t.lines().next()?;
-        let f: Vec<u64> = line.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
+        let f: Vec<u64> = line
+            .split_whitespace()
+            .skip(1)
+            .filter_map(|x| x.parse().ok())
+            .collect();
         let idle = f.get(3)? + f.get(4).unwrap_or(&0);
         Some((idle, f.iter().sum()))
     }
@@ -220,7 +278,12 @@ impl Sys {
             .map(String::from);
         self.online = iface.is_some();
         if iface.as_deref().unwrap_or("") != self.iface {
-            self.wifi = iface.as_ref().is_some_and(|i| std::path::Path::new("/sys/class/net").join(i).join("wireless").exists());
+            self.wifi = iface.as_ref().is_some_and(|i| {
+                std::path::Path::new("/sys/class/net")
+                    .join(i)
+                    .join("wireless")
+                    .exists()
+            });
         }
         let t = fs::read_to_string("/proc/net/dev").ok()?;
         let (mut rx, mut tx) = (0u64, 0u64);
@@ -234,7 +297,10 @@ impl Sys {
             if !use_it {
                 continue;
             }
-            let f: Vec<u64> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+            let f: Vec<u64> = rest
+                .split_whitespace()
+                .filter_map(|x| x.parse().ok())
+                .collect();
             rx += f.first().copied().unwrap_or(0);
             tx += f.get(8).copied().unwrap_or(0);
         }
@@ -290,11 +356,25 @@ impl Sys {
             }
         }
         if let (true, Some((tp, busy))) = (self.want_gpu, &self.gpu_sys) {
-            self.gpu_temp = fs::read_to_string(tp).ok().and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or(0.0) / 1000.0;
-            self.gpu_load = busy.as_ref().and_then(|b| fs::read_to_string(b).ok()).and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or(0.0) / 100.0;
+            self.gpu_temp = fs::read_to_string(tp)
+                .ok()
+                .and_then(|v| v.trim().parse::<f32>().ok())
+                .unwrap_or(0.0)
+                / 1000.0;
+            self.gpu_load = busy
+                .as_ref()
+                .and_then(|b| fs::read_to_string(b).ok())
+                .and_then(|v| v.trim().parse::<f32>().ok())
+                .unwrap_or(0.0)
+                / 100.0;
         } else if self.want_gpu && self.tick % 3 == 0 {
             // спящую дискретку (ноутбук, RTD3) не будим: nvidia-smi раз в 3 с не дал бы ей уснуть
-            self.gpu_sleep = self.nv_pm.as_ref().and_then(|p| fs::read_to_string(p).ok()).map(|v| v.trim() == "suspended").unwrap_or(false);
+            self.gpu_sleep = self
+                .nv_pm
+                .as_ref()
+                .and_then(|p| fs::read_to_string(p).ok())
+                .map(|v| v.trim() == "suspended")
+                .unwrap_or(false);
         }
         if self.gpu_sleep {
             self.gpu_temp = 0.0;
@@ -303,9 +383,18 @@ impl Sys {
             let (tx, rx) = std::sync::mpsc::channel();
             self.gpu_rx = Some(rx);
             std::thread::spawn(move || {
-                if let Ok(o) = std::process::Command::new("nvidia-smi").args(["--query-gpu=temperature.gpu,utilization.gpu", "--format=csv,noheader,nounits"]).output() {
+                if let Ok(o) = std::process::Command::new("nvidia-smi")
+                    .args([
+                        "--query-gpu=temperature.gpu,utilization.gpu",
+                        "--format=csv,noheader,nounits",
+                    ])
+                    .output()
+                {
                     let s = String::from_utf8_lossy(&o.stdout);
-                    let mut it = s.trim().split(',').map(|x| x.trim().parse::<f32>().unwrap_or(0.0));
+                    let mut it = s
+                        .trim()
+                        .split(',')
+                        .map(|x| x.trim().parse::<f32>().unwrap_or(0.0));
                     let _ = tx.send((it.next().unwrap_or(0.0), it.next().unwrap_or(0.0) / 100.0));
                 }
             });
@@ -353,7 +442,11 @@ fn nix_statvfs(path: &str) -> Result<f32, ()> {
     }
     let total = st.f_blocks as f64 * st.f_frsize as f64;
     let free = st.f_bavail as f64 * st.f_frsize as f64;
-    Ok(if total > 0.0 { (1.0 - free / total) as f32 } else { 0.0 })
+    Ok(if total > 0.0 {
+        (1.0 - free / total) as f32
+    } else {
+        0.0
+    })
 }
 
 /// IPv4 интерфейса — из getifaddrs (netlink), без процесса `ip` в нити Wayland
@@ -370,7 +463,10 @@ fn local_ip(iface: &str) -> String {
     while !p.is_null() {
         let a = unsafe { &*p };
         p = a.ifa_next;
-        if a.ifa_addr.is_null() || a.ifa_name.is_null() || unsafe { (*a.ifa_addr).sa_family } as i32 != libc::AF_INET {
+        if a.ifa_addr.is_null()
+            || a.ifa_name.is_null()
+            || unsafe { (*a.ifa_addr).sa_family } as i32 != libc::AF_INET
+        {
             continue;
         }
         if unsafe { std::ffi::CStr::from_ptr(a.ifa_name) }.to_bytes() == iface.as_bytes() {
@@ -400,7 +496,10 @@ pub fn rate(b: f64) -> String {
 /// как её меряют в README; без smaps_rollup (старое ядро) — RSS
 pub fn self_mem_mb() -> f32 {
     let get = |f: &str, k: &str| fs::read_to_string(f).ok().and_then(|t| kv_num(&t, k));
-    get("/proc/self/smaps_rollup", "Pss:").or_else(|| get("/proc/self/status", "VmRSS:")).map(|kb| kb as f32 / 1024.0).unwrap_or(0.0)
+    get("/proc/self/smaps_rollup", "Pss:")
+        .or_else(|| get("/proc/self/status", "VmRSS:"))
+        .map(|kb| kb as f32 / 1024.0)
+        .unwrap_or(0.0)
 }
 
 // ── процессы (вкладка «система» панели) ─────────────────────────────────────
@@ -424,23 +523,40 @@ pub struct Procs {
 impl Procs {
     pub fn sample(&mut self) {
         let now = std::time::Instant::now();
-        let dt = self.at.map(|t| now.duration_since(t).as_secs_f32()).unwrap_or(0.0);
+        let dt = self
+            .at
+            .map(|t| now.duration_since(t).as_secs_f32())
+            .unwrap_or(0.0);
         // тактов в секунду у ядра — 100 почти везде; ядер — для доли всего процессора
-        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f32;
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1) as f32;
         let page = 4096.0;
         let mut seen = std::collections::HashMap::new();
         let mut list = vec![];
-        let Ok(dir) = fs::read_dir("/proc") else { return };
+        let Ok(dir) = fs::read_dir("/proc") else {
+            return;
+        };
         for e in dir.flatten() {
-            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
-            let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
-            let Some((name, ticks)) = parse_stat(&stat) else { continue };
+            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else {
+                continue;
+            };
+            let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+                continue;
+            };
+            let Some((name, ticks)) = parse_stat(&stat) else {
+                continue;
+            };
             seen.insert(pid, ticks);
             let cpu = match self.prev.get(&pid) {
                 Some(p) if dt > 0.0 => ticks.saturating_sub(*p) as f32 / 100.0 / dt / cores,
                 _ => 0.0,
             };
-            let mem = fs::read_to_string(format!("/proc/{pid}/statm")).ok().and_then(|m| m.split_whitespace().nth(1)?.parse::<f64>().ok()).unwrap_or(0.0) * page;
+            let mem = fs::read_to_string(format!("/proc/{pid}/statm"))
+                .ok()
+                .and_then(|m| m.split_whitespace().nth(1)?.parse::<f64>().ok())
+                .unwrap_or(0.0)
+                * page;
             if mem > 0.0 {
                 list.push(Proc { name, cpu, mem });
             }
@@ -460,7 +576,12 @@ impl Procs {
         }
         let mut merged: Vec<Proc> = by_name.into_values().collect();
         // равные — по имени: порядок обхода HashMap от опроса к опросу разный, строки бы прыгали
-        merged.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.mem.total_cmp(&a.mem)).then_with(|| a.name.cmp(&b.name)));
+        merged.sort_by(|a, b| {
+            b.cpu
+                .total_cmp(&a.cpu)
+                .then(b.mem.total_cmp(&a.mem))
+                .then_with(|| a.name.cmp(&b.name))
+        });
         merged.truncate(12);
         self.top = merged;
         self.prev = seen;
@@ -474,7 +595,10 @@ fn parse_stat(s: &str) -> Option<(String, u64)> {
     let name = s.get(a + 1..b)?.to_string();
     let f: Vec<&str> = s.get(b + 2..)?.split_whitespace().collect();
     // после «) »: state — 0-е, utime — 11-е, stime — 12-е
-    Some((name, f.get(11)?.parse::<u64>().ok()? + f.get(12)?.parse::<u64>().ok()?))
+    Some((
+        name,
+        f.get(11)?.parse::<u64>().ok()? + f.get(12)?.parse::<u64>().ok()?,
+    ))
 }
 
 #[cfg(test)]

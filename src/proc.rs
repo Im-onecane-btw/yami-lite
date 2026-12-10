@@ -8,7 +8,20 @@ use crate::app::App;
 pub fn curl(secs: u32, max: u64) -> std::process::Command {
     let mut c = std::process::Command::new("curl");
     let ua = concat!("yami-lite/", env!("CARGO_PKG_VERSION"));
-    c.args(["-q", "-s", "--proto", "=https", "--proto-redir", "=https", "-A", ua, "--max-time", &secs.to_string(), "--max-filesize", &max.to_string()]);
+    c.args([
+        "-q",
+        "-s",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "-A",
+        ua,
+        "--max-time",
+        &secs.to_string(),
+        "--max-filesize",
+        &max.to_string(),
+    ]);
     c
 }
 
@@ -36,8 +49,6 @@ pub fn owned(cmd: &mut std::process::Command) -> &mut std::process::Command {
     }
 }
 
-
-
 /// дети, доставшиеся от образа до перезапуска: их Child остались в старых нитях, ждать их некому.
 /// Список берётся до первого запуска чего-либо (все дети на этот момент — чужие) и
 /// подбирается в tick, иначе каждый перезапуск оставлял зомби
@@ -50,7 +61,11 @@ pub(crate) fn note_inherited() {
     // CONFIG_PROC_CHILDREN) — обход всего /proc
     let mut kids: Vec<i32> = vec![];
     let mut known = false;
-    for t in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
+    for t in std::fs::read_dir("/proc/self/task")
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
         if let Ok(s) = std::fs::read_to_string(t.path().join("children")) {
             known = true;
             kids.extend(s.split_whitespace().filter_map(|p| p.parse::<i32>().ok()));
@@ -58,14 +73,20 @@ pub(crate) fn note_inherited() {
     }
     if !known {
         let me = std::process::id().to_string();
-        let Ok(rd) = std::fs::read_dir("/proc") else { return };
+        let Ok(rd) = std::fs::read_dir("/proc") else {
+            return;
+        };
         kids = rd
             .flatten()
             .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
             .filter(|p| {
                 // «pid (comm) S ppid …»: comm может содержать пробелы и скобки — режем по последней «)»
-                let Ok(s) = std::fs::read_to_string(format!("/proc/{p}/stat")) else { return false };
-                s.rsplit_once(')').and_then(|(_, r)| r.split_whitespace().nth(1)) == Some(me.as_str())
+                let Ok(s) = std::fs::read_to_string(format!("/proc/{p}/stat")) else {
+                    return false;
+                };
+                s.rsplit_once(')')
+                    .and_then(|(_, r)| r.split_whitespace().nth(1))
+                    == Some(me.as_str())
             })
             .collect();
     }
@@ -74,16 +95,11 @@ pub(crate) fn note_inherited() {
     }
 }
 
-
-
 pub(crate) fn reap_inherited() {
     let Ok(mut v) = INHERITED.lock() else { return };
     // 0 — ещё жив; pid — подобран; -1 — уже не наш
     v.retain(|&p| unsafe { libc::waitpid(p, std::ptr::null_mut(), libc::WNOHANG) } == 0);
 }
-
-
-
 
 impl App {
     /// папка (или trash:///) — в файловом менеджере по умолчанию (xdg-open)
@@ -117,5 +133,16 @@ pub fn which(c: &str) -> bool {
 
 /// терминал для текстовых программ (nmtui, btop): первый найденный
 pub fn term() -> String {
-    ["kitty", "foot", "alacritty", "wezterm", "ghostty", "konsole"].into_iter().find(|t| which(t)).unwrap_or("xterm").into()
+    [
+        "kitty",
+        "foot",
+        "alacritty",
+        "wezterm",
+        "ghostty",
+        "konsole",
+    ]
+    .into_iter()
+    .find(|t| which(t))
+    .unwrap_or("xterm")
+    .into()
 }

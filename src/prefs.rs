@@ -15,12 +15,18 @@ impl App {
             self.res.font = s.font_shell.clone();
             self.res.fonts = Fonts::with(&self.res.font);
         }
-        let wf = if s.font_widgets.is_empty() { s.font_shell.clone() } else { s.font_widgets.clone() };
+        let wf = if s.font_widgets.is_empty() {
+            s.font_shell.clone()
+        } else {
+            s.font_widgets.clone()
+        };
         if wf != self.res.wfont {
             self.res.wfonts = Fonts::with(&wf);
             self.res.wfont = wf;
         }
-        self.st.t = Theme::new(s.accent_rgb(), s.tint, s.glass, s.lift, s.inner, s.light).with_accent2(s.accent2_rgb()).apply();
+        self.st.t = Theme::new(s.accent_rgb(), s.tint, s.glass, s.lift, s.inner, s.light)
+            .with_accent2(s.accent2_rgb())
+            .apply();
         yami_px::gfx::set_reveal(yami_px::gfx::Reveal::from_id(&s.reveal), s.reveal_grain);
         // набор значков системы сменился — собрать заново
         let iset = crate::icons::system_theme();
@@ -28,7 +34,9 @@ impl App {
             self.res.icons = crate::icons::Icons::new(&iset);
             self.res.iset = iset;
         }
-        self.res.icons.set_style(self.st.t.icon_ramp(), s.icon_pixel, s.icon_tint);
+        self.res
+            .icons
+            .set_style(self.st.t.icon_ramp(), s.icon_pixel, s.icon_tint);
         self.write_palette();
         self.side_sync();
         self.sync_wall();
@@ -54,7 +62,10 @@ impl App {
     /// а тему ещё не выбирали — берётся та, что стоит
     fn cursor_sync(&mut self) {
         let first = self.cursor_applied.is_none();
-        let cur = self.cursor_applied.get_or_insert_with(crate::cursor::current).clone();
+        let cur = self
+            .cursor_applied
+            .get_or_insert_with(crate::cursor::current)
+            .clone();
         let s = &mut self.st.set;
         // тема не выбрана: размер в настройках — тот, что стоит (стрелки шагают от него)
         if first && s.cursor_theme.is_empty() {
@@ -77,7 +88,10 @@ impl App {
     /// умная пауза (smartpause.rs) — по настройкам: при старте и при каждой их правке
     pub fn smart_pause_sync(&self) {
         let s = &self.st.set;
-        let cfg = crate::smartpause::Cfg { on: s.smart_pause, delay: std::time::Duration::from_secs_f32(s.smart_pause_delay.clamp(0.0, 5.0)) };
+        let cfg = crate::smartpause::Cfg {
+            on: s.smart_pause,
+            delay: std::time::Duration::from_secs_f32(s.smart_pause_delay.clamp(0.0, 5.0)),
+        };
         crate::smartpause::sync(cfg, &self.tx);
     }
 
@@ -99,13 +113,17 @@ impl App {
         if j != self.set_saved {
             // файл поменяли снаружи (yami-lite config set), а шелл его ещё не перечитал (раз в
             // секунду): не затирать — поверх свежего файла только то, что поменяли здесь
-            let m = std::fs::metadata(config::settings_path()).and_then(|m| m.modified()).ok();
+            let m = std::fs::metadata(config::settings_path())
+                .and_then(|m| m.modified())
+                .ok();
             if m != self.set_mtime {
                 j = self.merge_settings(&j);
             }
             let _ = config::write_atomic(&config::settings_path(), &j);
             self.set_saved = j;
-            self.set_mtime = std::fs::metadata(config::settings_path()).and_then(|m| m.modified()).ok();
+            self.set_mtime = std::fs::metadata(config::settings_path())
+                .and_then(|m| m.modified())
+                .ok();
         }
     }
 
@@ -118,7 +136,10 @@ impl App {
             _ => None,
         };
         let disk = std::fs::read_to_string(config::settings_path()).unwrap_or_default();
-        let (Some(base), Some(mem), Some(mut file)) = (obj(&self.set_saved), obj(mine), obj(&disk)) else { return mine.to_string() };
+        let (Some(base), Some(mem), Some(mut file)) = (obj(&self.set_saved), obj(mine), obj(&disk))
+        else {
+            return mine.to_string();
+        };
         for (k, v) in mem {
             if base.get(&k) != Some(&v) {
                 file.insert(k, v);
@@ -135,7 +156,9 @@ impl App {
     }
 
     pub(crate) fn check_settings_file(&mut self) {
-        let m = std::fs::metadata(config::settings_path()).and_then(|m| m.modified()).ok();
+        let m = std::fs::metadata(config::settings_path())
+            .and_then(|m| m.modified())
+            .ok();
         if m != self.set_mtime {
             self.set_mtime = m;
             let s = Settings::load();
@@ -154,7 +177,10 @@ impl App {
             return;
         }
         self.palette_written = key;
-        let (p, apps) = (crate::recolor::Pal::of(&self.st.t), self.st.set.theme_apps.clone());
+        let (p, apps) = (
+            crate::recolor::Pal::of(&self.st.t),
+            self.st.set.theme_apps.clone(),
+        );
         // по одной перекраске за раз, и только последняя: две быстрые смены (тема, потом акцент из
         // обоев) иначе гонятся, и gsettings мог остаться за прошлой
         static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

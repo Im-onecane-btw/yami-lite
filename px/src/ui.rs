@@ -58,7 +58,11 @@ impl Field {
         }
     }
     fn byte(&self, ci: usize) -> usize {
-        self.text.char_indices().nth(ci).map(|(b, _)| b).unwrap_or(self.text.len())
+        self.text
+            .char_indices()
+            .nth(ci)
+            .map(|(b, _)| b)
+            .unwrap_or(self.text.len())
     }
     pub fn insert(&mut self, s: &str) {
         self.take_all();
@@ -207,7 +211,16 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     /// кнопка с фаской (px.rs Button): светлая грань сверху-слева, тёмная снизу-справа,
     /// жёсткая тень; при нажатии вдавливается на пиксель
     #[allow(clippy::too_many_arguments)]
-    pub fn button(&mut self, r: R, text: &str, icon: &str, tone: Tone, selected: bool, enabled: bool, act: A) -> bool {
+    pub fn button(
+        &mut self,
+        r: R,
+        text: &str,
+        icon: &str,
+        tone: Tone,
+        selected: bool,
+        enabled: bool,
+        act: A,
+    ) -> bool {
         let t = self.t;
         let hov = enabled && self.hover(r);
         let down = hov && self.down;
@@ -232,7 +245,11 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             base.lerp(t.surface_hi, h)
         };
         // на глубоком акценте (выбранное, «опасные») — белый в обеих темах
-        let on_deep = if crate::theme::lightness(fill) > 0.6 { crate::gfx::C::hex(0x0b0909) } else { crate::theme::WHITE };
+        let on_deep = if crate::theme::lightness(fill) > 0.6 {
+            crate::gfx::C::hex(0x0b0909)
+        } else {
+            crate::theme::WHITE
+        };
         let fg = if !enabled {
             t.text_faint
         } else if tone == Tone::Ghost && !selected {
@@ -247,13 +264,24 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let d = if down { 1 } else { 0 };
         if tone != Tone::Ghost || selected || hov {
             let solid = tone != Tone::Ghost || selected;
-            let outline = if tone == Tone::Plain && !selected { t.border.lerp(t.red, h) } else { CLEAR };
-            let st = BoxStyle::new(fill, outline).shadow(if solid { 2 } else { 0 }).bevel(solid).pressed(down);
+            let outline = if tone == Tone::Plain && !selected {
+                t.border.lerp(t.red, h)
+            } else {
+                CLEAR
+            };
+            let st = BoxStyle::new(fill, outline)
+                .shadow(if solid { 2 } else { 0 })
+                .bevel(solid)
+                .pressed(down);
             self.cv.pxbox(R::new(r.x + d, r.y + d, r.w, r.h), &st);
         }
         // содержимое по центру
         let face = font::PX;
-        let tw = if text.is_empty() { 0 } else { self.w(face, text) };
+        let tw = if text.is_empty() {
+            0
+        } else {
+            self.w(face, text)
+        };
         let iw = if icon.is_empty() { 0 } else { 14 };
         let gap = if tw > 0 && iw > 0 { 7 } else { 0 };
         let total = tw + iw + gap;
@@ -282,13 +310,26 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let t = self.t;
         let hov = self.hover(r);
         let b = R::new(r.x, r.y + 4, 16, 16);
-        self.cv.pxbox(b, &BoxStyle::new(t.code_bg, if hov { t.red } else { t.border }));
+        self.cv.pxbox(
+            b,
+            &BoxStyle::new(t.code_bg, if hov { t.red } else { t.border }),
+        );
         if on {
             self.cv.fill(R::new(b.x + 4, b.y + 4, 8, 8), t.ember);
         }
-        self.text_in(font::PX, R::new(r.x + 26, r.y + 2, r.w - 26, 20), text, if hov { t.text_hi } else { t.text });
+        self.text_in(
+            font::PX,
+            R::new(r.x + 26, r.y + 2, r.w - 26, 20),
+            text,
+            if hov { t.text_hi } else { t.text },
+        );
         if !hint.is_empty() {
-            self.text_in(font::PX, R::new(r.x + 26, r.y + 22, r.w - 26, 16), hint, t.text_faint);
+            self.text_in(
+                font::PX,
+                R::new(r.x + 26, r.y + 22, r.w - 26, 16),
+                hint,
+                t.text_faint,
+            );
         }
         self.zone(r, act, Cur::Pointer);
     }
@@ -301,17 +342,43 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red);
         let g = R::new(r.x, r.y + 24, r.w, 12);
         let hov = self.hover(R::new(r.x, r.y + 18, r.w, 22));
-        self.cv.gauge(g, segments, v, if hov { t.ember } else { t.red }, if hov { t.surface_hi } else { t.surface.lerp(t.border, 0.3) }, 2);
+        self.cv.gauge(
+            g,
+            segments,
+            v,
+            if hov { t.ember } else { t.red },
+            if hov {
+                t.surface_hi
+            } else {
+                t.surface.lerp(t.border, 0.3)
+            },
+            2,
+        );
         self.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
     }
 
     /// поле ввода: тёмное, рамка, при фокусе — акцент, курсор-уголь
-    pub fn field(&mut self, r: R, f: &Field, placeholder: &str, focused: bool, masked: bool, act: A) {
+    pub fn field(
+        &mut self,
+        r: R,
+        f: &Field,
+        placeholder: &str,
+        focused: bool,
+        masked: bool,
+        act: A,
+    ) {
         let t = self.t;
-        self.cv.pxbox(r, &BoxStyle::new(t.code_bg, if focused { t.red } else { t.border }));
+        self.cv.pxbox(
+            r,
+            &BoxStyle::new(t.code_bg, if focused { t.red } else { t.border }),
+        );
         let inner = R::new(r.x + 10, r.y, r.w - 20, r.h);
         let face = font::PX;
-        let shown: String = if masked { "■".repeat(f.text.chars().count()) } else { f.text.clone() };
+        let shown: String = if masked {
+            "■".repeat(f.text.chars().count())
+        } else {
+            f.text.clone()
+        };
         let before: String = shown.chars().take(f.cur).collect();
         // введённое — как есть, без перевода интерфейса (набранное «сон» не станет «sleep»)
         let bw = self.f.width(face, &before);
@@ -321,19 +388,37 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         if shown.is_empty() {
             // в фокусе подсказка начинается за курсором, иначе он закрывает её первую букву
             let off = if focused { 12 } else { 0 };
-            self.text_in(face, R::new(inner.x + off, inner.y, inner.w - off, inner.h), placeholder, t.text_faint);
+            self.text_in(
+                face,
+                R::new(inner.x + off, inner.y, inner.w - off, inner.h),
+                placeholder,
+                t.text_faint,
+            );
         } else {
             let y = inner.y + (inner.h - self.f.line(face)) / 2;
             if f.all {
                 // выделение — подложка цвета выделения под всем текстом
                 let tw = self.f.width(face, &shown);
-                self.cv.fill(R::new(inner.x - shift - 1, y - 1, tw + 2, self.f.line(face) + 2), t.selection);
+                self.cv.fill(
+                    R::new(inner.x - shift - 1, y - 1, tw + 2, self.f.line(face) + 2),
+                    t.selection,
+                );
             }
-            self.cv.text(self.f, face, inner.x - shift, y, &shown, if f.all { t.text_hi } else { t.text });
+            self.cv.text(
+                self.f,
+                face,
+                inner.x - shift,
+                y,
+                &shown,
+                if f.all { t.text_hi } else { t.text },
+            );
         }
         if focused && self.blink {
             let lh = self.f.line(face);
-            self.cv.fill(R::new(inner.x - shift + bw, r.y + (r.h - lh) / 2, 8, lh), t.ember);
+            self.cv.fill(
+                R::new(inner.x - shift + bw, r.y + (r.h - lh) / 2, 8, lh),
+                t.ember,
+            );
         }
         self.cv.pop_clip();
         self.zone(r, act, Cur::Text);
@@ -351,16 +436,29 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             self.cv.icon(icon, x, r.cy() - 7, 2, t.red);
             x += 22;
         }
-        let w = self.text_in(font::PX, R::new(x, r.y, r.w - x - 40, r.h - 1), title, t.text);
+        let w = self.text_in(
+            font::PX,
+            R::new(x, r.y, r.w - x - 40, r.h - 1),
+            title,
+            t.text,
+        );
         if !sub.is_empty() {
-            self.text_in(font::PX, R::new(x + w + 8, r.y, r.w / 2, r.h - 1), sub, t.text_faint);
+            self.text_in(
+                font::PX,
+                R::new(x + w + 8, r.y, r.w / 2, r.h - 1),
+                sub,
+                t.text_faint,
+            );
         }
     }
 
     /// рамка окна шелла: стекло, контур, тень
     pub fn frame(&mut self, r: R, accent: bool) {
         let t = self.t;
-        self.cv.pxbox(r, &BoxStyle::new(t.glass_bg(), if accent { t.red } else { t.border }).shadow(6));
+        self.cv.pxbox(
+            r,
+            &BoxStyle::new(t.glass_bg(), if accent { t.red } else { t.border }).shadow(6),
+        );
         self.zone(r, A::block(), Cur::Default);
     }
 }
@@ -376,7 +474,13 @@ pub fn wipe(s: &mut String) {
 /// программа-владелец буфера не должна замораживать окно
 pub fn paste() -> Option<String> {
     use std::io::Read;
-    let mut ch = std::process::Command::new("wl-paste").args(["-n", "-t", "text"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().ok()?;
+    let mut ch = std::process::Command::new("wl-paste")
+        .args(["-n", "-t", "text"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
     let mut out = ch.stdout.take()?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {

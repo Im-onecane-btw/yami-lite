@@ -42,7 +42,10 @@ fn path() -> std::path::PathBuf {
 
 impl Calc {
     pub fn load() -> Calc {
-        std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        std::fs::read_to_string(path())
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
     }
 
     fn save(&self) {
@@ -57,7 +60,10 @@ impl Calc {
     /// где в строке выражения курсор ввода (байт)
     fn cut(&self) -> usize {
         let n = self.expr.chars().count();
-        self.expr.char_indices().nth(n.saturating_sub(self.tail)).map_or(self.expr.len(), |(i, _)| i)
+        self.expr
+            .char_indices()
+            .nth(n.saturating_sub(self.tail))
+            .map_or(self.expr.len(), |(i, _)| i)
     }
 
     /// курсор ввода: tail знаков за ним; после «=» ответ становится выражением для правки
@@ -72,7 +78,11 @@ impl Calc {
     /// кнопка или клавиша: "0"…"9", ".", знаки, "(", ")", "√", "π", "x²", "C", "del", "="
     pub fn press(&mut self, k: &str) {
         // правка — у курсора: всё, что за ним, отложить и вернуть после («C» и «=» — про всё)
-        let tail = if matches!(k, "C" | "=") { String::new() } else { self.expr.split_off(self.cut()) };
+        let tail = if matches!(k, "C" | "=") {
+            String::new()
+        } else {
+            self.expr.split_off(self.cut())
+        };
         self.press_at(k);
         self.tail = tail.chars().count();
         self.expr.push_str(&tail);
@@ -96,7 +106,8 @@ impl Calc {
                 let Ok(v) = eval(&self.expr) else { return };
                 let ans = fmt(v);
                 if self.history.first().map(|h| (&h.0, &h.1)) != Some((&self.expr, &ans)) {
-                    self.history.insert(0, (std::mem::take(&mut self.expr), ans.clone()));
+                    self.history
+                        .insert(0, (std::mem::take(&mut self.expr), ans.clone()));
                     self.history.truncate(KEEP);
                     self.save();
                 }
@@ -168,7 +179,9 @@ impl P<'_> {
                 v *= self.unary()?;
             } else if self.eat('÷') || self.eat('/') {
                 v /= self.unary()?;
-            } else if matches!(self.peek(), Some('(' | 'π' | '√')) || self.peek().is_some_and(|c| c.is_ascii_digit()) {
+            } else if matches!(self.peek(), Some('(' | 'π' | '√'))
+                || self.peek().is_some_and(|c| c.is_ascii_digit())
+            {
                 v *= self.power()?;
             } else {
                 return Ok(v);
@@ -224,7 +237,10 @@ impl P<'_> {
             return Ok(self.postfix()?.sqrt());
         }
         let start = self.i;
-        while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '.' || c == ',') {
+        while self
+            .peek()
+            .is_some_and(|c| c.is_ascii_digit() || c == '.' || c == ',')
+        {
             self.i += 1;
         }
         // порядок из ответа: 1e20, 1e−7
@@ -234,11 +250,14 @@ impl P<'_> {
                 self.i += 1;
             }
         }
-        let num: String = self.s[start..self.i].iter().map(|&c| match c {
-            ',' => '.',
-            '−' => '-',
-            c => c,
-        }).collect();
+        let num: String = self.s[start..self.i]
+            .iter()
+            .map(|&c| match c {
+                ',' => '.',
+                '−' => '-',
+                c => c,
+            })
+            .collect();
         num.parse().map_err(|_| ())
     }
 }
@@ -268,7 +287,11 @@ pub fn fmt(v: f64) -> String {
     }
     let digits = (9 - a.log10().floor().max(0.0) as i32).max(0) as usize;
     let s = format!("{:.*}", digits, v);
-    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+    let s = if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        s
+    };
     s.replace('-', "−")
 }
 
@@ -294,20 +317,36 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let digit = font::px(24);
     for (j, row) in KEYS.iter().enumerate() {
         for (i, &k) in row.iter().enumerate() {
-            let r = R::new(b.x + i as i32 * (cw + GAP), b.y + j as i32 * (ch + GAP), cw, ch);
+            let r = R::new(
+                b.x + i as i32 * (cw + GAP),
+                b.y + j as i32 * (ch + GAP),
+                cw,
+                ch,
+            );
             let hov = ui.hover(r);
             let num = k.chars().all(|c| c.is_ascii_digit() || c == '.');
             let eq = k == "=";
             let (bg, fg) = if eq {
-                (if hov { t.red.lerp(t.ember, 0.45) } else { t.red }, t.on_accent)
+                (
+                    if hov {
+                        t.red.lerp(t.ember, 0.45)
+                    } else {
+                        t.red
+                    },
+                    t.on_accent,
+                )
             } else if num {
                 (if hov { t.surface_hi } else { t.surface }, t.text_hi)
             } else {
-                (if hov { t.surface_hi } else { t.code_bg }, if k == "C" { t.ember } else { t.red })
+                (
+                    if hov { t.surface_hi } else { t.code_bg },
+                    if k == "C" { t.ember } else { t.red },
+                )
             };
             ui.cv.pxbox(r, &BoxStyle::new(bg, bg));
             if k == "del" {
-                ui.cv.icon("left", r.x + (r.w - 14) / 2, r.y + (r.h - 14) / 2, 2, fg);
+                ui.cv
+                    .icon("left", r.x + (r.w - 14) / 2, r.y + (r.h - 14) / 2, 2, fg);
             } else {
                 ui.text_center(if num || eq { digit } else { op_face(k) }, r, k, fg);
             }
@@ -321,15 +360,27 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     // правый край — как у ответов в истории
     let inner = R::new(rx + 8, b.y + 4, rw - 16, 92);
     // сверху — пример крупно в одну строку с курсором ввода; после «=» там ответ
-    let (line, col) = if c.expr.is_empty() { ("0", t.text_faint) } else { (c.expr.as_str(), t.text_hi) };
+    let (line, col) = if c.expr.is_empty() {
+        ("0", t.text_faint)
+    } else {
+        (c.expr.as_str(), t.text_hi)
+    };
     let caret = if c.done { 0 } else { 4 };
     let room = inner.w - caret;
     // длинное — мельче, а уж совсем длинное — хвостом
-    let face = [48, 32, 24].into_iter().map(font::px).find(|&f| ui.w(f, line) <= room).unwrap_or(font::px(24));
+    let face = [48, 32, 24]
+        .into_iter()
+        .map(font::px)
+        .find(|&f| ui.w(f, line) <= room)
+        .unwrap_or(font::px(24));
     // не влезает — срезать слева, а дойдя до курсора — справа: курсор всегда на виду
     let chars: Vec<char> = line.chars().collect();
     let n = chars.len();
-    let at = if c.expr.is_empty() { n } else { n - c.tail.min(n) };
+    let at = if c.expr.is_empty() {
+        n
+    } else {
+        n - c.tail.min(n)
+    };
     let (mut s, mut e) = (0, n);
     while s < e && ui.w(face, &chars[s..e].iter().collect::<String>()) > room {
         if s < at {
@@ -343,19 +394,34 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let lr = R::new(inner.x, inner.y, room, fh);
     ui.text_right(face, lr, &shown, col);
     // левый край текста — как у text_right: правый край чернил у края строки
-    let x0 = ui.f.ink(face, &shown).map_or(lr.right(), |(lo, w)| lr.right() - w - lo);
-    let xs: Vec<i32> = (s..=e).map(|j| x0 + ui.w(face, &chars[s..j].iter().collect::<String>())).collect();
+    let x0 =
+        ui.f.ink(face, &shown)
+            .map_or(lr.right(), |(lo, w)| lr.right() - w - lo);
+    let xs: Vec<i32> = (s..=e)
+        .map(|j| x0 + ui.w(face, &chars[s..j].iter().collect::<String>()))
+        .collect();
     if !c.done {
         // в щели перед следующим знаком: его чернила начинаются сразу у границы
         let cx = xs[at.clamp(s, e) - s] - 1;
-        ui.cv.fill(R::new(cx.clamp(inner.x, inner.right() - 2), inner.y, 2, fh), t.text_hi);
+        ui.cv.fill(
+            R::new(cx.clamp(inner.x, inner.right() - 2), inner.y, 2, fh),
+            t.text_hi,
+        );
     }
     // щелчок между знаками ставит туда курсор: у каждой щели — полоса до середин соседних знаков
     if !c.expr.is_empty() {
         for (i, &x) in xs.iter().enumerate() {
             let l = if i == 0 { inner.x } else { (xs[i - 1] + x) / 2 };
-            let r = if i + 1 == xs.len() { inner.right() } else { (x + xs[i + 1]) / 2 };
-            ui.zone(R::new(l, inner.y, r - l, fh), Act::CalcCaret(n - (s + i)), Cur::Text);
+            let r = if i + 1 == xs.len() {
+                inner.right()
+            } else {
+                (x + xs[i + 1]) / 2
+            };
+            ui.zone(
+                R::new(l, inner.y, r - l, fh),
+                Act::CalcCaret(n - (s + i)),
+                Cur::Text,
+            );
         }
     }
     // под ним — ответ поменьше; после «=» — пример, из которого он вышел
@@ -368,8 +434,17 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
         eval(&c.expr).map(fmt).unwrap_or_default()
     };
     let sh = ui.f.line(small);
-    let sface = if ui.w(small, &sub) <= inner.w { small } else { PX };
-    ui.text_right(sface, R::new(inner.x, inner.bottom() - sh, inner.w, sh), &sub, t.text_dim);
+    let sface = if ui.w(small, &sub) <= inner.w {
+        small
+    } else {
+        PX
+    };
+    ui.text_right(
+        sface,
+        R::new(inner.x, inner.bottom() - sh, inner.w, sh),
+        &sub,
+        t.text_dim,
+    );
     // ── история ──
     let hy = b.y + 112;
     ui.cv.icon("clock", rx, hy + 3, 2, t.red);
@@ -377,24 +452,46 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let first = c.done as usize;
     let n = c.history.len();
     ui.text_in(PX, R::new(rx + 22, hy, rw - 60, 20), "история", t.text);
-    ui.button(R::new(b.right() - 26, hy - 2, 26, 24), "", "trash", crate::ui::Tone::Ghost, false, n > 0, Act::CalcClear);
+    ui.button(
+        R::new(b.right() - 26, hy - 2, 26, 24),
+        "",
+        "trash",
+        crate::ui::Tone::Ghost,
+        false,
+        n > 0,
+        Act::CalcClear,
+    );
     ui.cv.fill(R::new(rx, hy + 26, rw, 1), t.border);
     let list = R::new(rx, hy + 34, rw, b.bottom() - hy - 34);
     ui.zone(list, Act::CalcList, Cur::Default);
     // ушедший с экрана ответ съезжает на первую строку и тускнеет, остальные сдвигаются вниз
     let dur = 0.26 * st.set.anim_speed.max(0.1);
-    let fly = c.fly.filter(|_| st.set.anim() && !c.done && c.scroll == 0 && n > 0).map(|at| (at.elapsed().as_secs_f32() / dur).min(1.0)).filter(|&k| k < 1.0);
+    let fly = c
+        .fly
+        .filter(|_| st.set.anim() && !c.done && c.scroll == 0 && n > 0)
+        .map(|at| (at.elapsed().as_secs_f32() / dur).min(1.0))
+        .filter(|&k| k < 1.0);
     let k = fly.map(|k| 1.0 - (1.0 - k).powi(3));
     if fly.is_some() {
         ui.anim = true;
     }
     if n <= first {
-        ui.text_center(PX, R::new(list.x, list.cy() - 10, list.w, 20), "пока пусто", t.text_faint);
+        ui.text_center(
+            PX,
+            R::new(list.x, list.cy() - 10, list.w, 20),
+            "пока пусто",
+            t.text_faint,
+        );
         return;
     }
     ui.cv.push_clip(list);
     let mut y = list.y - k.map_or(0, |k| ((1.0 - k) * ROW as f32).round() as i32);
-    for (i, (e, a)) in c.history.iter().enumerate().skip(first + c.scroll.min(n - 1 - first)) {
+    for (i, (e, a)) in c
+        .history
+        .iter()
+        .enumerate()
+        .skip(first + c.scroll.min(n - 1 - first))
+    {
         if y > list.bottom() {
             break;
         }
@@ -408,7 +505,12 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     // летящая строка: от ответа на экране до своего места, поверх разделителя
     if let (Some(k), Some((e, a))) = (k, c.history.first()) {
         let from = inner.bottom() - 26;
-        let r = R::new(list.x, from + ((list.y - from) as f32 * k).round() as i32, list.w, ROW - 4);
+        let r = R::new(
+            list.x,
+            from + ((list.y - from) as f32 * k).round() as i32,
+            list.w,
+            ROW - 4,
+        );
         ui.cv.push_clip(R::new(rx, b.y, rw, b.h));
         history_row(ui, r, 0, e, a, k);
         ui.cv.pop_clip();
@@ -424,8 +526,22 @@ fn history_row(ui: &mut Ui, r: R, i: usize, e: &str, a: &str, k: f32) {
     }
     let a = format!("= {a}");
     let aw = ui.w(PX, &a);
-    ui.text_in(PX, R::new(r.x + 8, r.y + 9, r.w - aw - 24, 18), e, t.text_dim.lerp(t.text_faint, k));
-    ui.text_right(PX, R::new(r.x + 8, r.y + 9, r.w - 16, 18), &a, if hov { t.text_hi } else { t.text_hi.lerp(t.text_dim, k) });
+    ui.text_in(
+        PX,
+        R::new(r.x + 8, r.y + 9, r.w - aw - 24, 18),
+        e,
+        t.text_dim.lerp(t.text_faint, k),
+    );
+    ui.text_right(
+        PX,
+        R::new(r.x + 8, r.y + 9, r.w - 16, 18),
+        &a,
+        if hov {
+            t.text_hi
+        } else {
+            t.text_hi.lerp(t.text_dim, k)
+        },
+    );
     if k >= 1.0 {
         ui.zone(r, Act::CalcHist(i), Cur::Pointer);
     }
@@ -433,7 +549,11 @@ fn history_row(ui: &mut Ui, r: R, i: usize, e: &str, a: &str, k: f32) {
 
 /// знаки — тем же крупным, а двухбуквенные (x²) — помельче, чтобы не упирались в края
 fn op_face(k: &str) -> font::Face {
-    if k.chars().count() > 1 { PX } else { font::PX24 }
+    if k.chars().count() > 1 {
+        PX
+    } else {
+        font::PX24
+    }
 }
 
 impl App {
@@ -473,7 +593,11 @@ impl App {
 
     pub fn calc_scroll(&mut self, up: bool) {
         let c = &mut self.st.calc;
-        c.scroll = if up { c.scroll.saturating_sub(1) } else { (c.scroll + 1).min(c.history.len().saturating_sub(1)) };
+        c.scroll = if up {
+            c.scroll.saturating_sub(1)
+        } else {
+            (c.scroll + 1).min(c.history.len().saturating_sub(1))
+        };
         self.dirty(&SKind::Popup);
     }
 

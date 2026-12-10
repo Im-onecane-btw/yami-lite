@@ -38,7 +38,12 @@ impl History {
         let cache = std::env::var_os("XDG_CACHE_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(".cache"));
+            .unwrap_or_else(|| {
+                std::env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or_default()
+                    .join(".cache")
+            });
         let path = cache.join("yami-lite/launches");
         let old = cache.join("dart/launches");
         if !path.exists() && old.is_file() {
@@ -49,7 +54,11 @@ impl History {
     }
 
     pub fn load(path: PathBuf) -> Self {
-        let mut h = Self { counts: HashMap::new(), path: Some(path), stamp: None };
+        let mut h = Self {
+            counts: HashMap::new(),
+            path: Some(path),
+            stamp: None,
+        };
         h.reread();
         h
     }
@@ -79,7 +88,11 @@ impl History {
         let c = self.counts.entry(key(id).to_owned()).or_default();
         *c = c.saturating_add(1);
         if self.counts.len() > MAX_ITEMS
-            && let Some(least) = self.counts.iter().min_by_key(|(_, n)| **n).map(|(k, _)| k.clone())
+            && let Some(least) = self
+                .counts
+                .iter()
+                .min_by_key(|(_, n)| **n)
+                .map(|(k, _)| k.clone())
         {
             self.counts.remove(&least);
         }
@@ -96,7 +109,13 @@ impl History {
 
     /// Сколько всего запусков и разных пунктов.
     pub fn totals(&self) -> (u32, usize) {
-        (self.counts.values().copied().fold(0u32, u32::saturating_add), self.counts.len())
+        (
+            self.counts
+                .values()
+                .copied()
+                .fold(0u32, u32::saturating_add),
+            self.counts.len(),
+        )
     }
 
     /// Забыть всё (и в файле).
@@ -126,11 +145,14 @@ impl History {
 
 /// `id|count` lines; anything else is skipped.
 fn read_lines(path: &Path) -> HashMap<String, u32> {
-    let Ok(text) = std::fs::read_to_string(path) else { return HashMap::new() };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return HashMap::new();
+    };
     text.lines()
         .filter_map(|l| {
             let (k, n) = l.rsplit_once('|')?;
-            Some((k.trim().to_owned(), n.trim().parse().ok()?)).filter(|(k, _): &(String, u32)| !k.is_empty())
+            Some((k.trim().to_owned(), n.trim().parse().ok()?))
+                .filter(|(k, _): &(String, u32)| !k.is_empty())
         })
         .collect()
 }
@@ -158,7 +180,10 @@ mod tests {
         h.record("app:zen.desktop");
         h.record("app:zen.desktop");
         h.record("power:lock");
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "zen.desktop|2\npower:lock|1\n");
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap(),
+            "zen.desktop|2\npower:lock|1\n"
+        );
         let h2 = History::load(p);
         assert_eq!(h2.count("app:zen.desktop"), 2);
         assert_eq!(h2.count("zen.desktop"), 2);
@@ -177,18 +202,30 @@ mod tests {
         tick();
         std::fs::write(&p, "zen.desktop|1\n").unwrap();
         h.refresh();
-        assert_eq!((h.count("zen.desktop"), h.count("discord.desktop")), (1, 0), "an edit is picked up");
+        assert_eq!(
+            (h.count("zen.desktop"), h.count("discord.desktop")),
+            (1, 0),
+            "an edit is picked up"
+        );
 
         tick();
         std::fs::write(&p, "").unwrap();
         h.record("app:foot.desktop");
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "foot.desktop|1\n", "a launch adds to the emptied file");
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap(),
+            "foot.desktop|1\n",
+            "a launch adds to the emptied file"
+        );
 
         std::fs::remove_file(&p).unwrap();
         h.refresh();
         assert_eq!(h.count("foot.desktop"), 0, "a removed file starts over");
         h.record("app:zen.desktop");
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "zen.desktop|1\n", "and nothing else is copied in");
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap(),
+            "zen.desktop|1\n",
+            "and nothing else is copied in"
+        );
         std::fs::remove_dir_all(&d).unwrap();
     }
 

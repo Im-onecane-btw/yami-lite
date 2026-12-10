@@ -37,7 +37,10 @@ fn bake(st: &State, ow: i32, oh: i32) -> Option<(Img, Vec<u8>)> {
     let m = crate::cutout::ScreenMap::new(st, ow, oh)?;
     // обои на мониторе — «как обложка» (wall::cover): точка картинки → точка экрана
     let k = (ow as f32 / img.w as f32).max(oh as f32 / img.h as f32);
-    let (offx, offy) = ((ow as f32 - img.w as f32 * k) / 2.0, (oh as f32 - img.h as f32 * k) / 2.0);
+    let (offx, offy) = (
+        (ow as f32 - img.w as f32 * k) / 2.0,
+        (oh as f32 - img.h as f32 * k) / 2.0,
+    );
     let mut px = vec![0u32; img.px.len()];
     let mut mix = vec![0u8; img.px.len()];
     let mut any = false;
@@ -59,7 +62,14 @@ fn bake(st: &State, ow: i32, oh: i32) -> Option<(Img, Vec<u8>)> {
             any = true;
         }
     }
-    any.then_some((Img { w: img.w, h: img.h, px }, mix))
+    any.then_some((
+        Img {
+            w: img.w,
+            h: img.h,
+            px,
+        },
+        mix,
+    ))
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
@@ -84,11 +94,22 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
                     let k = k as f32 / 255.0;
                     let t = |i: usize| bg[i] + (ob[i] - bg[i]) * k;
                     let (a, pf) = (t(3), pa as f32 / 255.0);
-                    let ch = |s: u32, i: usize| ((((v >> s) & 255) as f32 * (1.0 - a) + t(i) * pf * 255.0) as u32).min(pa);
+                    let ch = |s: u32, i: usize| {
+                        ((((v >> s) & 255) as f32 * (1.0 - a) + t(i) * pf * 255.0) as u32).min(pa)
+                    };
                     pa << 24 | ch(16, 0) << 16 | ch(8, 1) << 8 | ch(0, 2)
                 })
                 .collect();
-            crate::wall::cover(ui, &Img { w: img.w, h: img.h, px }, w, h);
+            crate::wall::cover(
+                ui,
+                &Img {
+                    w: img.w,
+                    h: img.h,
+                    px,
+                },
+                w,
+                h,
+            );
         }
         _ => crate::wall::cover(ui, img, w, h),
     }
@@ -107,21 +128,37 @@ impl App {
             return;
         }
         let (ow, oh) = self.output_size(&out);
-        let key = format!("{out}|{ow}x{oh}|{}|{}|{}", self.st.wall_stamp, self.st.cut.job, self.st.set.wall_fit);
+        let key = format!(
+            "{out}|{ow}x{oh}|{}|{}|{}",
+            self.st.wall_stamp, self.st.cut.job, self.st.set.wall_fit
+        );
         if key != self.st.wallobj.key {
             self.st.wallobj.key = key;
             let b = bake(&self.st, ow, oh);
             self.st.wallobj.mix = b.as_ref().map(|b| b.1.clone()).unwrap_or_default();
             self.st.wallobj.img = b.map(|b| Rc::new(b.0));
         }
-        let cur = have.iter().copied().find(|id| self.surfs.get(id).is_some_and(|s| s.output == out));
+        let cur = have
+            .iter()
+            .copied()
+            .find(|id| self.surfs.get(id).is_some_and(|s| s.output == out));
         for id in have.iter().copied().filter(|id| Some(*id) != cur) {
             self.destroy(id);
         }
         match cur {
             Some(_) => self.dirty(&SKind::WallObj),
             None => {
-                let id = self.mk(SKind::WallObj, &out, Layer::Background, crate::atmo::WALL_NS, Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
+                let id = self.mk(
+                    SKind::WallObj,
+                    &out,
+                    Layer::Background,
+                    crate::atmo::WALL_NS,
+                    Anchor::all(),
+                    (0, 0),
+                    (0, 0, 0, 0),
+                    -1,
+                    KeyboardInteractivity::None,
+                );
                 if let Some(s) = self.surfs.get_mut(&id) {
                     // мышь — сквозь, к столу
                     if let Ok(reg) = Region::new(&self.compositor) {
@@ -139,8 +176,17 @@ impl App {
     /// на слое обоев выше то, что создано позже: k встала поверх тех, кто должен быть выше неё —
     /// их заново, по порядку
     pub fn restack_above(&mut self, k: &SKind) {
-        let order = [SKind::Atmo, SKind::WallClock, SKind::Halo, SKind::WallObj, SKind::Snow, SKind::Desk];
-        let Some(i) = order.iter().position(|o| o == k) else { return };
+        let order = [
+            SKind::Atmo,
+            SKind::WallClock,
+            SKind::Halo,
+            SKind::WallObj,
+            SKind::Snow,
+            SKind::Desk,
+        ];
+        let Some(i) = order.iter().position(|o| o == k) else {
+            return;
+        };
         let above = &order[i + 1..];
         let ids: Vec<u32> = above.iter().flat_map(|k| self.find(k)).collect();
         if ids.is_empty() {

@@ -17,8 +17,15 @@ static APPLY: Mutex<()> = Mutex::new(());
 /// папки, где ищутся темы курсора
 fn dirs() -> Vec<PathBuf> {
     let home = yami_px::paths::home();
-    let mut v = vec![home.join(".icons"), yami_px::paths::data_dir().join("icons")];
-    v.extend(yami_px::paths::data_dirs().into_iter().map(|d| d.join("icons")));
+    let mut v = vec![
+        home.join(".icons"),
+        yami_px::paths::data_dir().join("icons"),
+    ];
+    v.extend(
+        yami_px::paths::data_dirs()
+            .into_iter()
+            .map(|d| d.join("icons")),
+    );
     v
 }
 
@@ -61,7 +68,16 @@ fn read_current() -> (String, i32) {
     }
     if theme.is_empty() {
         let idx = yami_px::paths::home().join(".icons/default/index.theme");
-        theme = std::fs::read_to_string(idx).ok().and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix("Inherits=").map(|v| v.trim().to_string()))).unwrap_or_default();
+        theme = std::fs::read_to_string(idx)
+            .ok()
+            .and_then(|t| {
+                t.lines().find_map(|l| {
+                    l.trim()
+                        .strip_prefix("Inherits=")
+                        .map(|v| v.trim().to_string())
+                })
+            })
+            .unwrap_or_default();
     }
     (theme, size)
 }
@@ -76,8 +92,18 @@ fn block(t: &str) -> Option<(usize, usize)> {
     let lines: Vec<&str> = t.lines().collect();
     let code = |l: &str| l.split("//").next().unwrap_or("").trim_end().to_string();
     let top = |l: &str| !l.starts_with(char::is_whitespace);
-    let a = lines.iter().position(|l| top(l) && code(l).strip_prefix("cursor").is_some_and(|r| r.trim_start() == "{"))?;
-    let b = lines.iter().skip(a + 1).position(|l| top(l) && code(l) == "}")? + a + 1;
+    let a = lines.iter().position(|l| {
+        top(l)
+            && code(l)
+                .strip_prefix("cursor")
+                .is_some_and(|r| r.trim_start() == "{")
+    })?;
+    let b = lines
+        .iter()
+        .skip(a + 1)
+        .position(|l| top(l) && code(l) == "}")?
+        + a
+        + 1;
     Some((a, b))
 }
 
@@ -85,9 +111,14 @@ fn block(t: &str) -> Option<(usize, usize)> {
 /// перечитывает конфиг. Перед первой правкой — копия рядом (config.kdl.yami-bak)
 fn niri(theme: &str, size: i32) {
     let conf = niri_conf();
-    let Ok(t) = std::fs::read_to_string(&conf) else { return };
+    let Ok(t) = std::fs::read_to_string(&conf) else {
+        return;
+    };
     let q = theme.replace('\\', "\\\\").replace('"', "\\\"");
-    let (tl, sl) = (format!("    xcursor-theme \"{q}\""), format!("    xcursor-size {size}"));
+    let (tl, sl) = (
+        format!("    xcursor-theme \"{q}\""),
+        format!("    xcursor-size {size}"),
+    );
     let mut lines: Vec<String> = t.lines().map(String::from).collect();
     match block(&t) {
         Some((a, b)) => {
@@ -133,7 +164,9 @@ pub fn apply_bg(theme: String, size: i32) {
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some((theme, size));
     std::thread::spawn(|| {
         let _run = APPLY.lock().unwrap_or_else(|e| e.into_inner());
-        let Some((theme, size)) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+        let Some((theme, size)) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return;
+        };
         apply(&theme, size);
     });
 }
@@ -144,35 +177,66 @@ fn apply(theme: &str, size: i32) {
         return;
     }
     *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some((theme.to_string(), size));
-    // niri — правкой config.kdl, sway и Hyprland — командой
-    #[cfg(any(feature = "sway", feature = "hyprland"))]
+    // niri — правкой config.kdl, sway и Hyprland — командой, umbriel — командой и своим файлом
+    #[cfg(any(feature = "sway", feature = "hyprland", feature = "umbriel"))]
     crate::wm::set_cursor(theme, size);
     if crate::features::NIRI {
         niri(theme, size);
     }
     if crate::proc::which("gsettings") {
-        for (k, v) in [("cursor-theme", theme.to_string()), ("cursor-size", size.to_string())] {
-            let _ = std::process::Command::new("gsettings").args(["set", "org.gnome.desktop.interface", k, &v]).output();
+        for (k, v) in [
+            ("cursor-theme", theme.to_string()),
+            ("cursor-size", size.to_string()),
+        ] {
+            let _ = std::process::Command::new("gsettings")
+                .args(["set", "org.gnome.desktop.interface", k, &v])
+                .output();
         }
     }
     for v in ["gtk-3.0", "gtk-4.0"] {
         let conf = config_dir().join(v).join("settings.ini");
         let _ = std::fs::create_dir_all(conf.parent().unwrap_or(Path::new(".")));
-        crate::recolor::set_ini(&conf, "Settings", &[("gtk-cursor-theme-name", theme.to_string()), ("gtk-cursor-theme-size", size.to_string())]);
+        crate::recolor::set_ini(
+            &conf,
+            "Settings",
+            &[
+                ("gtk-cursor-theme-name", theme.to_string()),
+                ("gtk-cursor-theme-size", size.to_string()),
+            ],
+        );
     }
     // X11 и всё, что ищет тему «default». В обе папки: песочница Flatpak ищет в
     // ~/.local/share/icons раньше, чем в ~/.icons, и чужой default оттуда перебивал наш
-    for def in [yami_px::paths::home().join(".icons/default"), yami_px::paths::data_dir().join("icons/default")] {
+    for def in [
+        yami_px::paths::home().join(".icons/default"),
+        yami_px::paths::data_dir().join("icons/default"),
+    ] {
         if std::fs::create_dir_all(&def).is_ok() {
-            put(&def.join("index.theme"), &format!("[Icon Theme]\nName=Default\nComment=Default Cursor Theme\nInherits={theme}\n"));
+            put(
+                &def.join("index.theme"),
+                &format!(
+                    "[Icon Theme]\nName=Default\nComment=Default Cursor Theme\nInherits={theme}\n"
+                ),
+            );
         }
     }
     // Flatpak: в песочнице свои /usr — темы хоста видны в /run/host, свои — по доступу к ~/.icons
     if crate::proc::which("flatpak") {
         let home = yami_px::paths::home();
-        let path = format!("/run/host/user-share/icons:/run/host/share/icons:{}", home.join(".icons").display());
+        let path = format!(
+            "/run/host/user-share/icons:/run/host/share/icons:{}",
+            home.join(".icons").display()
+        );
         let _ = std::process::Command::new("flatpak")
-            .args(["override", "--user", &format!("--env=XCURSOR_THEME={theme}"), &format!("--env=XCURSOR_SIZE={size}"), &format!("--env=XCURSOR_PATH={path}"), "--filesystem=~/.icons:ro", "--filesystem=xdg-data/icons:ro"])
+            .args([
+                "override",
+                "--user",
+                &format!("--env=XCURSOR_THEME={theme}"),
+                &format!("--env=XCURSOR_SIZE={size}"),
+                &format!("--env=XCURSOR_PATH={path}"),
+                "--filesystem=~/.icons:ro",
+                "--filesystem=xdg-data/icons:ro",
+            ])
             .output();
     }
 }
@@ -184,6 +248,9 @@ mod tests {
         let t = "input {\n}\n\ncursor {\n    xcursor-theme \"A\"\n    xcursor-size 12\n}\n\nlayout {\n    cursor {\n    }\n}\n";
         assert_eq!(super::block(t), Some((3, 6)));
         assert_eq!(super::block("layout {\n}\n"), None);
-        assert_eq!(super::block("cursor{ // тема\n\txcursor-size 12\n}\n"), Some((0, 2)));
+        assert_eq!(
+            super::block("cursor{ // тема\n\txcursor-size 12\n}\n"),
+            Some((0, 2))
+        );
     }
 }

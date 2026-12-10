@@ -9,8 +9,8 @@ use std::{
     time::SystemTime,
 };
 
-use desktop::Entry;
 use crate::base::{Action, Config, Icon, Item, Provider, Spawn};
+use desktop::Entry;
 use serde::Deserialize;
 
 #[derive(Default, Deserialize)]
@@ -26,7 +26,21 @@ pub fn from_config(config: &Config) -> Result<Option<Box<dyn Provider>>, String>
 }
 
 /// Launchers whose name says nothing about the app they start.
-const WRAPPERS: &[&str] = &["flatpak", "env", "sh", "bash", "dbus-launch", "gtk-launch", "gio", "snap", "steam", "wine", "java", "python3", "python"];
+const WRAPPERS: &[&str] = &[
+    "flatpak",
+    "env",
+    "sh",
+    "bash",
+    "dbus-launch",
+    "gtk-launch",
+    "gio",
+    "snap",
+    "steam",
+    "wine",
+    "java",
+    "python3",
+    "python",
+];
 
 pub struct Apps {
     dirs: Vec<PathBuf>,
@@ -57,7 +71,11 @@ impl Apps {
         if e.get("Type") != Some("Application") || e.bool("NoDisplay") || e.bool("Hidden") {
             return None;
         }
-        let shown_in = |key| e.list(e.get(key)).iter().any(|d| self.desktops.contains(&d.to_lowercase()));
+        let shown_in = |key| {
+            e.list(e.get(key))
+                .iter()
+                .any(|d| self.desktops.contains(&d.to_lowercase()))
+        };
         if e.get("OnlyShowIn").is_some() && !shown_in("OnlyShowIn") || shown_in("NotShowIn") {
             return None;
         }
@@ -72,17 +90,30 @@ impl Apps {
         let generic = e.localized("GenericName", &self.locales).unwrap_or("");
         let comment = e.localized("Comment", &self.locales).unwrap_or("");
         let keywords = e.list(e.localized("Keywords", &self.locales)).join(" ");
-        let exe = Path::new(&argv[0]).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        let exe = Path::new(&argv[0])
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let dedup = (!exe.is_empty() && !WRAPPERS.contains(&exe.as_str())).then(|| exe.clone());
         Some(Item {
             id: format!("app:{id}"),
-            subtitle: [generic, comment].into_iter().find(|s| !s.is_empty()).unwrap_or("Приложение").to_owned(),
+            subtitle: [generic, comment]
+                .into_iter()
+                .find(|s| !s.is_empty())
+                .unwrap_or("Приложение")
+                .to_owned(),
             icon: match icon {
                 Some(i) if i.starts_with('/') => Icon::Path(i.into()),
                 Some(i) => Icon::Name(i.to_owned()),
                 None => Icon::None,
             },
-            keywords: [generic, keywords.as_str(), exe.as_str(), id.trim_end_matches(".desktop")].join(" "),
+            keywords: [
+                generic,
+                keywords.as_str(),
+                exe.as_str(),
+                id.trim_end_matches(".desktop"),
+            ]
+            .join(" "),
             action: Action::Spawn(Spawn {
                 argv,
                 cwd: e.get("Path").filter(|p| !p.is_empty()).map(PathBuf::from),
@@ -136,7 +167,12 @@ impl Provider for Apps {
                 }
             }
         }
-        log::debug!("{} apps from {} dirs in {:?}", items.len(), self.dirs.len(), t.elapsed());
+        log::debug!(
+            "{} apps from {} dirs in {:?}",
+            items.len(),
+            self.dirs.len(),
+            t.elapsed()
+        );
         items
     }
 
@@ -147,9 +183,16 @@ impl Provider for Apps {
 
 /// `$XDG_DATA_HOME/applications`, then `<dir>/applications` for each of `$XDG_DATA_DIRS`.
 fn application_dirs() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    let data_home = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map_or_else(|| home.join(".local/share"), PathBuf::from);
-    let data_dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| home.join(".local/share"), PathBuf::from);
+    let data_dirs = std::env::var("XDG_DATA_DIRS")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let mut dirs = vec![data_home.join("applications")];
     for d in data_dirs.split(':').filter(|d| !d.is_empty()) {
         let p = Path::new(d).join("applications");
@@ -162,7 +205,9 @@ fn application_dirs() -> Vec<PathBuf> {
 
 /// Desktop files under `dir` with their ids: the relative path with `/` turned into `-`.
 fn walk_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let path = e.path();
         if path.is_dir() {
@@ -176,8 +221,13 @@ fn walk_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
 }
 
 fn walk_dirs(dir: &Path, out: &mut Vec<(PathBuf, Option<SystemTime>)>) {
-    out.push((dir.to_owned(), std::fs::metadata(dir).and_then(|m| m.modified()).ok()));
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    out.push((
+        dir.to_owned(),
+        std::fs::metadata(dir).and_then(|m| m.modified()).ok(),
+    ));
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         if e.file_type().is_ok_and(|t| t.is_dir()) {
             walk_dirs(&e.path(), out);
@@ -187,7 +237,9 @@ fn walk_dirs(dir: &Path, out: &mut Vec<(PathBuf, Option<SystemTime>)>) {
 
 fn executable_exists(prog: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    let ok = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    let ok = |p: &Path| {
+        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
     if prog.contains('/') {
         return ok(Path::new(prog));
     }

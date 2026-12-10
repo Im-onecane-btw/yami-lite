@@ -25,8 +25,18 @@ macro_rules! c {
 }
 
 pub static CURRENCIES: &[Currency] = &[
-    c!("RUB", ["₽"], ["р", "руб", "rur", "ruble", "rubles", "rouble", "roubles"], ["рубл"]),
-    c!("USD", ["$"], ["dollar", "dollars", "buck", "bucks"], ["доллар", "долл", "бакс"]),
+    c!(
+        "RUB",
+        ["₽"],
+        ["р", "руб", "rur", "ruble", "rubles", "rouble", "roubles"],
+        ["рубл"]
+    ),
+    c!(
+        "USD",
+        ["$"],
+        ["dollar", "dollars", "buck", "bucks"],
+        ["доллар", "долл", "бакс"]
+    ),
     c!("EUR", ["€"], ["евро", "euro", "euros"], []),
     c!("GBP", ["£"], ["pound", "pounds", "quid"], ["фунт"]),
     c!("JPY", ["¥"], ["yen"], ["йен", "иен"]),
@@ -49,7 +59,12 @@ pub static CURRENCIES: &[Currency] = &[
     c!("HKD", [], [], []),
     c!("SGD", [], [], []),
     c!("NZD", [], [], []),
-    c!("BTC", ["₿"], ["btc", "bitcoin", "bitcoins"], ["биткоин", "биток"]),
+    c!(
+        "BTC",
+        ["₿"],
+        ["btc", "bitcoin", "bitcoins"],
+        ["биткоин", "биток"]
+    ),
     c!("ETH", ["Ξ"], ["eth", "ether", "ethereum"], ["эфир"]),
 ];
 
@@ -72,7 +87,10 @@ pub static CRYPTO: &[(&str, &str)] = &[("BTC", "bitcoin"), ("ETH", "ethereum")];
 
 /// The currency a word names: a symbol, an ISO code, an alias or a stem.
 pub fn lookup(word: &str, known_codes: &dyn Fn(&str) -> bool) -> Option<&'static str> {
-    if let Some(c) = CURRENCIES.iter().find(|c| c.symbols.contains(&word) || c.exact.contains(&word)) {
+    if let Some(c) = CURRENCIES
+        .iter()
+        .find(|c| c.symbols.contains(&word) || c.exact.contains(&word))
+    {
         return Some(c.code);
     }
     if word.len() == 3 && word.chars().all(|c| c.is_ascii_alphabetic()) {
@@ -95,12 +113,19 @@ pub fn lookup(word: &str, known_codes: &dyn Fn(&str) -> bool) -> Option<&'static
 
 /// `канадских` + USD → CAD.
 pub fn adjective(word: &str, base: &str) -> Option<&'static str> {
-    ADJECTIVES.iter().find(|(a, b, _)| word.starts_with(a) && *b == base).map(|(_, _, c)| *c)
+    ADJECTIVES
+        .iter()
+        .find(|(a, b, _)| word.starts_with(a) && *b == base)
+        .map(|(_, _, c)| *c)
 }
 
 /// The symbol to show after an amount, else the code.
 pub fn sign(code: &str) -> String {
-    CURRENCIES.iter().find(|c| c.code == code).and_then(|c| c.symbols.first()).map_or_else(|| code.to_owned(), |s| (*s).to_owned())
+    CURRENCIES
+        .iter()
+        .find(|c| c.code == code)
+        .and_then(|c| c.symbols.first())
+        .map_or_else(|| code.to_owned(), |s| (*s).to_owned())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,7 +172,10 @@ impl Rates {
     }
 
     pub fn age(&self) -> Duration {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
         Duration::from_secs(now.saturating_sub(self.fetched))
     }
 }
@@ -157,7 +185,12 @@ pub fn cache_path() -> PathBuf {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(".cache"));
+        .unwrap_or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_default()
+                .join(".cache")
+        });
     base.join("yami-lite/rates.json")
 }
 
@@ -180,7 +213,10 @@ pub fn save_cache(r: &Rates) {
 
 /// Fetches all sources; a failing one is skipped, keeping `old` values for its currencies.
 pub fn fetch(old: &Rates) -> Result<Rates, String> {
-    let agent = crate::http::Agent::config_builder().timeout_global(Some(Duration::from_secs(8))).build().new_agent();
+    let agent = crate::http::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(8)))
+        .build()
+        .new_agent();
     let mut per_eur: HashMap<String, (f64, Source)> = old.per_eur.clone();
     let mut errors = Vec::new();
     let mut any = false;
@@ -189,7 +225,11 @@ pub fn fetch(old: &Rates) -> Result<Rates, String> {
     struct Ecb {
         rates: HashMap<String, f64>,
     }
-    match agent.get("https://api.frankfurter.dev/v1/latest?base=EUR").call().and_then(|mut r| r.body_mut().read_json::<Ecb>()) {
+    match agent
+        .get("https://api.frankfurter.dev/v1/latest?base=EUR")
+        .call()
+        .and_then(|mut r| r.body_mut().read_json::<Ecb>())
+    {
         Ok(ecb) => {
             any = true;
             per_eur.insert("EUR".into(), (1.0, Source::Ecb));
@@ -212,7 +252,11 @@ pub fn fetch(old: &Rates) -> Result<Rates, String> {
         #[serde(rename = "Valute")]
         valute: HashMap<String, CbrValute>,
     }
-    match agent.get("https://www.cbr-xml-daily.ru/daily_json.js").call().and_then(|mut r| r.body_mut().read_json::<Cbr>()) {
+    match agent
+        .get("https://www.cbr-xml-daily.ru/daily_json.js")
+        .call()
+        .and_then(|mut r| r.body_mut().read_json::<Cbr>())
+    {
         Ok(cbr) => {
             // RUB per unit of each currency; through EUR that gives RUB per EUR and the
             // currencies the ECB does not publish (KZT, UAH, BYN, GEL, AMD, …).
@@ -235,11 +279,21 @@ pub fn fetch(old: &Rates) -> Result<Rates, String> {
     }
 
     let ids: Vec<&str> = CRYPTO.iter().map(|(_, id)| *id).collect();
-    let url = format!("https://api.coingecko.com/api/v3/simple/price?ids={}&vs_currencies=eur", ids.join(","));
-    match agent.get(&url).call().and_then(|mut r| r.body_mut().read_json::<HashMap<String, HashMap<String, f64>>>()) {
+    let url = format!(
+        "https://api.coingecko.com/api/v3/simple/price?ids={}&vs_currencies=eur",
+        ids.join(",")
+    );
+    match agent.get(&url).call().and_then(|mut r| {
+        r.body_mut()
+            .read_json::<HashMap<String, HashMap<String, f64>>>()
+    }) {
         Ok(prices) => {
             for (code, id) in CRYPTO {
-                if let Some(eur) = prices.get(*id).and_then(|p| p.get("eur")).filter(|v| **v > 0.0) {
+                if let Some(eur) = prices
+                    .get(*id)
+                    .and_then(|p| p.get("eur"))
+                    .filter(|v| **v > 0.0)
+                {
                     any = true;
                     per_eur.insert((*code).into(), (1.0 / eur, Source::CoinGecko));
                 }
@@ -254,7 +308,10 @@ pub fn fetch(old: &Rates) -> Result<Rates, String> {
     if !errors.is_empty() {
         log::warn!("some rate sources failed: {}", errors.join("; "));
     }
-    let fetched = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let fetched = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
     Ok(Rates { per_eur, fetched })
 }
 
@@ -266,7 +323,13 @@ pub fn local_time(unix: u64) -> String {
     if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
         return String::new();
     }
-    format!("{:02}.{:02} {:02}:{:02}", tm.tm_mday, tm.tm_mon + 1, tm.tm_hour, tm.tm_min)
+    format!(
+        "{:02}.{:02} {:02}:{:02}",
+        tm.tm_mday,
+        tm.tm_mon + 1,
+        tm.tm_hour,
+        tm.tm_min
+    )
 }
 
 #[cfg(test)]
@@ -276,7 +339,25 @@ mod tests {
     #[test]
     fn names() {
         let none = |_: &str| false;
-        for (w, c) in [("рублей", "RUB"), ("рублях", "RUB"), ("р", "RUB"), ("₽", "RUB"), ("долларов", "USD"), ("баксов", "USD"), ("$", "USD"), ("евро", "EUR"), ("€", "EUR"), ("йен", "JPY"), ("иены", "JPY"), ("юаней", "CNY"), ("usd", "USD"), ("eur", "EUR"), ("гривен", "UAH"), ("биткоинов", "BTC"), ("фунтов", "GBP")] {
+        for (w, c) in [
+            ("рублей", "RUB"),
+            ("рублях", "RUB"),
+            ("р", "RUB"),
+            ("₽", "RUB"),
+            ("долларов", "USD"),
+            ("баксов", "USD"),
+            ("$", "USD"),
+            ("евро", "EUR"),
+            ("€", "EUR"),
+            ("йен", "JPY"),
+            ("иены", "JPY"),
+            ("юаней", "CNY"),
+            ("usd", "USD"),
+            ("eur", "EUR"),
+            ("гривен", "UAH"),
+            ("биткоинов", "BTC"),
+            ("фунтов", "GBP"),
+        ] {
             assert_eq!(lookup(w, &none), Some(c), "{w}");
         }
         assert_eq!(lookup("sek", &|c| c == "SEK"), Some("SEK"));

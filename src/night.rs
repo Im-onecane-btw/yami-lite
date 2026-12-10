@@ -38,7 +38,9 @@ impl Drop for Night {
 
 /// «55.75, 37.62», «55.75 37.62», «55.75 ,37.62» → (широта, долгота)
 pub fn geo(s: &str) -> Option<(f64, f64)> {
-    let mut it = s.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|x| !x.is_empty());
+    let mut it = s
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .filter(|x| !x.is_empty());
     let (a, b) = (it.next()?, it.next()?);
     if it.next().is_some() {
         return None;
@@ -50,9 +52,16 @@ pub fn geo(s: &str) -> Option<(f64, f64)> {
 /// аргументы wlsunset по настройкам
 pub fn args(set: &crate::config::Settings) -> Vec<String> {
     // ночная температура всегда ниже дневной (6500): иначе wlsunset не запустится
-    let mut a = vec!["-t".to_string(), set.num("night_temp").to_string(), "-T".into(), "6500".into()];
+    let mut a = vec![
+        "-t".to_string(),
+        set.num("night_temp").to_string(),
+        "-T".into(),
+        "6500".into(),
+    ];
     match geo(&set.night_geo) {
-        Some((lat, lon)) => a.extend(["-l".into(), format!("{lat}"), "-L".into(), format!("{lon}")]),
+        Some((lat, lon)) => {
+            a.extend(["-l".into(), format!("{lat}"), "-L".into(), format!("{lon}")])
+        }
         None => {
             let (on, off) = (set.num("night_on_h"), set.num("night_off_h"));
             // одинаковые часы — ночь в один час: включить на час позже, чем выключить
@@ -81,7 +90,10 @@ impl App {
         }
         self.st.night.stop();
         let mut cmd = Command::new("wlsunset");
-        cmd.args(&a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.args(&a)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         self.st.night.child = crate::proc::owned(&mut cmd).spawn().ok();
         self.st.night.on = self.st.night.child.is_some();
         self.st.night.args = a;
@@ -90,7 +102,10 @@ impl App {
 
     pub fn night_toggle(&mut self) {
         if !crate::proc::which("wlsunset") {
-            self.toast_note("ночной свет", "нужен wlsunset: поставь его из своего дистрибутива");
+            self.toast_note(
+                "ночной свет",
+                "нужен wlsunset: поставь его из своего дистрибутива",
+            );
             return;
         }
         self.st.set.night = !self.st.set.night;
@@ -113,7 +128,10 @@ mod tests {
 
     #[test]
     fn wlsunset_args() {
-        let mut s = crate::config::Settings { night_temp: 6500, ..Default::default() };
+        let mut s = crate::config::Settings {
+            night_temp: 6500,
+            ..Default::default()
+        };
         let a = super::args(&s);
         assert_eq!(&a[..4], ["-t", "6000", "-T", "6500"]);
         s.night_on_h = 7;

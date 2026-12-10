@@ -28,14 +28,25 @@ impl App {
     /// полоса у края: нужна, пока включено, в фокусе окно на весь экран и бар не поднят
     pub fn peek_sync(&mut self) {
         let out = self.focus_out();
-        let base = !self.st.peek.on && !self.st.bar_hidden && self.bar_on(&out) && (crate::island::on(&self.st.set) || !crate::bar::low(&self.st.set));
+        let base = !self.st.peek.on
+            && !self.st.bar_hidden
+            && self.bar_on(&out)
+            && (crate::island::on(&self.st.set) || !crate::bar::low(&self.st.set));
         let full = self.st.set.bar_peek && self.st.game.fullscreen;
         let want = base && (full || self.bar_tucked(&out));
         // слой полосы: над полноэкранным — Overlay; при автоскрытии — Top, над окнами
-        let key = if self.st.game.fullscreen { "over" } else { "top" };
+        let key = if self.st.game.fullscreen {
+            "over"
+        } else {
+            "top"
+        };
         let mut have: Vec<u32> = self.find(&SKind::PeekEdge);
         // слой сменился или фокус ушёл на другой монитор — полосу заново
-        if have.iter().any(|id| self.surfs.get(id).is_some_and(|s| s.anchor_side != key || s.output != out)) {
+        if have.iter().any(|id| {
+            self.surfs
+                .get(id)
+                .is_some_and(|s| s.anchor_side != key || s.output != out)
+        }) {
             for id in have.drain(..) {
                 self.destroy(id);
             }
@@ -50,14 +61,40 @@ impl App {
         if have.is_empty() {
             let (ow, _) = self.output_size(&out);
             let (_, side, _) = crate::bar::geo(&self.st.set, ow);
-            let layer = if self.st.game.fullscreen { Layer::Overlay } else { Layer::Top };
-            // у того края, где бар: полоса в 2 px над его местом
-            let edge = if crate::island::on(&self.st.set) { crate::island::edge(&self.st.set) } else { crate::island::Edge::Top };
-            let (anchor, size, margin) = match edge {
-                crate::island::Edge::Top => (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, (0, 2), (0, side, 0, side)),
-                crate::island::Edge::Bottom => (Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, (0, 2), (0, side, 0, side)),
+            let layer = if self.st.game.fullscreen {
+                Layer::Overlay
+            } else {
+                Layer::Top
             };
-            let id = self.mk(SKind::PeekEdge, &out, layer, "yami-peek", anchor, size, margin, -1, KeyboardInteractivity::None);
+            // у того края, где бар: полоса в 2 px над его местом
+            let edge = if crate::island::on(&self.st.set) {
+                crate::island::edge(&self.st.set)
+            } else {
+                crate::island::Edge::Top
+            };
+            let (anchor, size, margin) = match edge {
+                crate::island::Edge::Top => (
+                    Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+                    (0, 2),
+                    (0, side, 0, side),
+                ),
+                crate::island::Edge::Bottom => (
+                    Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+                    (0, 2),
+                    (0, side, 0, side),
+                ),
+            };
+            let id = self.mk(
+                SKind::PeekEdge,
+                &out,
+                layer,
+                "yami-peek",
+                anchor,
+                size,
+                margin,
+                -1,
+                KeyboardInteractivity::None,
+            );
             if let Some(s) = self.surfs.get_mut(&id) {
                 s.anchor_side = key.into();
             }
@@ -76,7 +113,11 @@ impl App {
 
     /// тик: продержали — поднять; ушли и ничего не открыто — опустить; окно больше не на весь экран
     pub fn peek_tick(&mut self) {
-        let hold = if self.st.game.fullscreen { HOLD } else { HOLD_TUCKED };
+        let hold = if self.st.game.fullscreen {
+            HOLD
+        } else {
+            HOLD_TUCKED
+        };
         if self.st.peek.at.is_some_and(|t| t.elapsed() >= hold) {
             self.st.peek.at = None;
             self.peek_set(true);
@@ -114,7 +155,11 @@ impl App {
     pub fn bar_tucked(&self, out: &str) -> bool {
         match self.st.set.bar_hide.as_str() {
             "always" => true,
-            "smart" => self.st.wm.active_ws(out).is_some_and(|w| self.st.wm.has_windows(w.id)),
+            "smart" => self
+                .st
+                .wm
+                .active_ws(out)
+                .is_some_and(|w| self.st.wm.has_windows(w.id)),
             _ => false,
         }
     }
@@ -126,7 +171,10 @@ impl App {
         }
         let names = self.output_names();
         // бар есть там, где его быть не должно, или наоборот (как решает sync_bar_outputs)
-        let stale = names.iter().any(|n| self.find_on(&SKind::Bar, n).is_some() != (!self.st.bar_hidden && self.bar_on(n) && !self.bar_tucked(n)));
+        let stale = names.iter().any(|n| {
+            self.find_on(&SKind::Bar, n).is_some()
+                != (!self.st.bar_hidden && self.bar_on(n) && !self.bar_tucked(n))
+        });
         if stale {
             self.close_kind(&SKind::Bar);
             self.sync_bar_outputs();

@@ -30,7 +30,10 @@ pub const MODES: &[(&str, &str)] = &[
     ("storm", "гроза — дождь с молниями"),
     ("leaves", "листья"),
     ("sakura", "сакура"),
-    ("season", "по сезону — зимой снег, весной сакура, осенью листья"),
+    (
+        "season",
+        "по сезону — зимой снег, весной сакура, осенью листья",
+    ),
     ("weather", "по погоде — что идёт за окном"),
 ];
 
@@ -77,7 +80,10 @@ pub fn kind_id(k: Kind, storm: bool) -> &'static str {
 
 /// настройки того, что идёт сейчас (ничего не идёт — снега)
 pub fn prefs(st: &State) -> &crate::fxset::Precip {
-    crate::fxset::get(&st.set, kind(st).map(|(k, s)| kind_id(k, s)).unwrap_or("snow"))
+    crate::fxset::get(
+        &st.set,
+        kind(st).map(|(k, s)| kind_id(k, s)).unwrap_or("snow"),
+    )
 }
 
 /// свой цвет из настроек вида: None — цвет вида по умолчанию
@@ -127,7 +133,12 @@ const PETALS: [u32; 3] = [0xf7c6d9, 0xf4a7c1, 0xffe0ec];
 /// сколько листьев лежит одновременно
 const REST_MAX: usize = 160;
 pub const SKINS: &[(&str, &str)] = &[("pixel", "пиксельный снег")];
-pub const FPS: &[(&str, &str)] = &[("15", "15 кадров"), ("30", "30 кадров"), ("60", "60 кадров"), ("0", "как у монитора")];
+pub const FPS: &[(&str, &str)] = &[
+    ("15", "15 кадров"),
+    ("30", "30 кадров"),
+    ("60", "60 кадров"),
+    ("0", "как у монитора"),
+];
 
 /// слои глубины: размер клетки (логические px), скорость падения от и до (px/с), доля ветра,
 /// яркость, доля снежинок
@@ -261,14 +272,22 @@ fn object_cap(occ: &[u8], cols: i32, h: i32, hmul: f32) -> Option<Cap> {
         return None;
     }
     let rows = occ.len() as i32 / cols;
-    let raw: Vec<Option<f32>> = (0..cols).map(|i| (0..rows).find(|&j| occ[(j * cols + i) as usize] >= 2).map(|j| (j * cell) as f32)).collect();
+    let raw: Vec<Option<f32>> = (0..cols)
+        .map(|i| {
+            (0..rows)
+                .find(|&j| occ[(j * cols + i) as usize] >= 2)
+                .map(|j| (j * cell) as f32)
+        })
+        .collect();
     let x0 = raw.iter().position(|g| g.is_some())?;
     let x1 = raw.iter().rposition(|g| g.is_some())? + 1;
     let n = x1 - x0;
     let g: Vec<Option<f32>> = (x0..x1)
         .map(|i| {
             raw[i]?;
-            let mut v: Vec<f32> = (i.saturating_sub(3)..(i + 4).min(raw.len())).filter_map(|k| raw[k]).collect();
+            let mut v: Vec<f32> = (i.saturating_sub(3)..(i + 4).min(raw.len()))
+                .filter_map(|k| raw[k])
+                .collect();
             v.sort_by(|a, b| a.total_cmp(b));
             Some(v[v.len() / 2])
         })
@@ -277,7 +296,10 @@ fn object_cap(occ: &[u8], cols: i32, h: i32, hmul: f32) -> Option<Cap> {
     let g: Vec<Option<f32>> = (0..n)
         .map(|i| {
             let y = g[i]?;
-            let v: Vec<f32> = (i.saturating_sub(2)..(i + 3).min(n)).filter_map(|k| g[k]).filter(|v| (v - y).abs() < 12.0).collect();
+            let v: Vec<f32> = (i.saturating_sub(2)..(i + 3).min(n))
+                .filter_map(|k| g[k])
+                .filter(|v| (v - y).abs() < 12.0)
+                .collect();
             Some(v.iter().sum::<f32>() / v.len() as f32)
         })
         .collect();
@@ -299,8 +321,19 @@ fn object_cap(occ: &[u8], cols: i32, h: i32, hmul: f32) -> Option<Cap> {
         })
         .collect();
     let top = gnd.iter().copied().fold(hf, f32::min);
-    let r = R::new(x0 as i32 * CC, top as i32, n as i32 * CC, (hf - top).max(1.0) as i32);
-    Some(Cap { r, cols: vec![0.0; n], max, gnd, step: 8.0 })
+    let r = R::new(
+        x0 as i32 * CC,
+        top as i32,
+        n as i32 * CC,
+        (hf - top).max(1.0) as i32,
+    );
+    Some(Cap {
+        r,
+        cols: vec![0.0; n],
+        max,
+        gnd,
+        step: 8.0,
+    })
 }
 
 impl Field {
@@ -308,17 +341,32 @@ impl Field {
     fn sync_occ(&mut self, st: &State) {
         let on = st.cut.data.is_some();
         let hmul = prefs(st).height;
-        let key = (st.cut.job, st.wall_stamp, self.w, self.h, on, (hmul * 10.0) as i32);
+        let key = (
+            st.cut.job,
+            st.wall_stamp,
+            self.w,
+            self.h,
+            on,
+            (hmul * 10.0) as i32,
+        );
         if key == self.occ_key {
             return;
         }
         self.occ_key = key;
-        (self.occ, self.occ_cols) = if on { crate::cutout::occlusion(st, self.w, self.h) } else { (vec![], 0) };
+        (self.occ, self.occ_cols) = if on {
+            crate::cutout::occlusion(st, self.w, self.h)
+        } else {
+            (vec![], 0)
+        };
         // объект сменился — снег с прошлого слетел
         self.ocap = object_cap(&self.occ, self.occ_cols, self.h, hmul);
         // бока объекта по рядам и дальний план (уровень 0) кусками рядов
         let (cols, cell) = (self.occ_cols.max(1), crate::cutout::OCC_CELL);
-        let rows = if self.occ.is_empty() { 0 } else { self.occ.len() as i32 / cols };
+        let rows = if self.occ.is_empty() {
+            0
+        } else {
+            self.occ.len() as i32 / cols
+        };
         self.edges = (0..rows)
             .map(|j| {
                 let row = &self.occ[(j * cols) as usize..((j + 1) * cols) as usize];
@@ -342,7 +390,13 @@ impl Field {
                 }
                 // ряд ниже — тот же кусок: вытянуть его, а не плодить прямоугольники
                 let r = R::new(a as i32 * cell, j * cell, (i - a) as i32 * cell, cell);
-                match self.far.iter_mut().rev().take(64).find(|q| q.x == r.x && q.w == r.w && q.bottom() == r.y) {
+                match self
+                    .far
+                    .iter_mut()
+                    .rev()
+                    .take(64)
+                    .find(|q| q.x == r.x && q.w == r.w && q.bottom() == r.y)
+                {
                     Some(q) => q.h += cell,
                     None => self.far.push(r),
                 }
@@ -355,11 +409,17 @@ impl Field {
         if self.occ.is_empty() || x < 0.0 || y < 0.0 {
             return 0;
         }
-        let (i, j) = (x as i32 / crate::cutout::OCC_CELL, y as i32 / crate::cutout::OCC_CELL);
+        let (i, j) = (
+            x as i32 / crate::cutout::OCC_CELL,
+            y as i32 / crate::cutout::OCC_CELL,
+        );
         if i >= self.occ_cols {
             return 0;
         }
-        self.occ.get((j * self.occ_cols + i) as usize).copied().unwrap_or(0)
+        self.occ
+            .get((j * self.occ_cols + i) as usize)
+            .copied()
+            .unwrap_or(0)
     }
 }
 
@@ -420,7 +480,9 @@ impl Snow {
 
     fn rnd(&mut self) -> f32 {
         if self.rng == 0 {
-            self.rng = (Instant::now().elapsed().as_nanos() as u64) ^ 0x9e37_79b9_7f4a_7c15 ^ (std::process::id() as u64) << 17;
+            self.rng = (Instant::now().elapsed().as_nanos() as u64)
+                ^ 0x9e37_79b9_7f4a_7c15
+                ^ (std::process::id() as u64) << 17;
         }
         // xorshift64*
         let mut x = self.rng;
@@ -440,7 +502,11 @@ impl Snow {
         };
         let vy = lo + (hi - lo) * self.rnd();
         let x = self.rnd() * (w + 120.0) - 60.0;
-        let y = if anywhere { self.rnd() * h } else { -4.0 - self.rnd() * 40.0 };
+        let y = if anywhere {
+            self.rnd() * h
+        } else {
+            -4.0 - self.rnd() * 40.0
+        };
         let (sway, freq) = match kind {
             Kind::Snow => (6.0 + self.rnd() * 14.0, 0.5 + self.rnd() * 1.1),
             Kind::Rain => (0.0, 0.0),
@@ -452,9 +518,22 @@ impl Snow {
             Kind::Sakura => (self.rnd() * PETALS.len() as f32) as u8,
             _ => 0,
         };
-        Flake { x, y, vy, sway, freq, ph: self.rnd() * 6.283, ix: 0.0, iy: 0.0, layer, extra: false, mass: 0.0, col, slant: 0.0 }
+        Flake {
+            x,
+            y,
+            vy,
+            sway,
+            freq,
+            ph: self.rnd() * 6.283,
+            ix: 0.0,
+            iy: 0.0,
+            layer,
+            extra: false,
+            mass: 0.0,
+            col,
+            slant: 0.0,
+        }
     }
-
 }
 
 /// идёт ли снег по настройке и времени года
@@ -494,7 +573,14 @@ impl App {
             let stale = have.is_some_and(|id| {
                 let s = &self.surfs[&id];
                 // над значками: виджет, созданный позже, оказался бы над снегом
-                s.anchor_side != side || (over && self.surfs.iter().any(|(i, w)| *i > id && w.output == out && matches!(w.kind, SKind::Widget(_)) && !w.closing))
+                s.anchor_side != side
+                    || (over
+                        && self.surfs.iter().any(|(i, w)| {
+                            *i > id
+                                && w.output == out
+                                && matches!(w.kind, SKind::Widget(_))
+                                && !w.closing
+                        }))
             });
             if have.is_some() && !stale {
                 continue;
@@ -503,12 +589,30 @@ impl App {
                 self.destroy(id);
             }
             self.st.snow.bufs.retain(|k, _| Some(*k) != have);
-            let layer = if over { Layer::Bottom } else { Layer::Background };
+            let layer = if over {
+                Layer::Bottom
+            } else {
+                Layer::Background
+            };
             // во весь экран (-1): координаты — экранные, как у стола и виджетов
             // под значками — в фон обзора вместе с обоями (yami-wall): в обзоре осадки одни на все
             // столы, а не своя копия на каждом
-            let ns = if over { "yami-snow" } else { crate::atmo::WALL_NS };
-            let id = self.mk(SKind::Snow, &out, layer, ns, Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
+            let ns = if over {
+                "yami-snow"
+            } else {
+                crate::atmo::WALL_NS
+            };
+            let id = self.mk(
+                SKind::Snow,
+                &out,
+                layer,
+                ns,
+                Anchor::all(),
+                (0, 0),
+                (0, 0, 0, 0),
+                -1,
+                KeyboardInteractivity::None,
+            );
             if let Some(s) = self.surfs.get_mut(&id) {
                 s.anchor_side = side.into();
                 // над значками мышь — сквозь снег, к виджетам и столу; под ними — к снегу (курсор
@@ -536,10 +640,13 @@ impl App {
         if self.st.snow.timer.is_none() {
             let t = self
                 .handle
-                .insert_source(Timer::from_duration(Duration::from_millis(30)), |_, _, app: &mut App| {
-                    let next = app.snow_frame();
-                    TimeoutAction::ToDuration(next)
-                })
+                .insert_source(
+                    Timer::from_duration(Duration::from_millis(30)),
+                    |_, _, app: &mut App| {
+                        let next = app.snow_frame();
+                        TimeoutAction::ToDuration(next)
+                    },
+                )
                 .ok();
             self.st.snow.timer = t;
         }
@@ -549,7 +656,13 @@ impl App {
     fn snow_fps(&self) -> u32 {
         match self.st.set.snow_fps {
             0 => {
-                let hz = self.outputs.outputs().filter_map(|o| self.outputs.info(&o)).filter_map(|i| i.modes.iter().find(|m| m.current).map(|m| m.refresh_rate)).max().unwrap_or(60_000);
+                let hz = self
+                    .outputs
+                    .outputs()
+                    .filter_map(|o| self.outputs.info(&o))
+                    .filter_map(|i| i.modes.iter().find(|m| m.current).map(|m| m.refresh_rate))
+                    .max()
+                    .unwrap_or(60_000);
                 ((hz as f32 / 1000.0).round() as u32).clamp(15, 240)
             }
             f => f.clamp(5, 240),
@@ -567,10 +680,19 @@ impl App {
         if self.st.game.fullscreen && self.focus_out() == out {
             return true;
         }
-        let Some(ws) = self.st.wm.active_ws(out) else { return false };
+        let Some(ws) = self.st.wm.active_ws(out) else {
+            return false;
+        };
         // колонки ленты: ширина — самого широкого окна в ней, высота — сумма окон
         let mut cols: Vec<(u32, f64, f64)> = vec![];
-        for (k, win) in self.st.wm.windows_on(ws.id).iter().filter(|w| !w.floating).enumerate() {
+        for (k, win) in self
+            .st
+            .wm
+            .windows_on(ws.id)
+            .iter()
+            .filter(|w| !w.floating)
+            .enumerate()
+        {
             let c = win.layout.col.map(|c| c.0).unwrap_or(10_000 + k as u32);
             let (ww, wh) = win.layout.size;
             match cols.iter_mut().find(|e| e.0 == c) {
@@ -593,7 +715,11 @@ impl App {
         if !matches!(s.kind, SKind::Snow | SKind::Desk | SKind::Widget(_)) {
             return None;
         }
-        Some((s.output.clone(), s.applied.0 as f32 + x as f32, s.applied.1 as f32 + y as f32))
+        Some((
+            s.output.clone(),
+            s.applied.0 as f32 + x as f32,
+            s.applied.1 as f32 + y as f32,
+        ))
     }
 
     /// нижний бар, на который ложится сугроб: плашка без тени, верхние углы скруглены; островок и
@@ -624,7 +750,12 @@ impl App {
                 continue;
             }
             // подложка: ниже места под всплытие появления, без полей под тень
-            v.push(R::new(s.applied.0, s.applied.1 + crate::widgets::RISE, s.w - 4, s.h - crate::widgets::RISE - 4));
+            v.push(R::new(
+                s.applied.0,
+                s.applied.1 + crate::widgets::RISE,
+                s.w - 4,
+                s.h - crate::widgets::RISE - 4,
+            ));
         }
         if self.find_on(&SKind::Desk, out).is_some() {
             v.extend(crate::desk::icon_rects(&self.st));
@@ -640,7 +771,10 @@ impl App {
         }
         let now = Instant::now();
         let mut sn = std::mem::take(&mut self.st.snow);
-        let dt = sn.at.map_or(0.0, |a| now.duration_since(a).as_secs_f32()).min(0.1);
+        let dt = sn
+            .at
+            .map_or(0.0, |a| now.duration_since(a).as_secs_f32())
+            .min(0.1);
         sn.at = Some(now);
         // курсор: скорость по сдвигу с прошлого кадра, сглаженная
         let p = self.snow_ptr();
@@ -650,11 +784,27 @@ impl App {
                 let k = (dt * 12.0).min(1.0);
                 sn.pv.0 += ((x - px) / d - sn.pv.0) * k;
                 sn.pv.1 += ((y - py) / d - sn.pv.1) * k;
-                Some((o.clone(), Cursor { x: *x, y: *y, vx: sn.pv.0, vy: sn.pv.1 }))
+                Some((
+                    o.clone(),
+                    Cursor {
+                        x: *x,
+                        y: *y,
+                        vx: sn.pv.0,
+                        vy: sn.pv.1,
+                    },
+                ))
             }
             (Some((o, x, y)), _) => {
                 sn.pv = (0.0, 0.0);
-                Some((o.clone(), Cursor { x: *x, y: *y, vx: 0.0, vy: 0.0 }))
+                Some((
+                    o.clone(),
+                    Cursor {
+                        x: *x,
+                        y: *y,
+                        vx: 0.0,
+                        vy: 0.0,
+                    },
+                ))
             }
             _ => None,
         };
@@ -663,12 +813,18 @@ impl App {
         let mut active = false;
         let mut resync = false;
         for id in ids {
-            let Some(s) = self.surfs.get(&id) else { continue };
+            let Some(s) = self.surfs.get(&id) else {
+                continue;
+            };
             if !s.configured || s.w <= 0 || s.h <= 0 {
                 continue;
             }
             let (out, w, h) = (s.output.clone(), s.w, s.h);
-            if s.anchor_side == "over" && self.surfs.iter().any(|(i, x)| *i > id && x.output == out && matches!(x.kind, SKind::Widget(_)) && !x.closing) {
+            if s.anchor_side == "over"
+                && self.surfs.iter().any(|(i, x)| {
+                    *i > id && x.output == out && matches!(x.kind, SKind::Widget(_)) && !x.closing
+                })
+            {
                 resync = true;
             }
             // вид осадков сменился (сезон, погода), а с ним и слой: над значками или под ними
@@ -699,7 +855,8 @@ impl App {
                     sn.next_flash -= dt;
                     if sn.next_flash <= 0.0 {
                         sn.flash = Some(0.0);
-                        sn.next_flash = (6.0 + sn.rnd() * 14.0) / prefs(&self.st).flash_rate.max(0.1);
+                        sn.next_flash =
+                            (6.0 + sn.rnd() * 14.0) / prefs(&self.st).flash_rate.max(0.1);
                     }
                 }
             }
@@ -727,11 +884,19 @@ impl App {
     /// отдать кадр поверхности: в свободный буфер, стерев в нём прошлое, с повреждением только
     /// сменившихся клеток
     fn snow_draw(&mut self, sn: &mut Snow, id: u32) {
-        let Some(s) = self.surfs.get_mut(&id) else { return };
-        let Some(f) = sn.fields.get(&s.output) else { return };
+        let Some(s) = self.surfs.get_mut(&id) else {
+            return;
+        };
+        let Some(f) = sn.fields.get(&s.output) else {
+            return;
+        };
         let scale = if s.viewport.is_some() { s.scale } else { 1.0 };
         let (pw, ph) = crate::gfx::phys(s.w, s.h, scale);
-        let bufs = sn.bufs.entry(id).or_insert(Bufs { size: (0, 0), list: vec![], shown: vec![] });
+        let bufs = sn.bufs.entry(id).or_insert(Bufs {
+            size: (0, 0),
+            list: vec![],
+            shown: vec![],
+        });
         if bufs.size != (pw, ph) || s.pool.is_none() {
             bufs.list.clear();
             bufs.shown.clear();
@@ -740,7 +905,8 @@ impl App {
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
             let Some(pool) = s.pool.as_mut() else { return };
             for _ in 0..2 {
-                if let Ok((b, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888) {
+                if let Ok((b, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)
+                {
                     bytes.fill(0);
                     bufs.list.push(SBuf { b, painted: vec![] });
                 }
@@ -748,10 +914,16 @@ impl App {
         }
         let Some(pool) = s.pool.as_mut() else { return };
         // свободный буфер: тот, что композитор уже отпустил; оба заняты — кадр пропускается
-        let Some(i) = (0..bufs.list.len()).find(|&i| bufs.list[i].b.canvas(pool).is_some()) else { return };
+        let Some(i) = (0..bufs.list.len()).find(|&i| bufs.list[i].b.canvas(pool).is_some()) else {
+            return;
+        };
         let sb = &mut bufs.list[i];
-        let Some(bytes) = sb.b.canvas(pool) else { return };
-        let px: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(bytes.as_mut_ptr() as *mut u32, bytes.len() / 4) };
+        let Some(bytes) = sb.b.canvas(pool) else {
+            return;
+        };
+        let px: &mut [u32] = unsafe {
+            std::slice::from_raw_parts_mut(bytes.as_mut_ptr() as *mut u32, bytes.len() / 4)
+        };
         for r in sb.painted.drain(..) {
             fill(px, pw, ph, r, 0);
         }
@@ -777,7 +949,17 @@ impl App {
 
 /// шаг снега монитора: ветер, курсор, падение, сугроб и шапки
 #[allow(clippy::too_many_arguments)]
-fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledge>, dt: f32, obst: &[R], cur: Option<Cursor>) {
+fn step(
+    sn: &mut Snow,
+    st: &State,
+    out: &str,
+    w: i32,
+    h: i32,
+    ledge: Option<Ledge>,
+    dt: f32,
+    obst: &[R],
+    cur: Option<Cursor>,
+) {
     let p = prefs(st);
     let speed = p.speed.clamp(0.2, 3.0);
     let (wf, hf) = (w as f32, h as f32);
@@ -822,7 +1004,11 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
                 Some((x0, x1, top, rad)) if cx >= x0 as f32 && cx < x1 as f32 => {
                     let d = (cx - x0 as f32).min(x1 as f32 - cx);
                     let r = rad as f32;
-                    let dip = if d < r { r - (r * r - (r - d) * (r - d)).max(0.0).sqrt() } else { 0.0 };
+                    let dip = if d < r {
+                        r - (r * r - (r - d) * (r - d)).max(0.0).sqrt()
+                    } else {
+                        0.0
+                    };
                     (top as f32 + dip, top_max * taper(d, 18.0 + r))
                 }
                 _ => (hf, top_max),
@@ -837,7 +1023,8 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
         f.ledge = ledge;
     }
     // сколько снежинок: плотность на площадь экрана (500 на 1080p при полной)
-    let want = (p.density.clamp(0.0, 1.0) * 500.0 * kind.share() * (wf * hf) / (1920.0 * 1080.0)).round() as usize;
+    let want = (p.density.clamp(0.0, 1.0) * 500.0 * kind.share() * (wf * hf) / (1920.0 * 1080.0))
+        .round() as usize;
     let mut have = [0usize; 3];
     for fl in f.flakes.iter().filter(|f| !f.extra) {
         have[fl.layer as usize] += 1;
@@ -875,7 +1062,13 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
                         CAP_MAX * p.height * taper(cx.min(r.w as f32 - cx), 8.0)
                     })
                     .collect();
-                caps.push(Cap { r: *r, cols: vec![0.0; n], max, gnd: vec![r.y as f32; n], step: 3.0 })
+                caps.push(Cap {
+                    r: *r,
+                    cols: vec![0.0; n],
+                    max,
+                    gnd: vec![r.y as f32; n],
+                    step: 3.0,
+                })
             }
         }
     }
@@ -886,11 +1079,12 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
         f.drift.iter_mut().for_each(|v| *v = 0.0);
     }
     // не снег — сугробы и шапки сходят быстро
-    let melt = dt * match kind {
-        Kind::Snow => MELT,
-        Kind::Rain => DRY,
-        _ => MELT * 25.0,
-    };
+    let melt = dt
+        * match kind {
+            Kind::Snow => MELT,
+            Kind::Rain => DRY,
+            _ => MELT * 25.0,
+        };
     for (v, mx) in f.drift.iter_mut().zip(&f.dmax) {
         *v = (*v - melt).clamp(0.0, *mx);
     }
@@ -904,7 +1098,11 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
     if let Some(c) = cur {
         let sp = (c.vx * c.vx + c.vy * c.vy).sqrt();
         if sp > 120.0 {
-            let take = |cols: &mut [f32], gnd: &[f32], x0: f32, cw: f32, kicked: &mut Vec<(f32, f32, f32)>| {
+            let take = |cols: &mut [f32],
+                        gnd: &[f32],
+                        x0: f32,
+                        cw: f32,
+                        kicked: &mut Vec<(f32, f32, f32)>| {
                 let ci = ((c.x - x0) / cw) as i32;
                 let reach = (18.0 / cw).ceil() as i32;
                 for i in (ci - reach).max(0)..(ci + reach + 1).min(cols.len() as i32) {
@@ -926,7 +1124,13 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
             take(&mut f.drift, &f.gnd, 0.0, DC as f32, &mut kicked);
             for cap in f.caps.iter_mut().chain(f.ocap.iter_mut()) {
                 if c.x >= cap.r.x as f32 - 18.0 && c.x < cap.r.right() as f32 + 18.0 {
-                    take(&mut cap.cols, &cap.gnd, cap.r.x as f32, CC as f32, &mut kicked);
+                    take(
+                        &mut cap.cols,
+                        &cap.gnd,
+                        cap.r.x as f32,
+                        CC as f32,
+                        &mut kicked,
+                    );
                 }
             }
         }
@@ -939,7 +1143,12 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
         let mut fl = sn.flake(Kind::Snow, wf, hf, 2, false);
         fl.x = x + sn.rnd() * 4.0;
         fl.y = y - 2.0;
-        let c = cur.unwrap_or(Cursor { x, y, vx: 0.0, vy: 0.0 });
+        let c = cur.unwrap_or(Cursor {
+            x,
+            y,
+            vx: 0.0,
+            vy: 0.0,
+        });
         fl.ix = c.vx * 0.35 + (sn.rnd() - 0.5) * 80.0;
         fl.iy = -(120.0 + sn.rnd() * 160.0);
         fl.extra = true;
@@ -966,7 +1175,11 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
                 }
                 // порыв от мыши: несёт следом и закручивает поперёк хода
                 let k = (1.0 - d / GUST_R) * dt;
-                let side = if dx * c.vy - dy * c.vx > 0.0 { 1.0 } else { -1.0 };
+                let side = if dx * c.vy - dy * c.vx > 0.0 {
+                    1.0
+                } else {
+                    -1.0
+                };
                 fl.ix += c.vx * k * 2.2 - c.vy * k * 0.9 * side;
                 fl.iy += c.vy * k * 1.2 + c.vx * k * 0.9 * side;
             }
@@ -1003,7 +1216,11 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
         // виджетов из снега — одни ближние
         if l >= 1 && land(fl) {
             let mut sat = false;
-            let wcaps = if l == 2 || !snow { &mut f.caps[..] } else { &mut [] };
+            let wcaps = if l == 2 || !snow {
+                &mut f.caps[..]
+            } else {
+                &mut []
+            };
             let nw = wcaps.len();
             for (k, cap) in wcaps.iter_mut().chain(f.ocap.iter_mut()).enumerate() {
                 let r = cap.r;
@@ -1020,15 +1237,37 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
                     // шапки выключены или склон, где снег не держится, — летит дальше
                     Kind::Snow if steep || !p.caps => continue,
                     Kind::Snow => {
-                        let area = if fl.extra { fl.mass } else { size * size * PILE };
-                        pile(&mut cap.cols, &cap.gnd, &cap.max, ci, area / CC as f32, cap.step);
+                        let area = if fl.extra {
+                            fl.mass
+                        } else {
+                            size * size * PILE
+                        };
+                        pile(
+                            &mut cap.cols,
+                            &cap.gnd,
+                            &cap.max,
+                            ci,
+                            area / CC as f32,
+                            cap.step,
+                        );
                     }
                     // о бок объекта: капля стекает по нему (не каждая), о верх — брызги
                     Kind::Rain if steep && k >= nw => {
                         if p.runs && sn.rnd() < 0.35 {
-                            if let Some((le, re)) = f.edges.get((fl.y as i32 / crate::cutout::OCC_CELL).max(0) as usize).copied().flatten() {
+                            if let Some((le, re)) = f
+                                .edges
+                                .get((fl.y as i32 / crate::cutout::OCC_CELL).max(0) as usize)
+                                .copied()
+                                .flatten()
+                            {
                                 let side = if fl.x - le < re - fl.x { -1.0 } else { 1.0 };
-                                f.runners.push(Runner { x: fl.x, y: top, side, vy: 30.0 + sn.rnd() * 50.0, life: 1.5 + sn.rnd() * 3.0 });
+                                f.runners.push(Runner {
+                                    x: fl.x,
+                                    y: top,
+                                    side,
+                                    vy: 30.0 + sn.rnd() * 50.0,
+                                    life: 1.5 + sn.rnd() * 3.0,
+                                });
                             }
                         } else {
                             continue;
@@ -1037,20 +1276,40 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
                     Kind::Rain if steep || !p.splash => continue,
                     Kind::Rain => {
                         for _ in 0..2 + (sn.rnd() * 2.0) as usize {
-                            f.sparks.push(Spark { x: fl.x, y: top - 1.0, vx: (sn.rnd() - 0.5) * 120.0 + fl.slant * 40.0, vy: -(60.0 + sn.rnd() * 90.0), age: 0.0 });
+                            f.sparks.push(Spark {
+                                x: fl.x,
+                                y: top - 1.0,
+                                vx: (sn.rnd() - 0.5) * 120.0 + fl.slant * 40.0,
+                                vy: -(60.0 + sn.rnd() * 90.0),
+                                age: 0.0,
+                            });
                         }
                     }
                     Kind::Leaves | Kind::Sakura if steep || !p.caps => continue,
                     Kind::Leaves | Kind::Sakura => {
-                        let col = if kind == Kind::Leaves { LEAVES[fl.col as usize % LEAVES.len()] } else { PETALS[fl.col as usize % PETALS.len()] };
-                        f.rest.push(Rest { x: fl.x, y: top - size, col, size, age: 0.0 });
+                        let col = if kind == Kind::Leaves {
+                            LEAVES[fl.col as usize % LEAVES.len()]
+                        } else {
+                            PETALS[fl.col as usize % PETALS.len()]
+                        };
+                        f.rest.push(Rest {
+                            x: fl.x,
+                            y: top - size,
+                            col,
+                            size,
+                            age: 0.0,
+                        });
                     }
                 }
                 sat = true;
                 break;
             }
             if sat {
-                if fl.extra { gone.push(i) } else { respawn.push(i) }
+                if fl.extra {
+                    gone.push(i)
+                } else {
+                    respawn.push(i)
+                }
                 continue;
             }
             // земля: низ экрана или верх бара (со снегом — верх сугроба)
@@ -1060,7 +1319,11 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
             if fl.y + size >= ground && p.ground {
                 match kind {
                     Kind::Snow => {
-                        let area = if fl.extra { fl.mass } else { size * size * PILE };
+                        let area = if fl.extra {
+                            fl.mass
+                        } else {
+                            size * size * PILE
+                        };
                         pile(&mut f.drift, &f.gnd, &f.dmax, ci, area / DC as f32, 3.0);
                     }
                     Kind::Rain => {
@@ -1068,21 +1331,45 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
                         pile(&mut f.drift, &f.gnd, &f.dmax, ci, 0.35 / DC as f32, 3.0);
                         if p.splash && (f.gnd[ci] < hf - 1.0 || sn.rnd() < 0.3) {
                             for _ in 0..2 {
-                                f.sparks.push(Spark { x: fl.x, y: ground - 1.0, vx: (sn.rnd() - 0.5) * 120.0, vy: -(50.0 + sn.rnd() * 80.0), age: 0.0 });
+                                f.sparks.push(Spark {
+                                    x: fl.x,
+                                    y: ground - 1.0,
+                                    vx: (sn.rnd() - 0.5) * 120.0,
+                                    vy: -(50.0 + sn.rnd() * 80.0),
+                                    age: 0.0,
+                                });
                             }
                         }
                     }
                     Kind::Leaves | Kind::Sakura => {
-                        let col = if kind == Kind::Leaves { LEAVES[fl.col as usize % LEAVES.len()] } else { PETALS[fl.col as usize % PETALS.len()] };
-                        f.rest.push(Rest { x: fl.x, y: ground - size, col, size, age: 0.0 });
+                        let col = if kind == Kind::Leaves {
+                            LEAVES[fl.col as usize % LEAVES.len()]
+                        } else {
+                            PETALS[fl.col as usize % PETALS.len()]
+                        };
+                        f.rest.push(Rest {
+                            x: fl.x,
+                            y: ground - size,
+                            col,
+                            size,
+                            age: 0.0,
+                        });
                     }
                 }
-                if fl.extra { gone.push(i) } else { respawn.push(i) }
+                if fl.extra {
+                    gone.push(i)
+                } else {
+                    respawn.push(i)
+                }
                 continue;
             }
         }
         if fl.y > hf + 4.0 {
-            if fl.extra { gone.push(i) } else { respawn.push(i) }
+            if fl.extra {
+                gone.push(i)
+            } else {
+                respawn.push(i)
+            }
         }
     }
     // брызги: летят и падают, четверть секунды
@@ -1103,7 +1390,13 @@ fn step(sn: &mut Snow, st: &State, out: &str, w: i32, h: i32, ledge: Option<Ledg
         r.life -= dt;
         r.vy = (r.vy + 25.0 * dt).min(160.0);
         r.y += r.vy * dt;
-        let Some((le, re)) = edges.get((r.y as i32 / crate::cutout::OCC_CELL).max(0) as usize).copied().flatten() else { return false };
+        let Some((le, re)) = edges
+            .get((r.y as i32 / crate::cutout::OCC_CELL).max(0) as usize)
+            .copied()
+            .flatten()
+        else {
+            return false;
+        };
         let nx = if r.side < 0.0 { le - 1.0 } else { re };
         if (nx - r.x).abs() > 10.0 {
             return false;
@@ -1146,7 +1439,9 @@ fn pile(cols: &mut [f32], gnd: &[f32], max: &[f32], i: usize, amount: f32, step:
                 // насколько верх у j выше, чем у k
                 let d = (gnd[k] - cols[k]) - (gnd[j] - cols[j]);
                 if d > 2.0 {
-                    let m = ((d - 2.0) * 0.5).min(cols[j]).min((max[k] - cols[k]).max(0.0));
+                    let m = ((d - 2.0) * 0.5)
+                        .min(cols[j])
+                        .min((max[k] - cols[k]).max(0.0));
                     cols[j] -= m;
                     cols[k] += m;
                 }
@@ -1169,7 +1464,10 @@ fn coarse<'a>(rs: impl Iterator<Item = &'a R>, pw: i32, ph: i32) -> Vec<R> {
     let mut on = vec![false; (cols * rows) as usize];
     for r in rs {
         let (x0, y0) = (r.x.max(0) / tile, r.y.max(0) / tile);
-        let (x1, y1) = (((r.x + r.w).min(pw) - 1) / tile, ((r.y + r.h).min(ph) - 1) / tile);
+        let (x1, y1) = (
+            ((r.x + r.w).min(pw) - 1) / tile,
+            ((r.y + r.h).min(ph) - 1) / tile,
+        );
         for ty in y0..=y1.min(rows - 1) {
             for tx in x0..=x1.min(cols - 1) {
                 on[(ty * cols + tx) as usize] = true;
@@ -1238,7 +1536,16 @@ fn blend(px: &mut [u32], pw: i32, r: R, c: u32) {
 
 /// нарисовать снег монитора в буфер (физические пиксели); painted — где что-то легло
 #[allow(clippy::too_many_arguments)]
-fn render(f: &Field, st: &State, px: &mut [u32], pw: i32, ph: i32, scale: f32, flash: f32, painted: &mut Vec<R>) {
+fn render(
+    f: &Field,
+    st: &State,
+    px: &mut [u32],
+    pw: i32,
+    ph: i32,
+    scale: f32,
+    flash: f32,
+    painted: &mut Vec<R>,
+) {
     let base = colors(st);
     let p = prefs(st);
     let clip = |r: R| -> Option<R> {
@@ -1253,9 +1560,18 @@ fn render(f: &Field, st: &State, px: &mut [u32], pw: i32, ph: i32, scale: f32, f
     if flash > 0.01 {
         let c = C::hex(0xdfe8ff).alpha(0.42 * flash).premul();
         let full = [R::new(0, 0, f.w, f.h)];
-        let rects: &[R] = if f.far.is_empty() || f.occ.is_empty() { &full } else { &f.far };
+        let rects: &[R] = if f.far.is_empty() || f.occ.is_empty() {
+            &full
+        } else {
+            &f.far
+        };
         for q in rects {
-            let r = R::new(sc(q.x as f32), sc(q.y as f32), sc(q.right() as f32) - sc(q.x as f32), sc(q.bottom() as f32) - sc(q.y as f32));
+            let r = R::new(
+                sc(q.x as f32),
+                sc(q.y as f32),
+                sc(q.right() as f32) - sc(q.x as f32),
+                sc(q.bottom() as f32) - sc(q.y as f32),
+            );
             if let Some(r) = clip(r) {
                 blend(px, pw, r, c);
                 painted.push(r);
@@ -1284,7 +1600,10 @@ fn render(f: &Field, st: &State, px: &mut [u32], pw: i32, ph: i32, scale: f32, f
             }
             Kind::Rain => {
                 // струйка по наклону: точки снизу вверх, каждая сдвинута на наклон
-                let lc = custom_color(st).unwrap_or(C::hex(0xb4c6e0)).alpha(RAIN_ALPHA[li]).premul();
+                let lc = custom_color(st)
+                    .unwrap_or(C::hex(0xb4c6e0))
+                    .alpha(RAIN_ALPHA[li])
+                    .premul();
                 let len = ((RAIN_LEN[li] as f32 * p.size).round() as i32).max(2);
                 for fl in f.flakes.iter().filter(|fl| fl.layer == l) {
                     if p.behind && f.hidden(fl.x, fl.y) > l {
@@ -1300,14 +1619,20 @@ fn render(f: &Field, st: &State, px: &mut [u32], pw: i32, ph: i32, scale: f32, f
                         }
                     }
                     if x0 < x1 {
-                        if let Some(r) = clip(R::new(x0, sc(fl.y - len as f32), x1 - x0, (len + 1) * unit)) {
+                        if let Some(r) =
+                            clip(R::new(x0, sc(fl.y - len as f32), x1 - x0, (len + 1) * unit))
+                        {
                             painted.push(r);
                         }
                     }
                 }
             }
             Kind::Leaves | Kind::Sakura => {
-                let pal: &[u32] = if f.kind == Kind::Leaves { &LEAVES } else { &PETALS };
+                let pal: &[u32] = if f.kind == Kind::Leaves {
+                    &LEAVES
+                } else {
+                    &PETALS
+                };
                 for fl in f.flakes.iter().filter(|fl| fl.layer == l) {
                     let half = LEAF_SIZE[li] * p.size / 2.0;
                     if p.behind && f.hidden(fl.x + half, fl.y + half) > l {
@@ -1315,10 +1640,14 @@ fn render(f: &Field, st: &State, px: &mut [u32], pw: i32, ph: i32, scale: f32, f
                     }
                     // вертится: ширина ходит от полной до полоски
                     let sz = ((LEAF_SIZE[li] * p.size * scale).round() as i32).max(1);
-                    let wv = ((sz as f32 * (fl.ph * 1.7).cos().abs()).round() as i32).max(unit.min(sz));
+                    let wv =
+                        ((sz as f32 * (fl.ph * 1.7).cos().abs()).round() as i32).max(unit.min(sz));
                     // свой цвет — оттенками вокруг него, а не палитрой вида
                     let col = match custom_color(st) {
-                        Some(c) => c.lerp(C::hex(if fl.col % 2 == 0 { 0xffffff } else { 0x000000 }), 0.12 * (fl.col % 3) as f32),
+                        Some(c) => c.lerp(
+                            C::hex(if fl.col % 2 == 0 { 0xffffff } else { 0x000000 }),
+                            0.12 * (fl.col % 3) as f32,
+                        ),
                         None => C::hex(pal[fl.col as usize % pal.len()]),
                     };
                     let c = col.alpha(LEAF_ALPHA[li]).premul();
@@ -1329,8 +1658,16 @@ fn render(f: &Field, st: &State, px: &mut [u32], pw: i32, ph: i32, scale: f32, f
                         fill(px, pw, ph, r, c);
                         painted.push(r);
                         if wv >= 3 * unit && hh >= 2 * unit {
-                            let mid = col.lerp(C::hex(0xffffff), 0.35).alpha(LEAF_ALPHA[li]).premul();
-                            if let Some(q) = clip(R::new(x + wv / 3, sc(fl.y) + hh / 3, (wv / 3).max(unit), unit)) {
+                            let mid = col
+                                .lerp(C::hex(0xffffff), 0.35)
+                                .alpha(LEAF_ALPHA[li])
+                                .premul();
+                            if let Some(q) = clip(R::new(
+                                x + wv / 3,
+                                sc(fl.y) + hh / 3,
+                                (wv / 3).max(unit),
+                                unit,
+                            )) {
                                 fill(px, pw, ph, q, mid);
                             }
                         }
@@ -1367,9 +1704,15 @@ fn render(f: &Field, st: &State, px: &mut [u32], pw: i32, ph: i32, scale: f32, f
     // лужи — полупрозрачная вода с бликом поверху; сугроб — тело чуть темнее, верх ярким
     let (body, top) = if f.kind == Kind::Rain {
         let w = custom_color(st).unwrap_or(C::hex(0x8fa8c8));
-        (w.alpha(0.35).premul(), w.lerp(C::hex(0xffffff), 0.4).alpha(0.7).premul())
+        (
+            w.alpha(0.35).premul(),
+            w.lerp(C::hex(0xffffff), 0.4).alpha(0.7).premul(),
+        )
     } else {
-        (base.lerp(C::hex(0x8090a8), 0.18).alpha(0.94).premul(), base.premul())
+        (
+            base.lerp(C::hex(0x8090a8), 0.18).alpha(0.94).premul(),
+            base.premul(),
+        )
     };
     let row = (scale.round() as i32).max(1);
     let mut heap = |cols: &[f32], gnd: &[f32], x0: f32, cw: i32| {
@@ -1415,12 +1758,18 @@ mod coarse_tests {
 
     #[test]
     fn many_drops_become_few_tiles_that_cover_them() {
-        let drops: Vec<R> = (0..1500).map(|i| R::new((i * 37) % 1900, (i * 53) % 1060, 2, 14)).collect();
+        let drops: Vec<R> = (0..1500)
+            .map(|i| R::new((i * 37) % 1900, (i * 53) % 1060, 2, 14))
+            .collect();
         let out = coarse(drops.iter(), 1920, 1080);
         assert!(out.len() < drops.len() / 3, "{} rects", out.len());
         for d in &drops {
             for (x, y) in [(d.x, d.y), (d.right() - 1, d.bottom() - 1)] {
-                assert!(out.iter().any(|r| x >= r.x && x < r.right() && y >= r.y && y < r.bottom()), "drop {d:?} not covered");
+                assert!(
+                    out.iter()
+                        .any(|r| x >= r.x && x < r.right() && y >= r.y && y < r.bottom()),
+                    "drop {d:?} not covered"
+                );
             }
         }
         // одна капля — одна плитка, у края экрана обрезана

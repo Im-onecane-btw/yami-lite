@@ -36,10 +36,11 @@ cd yami-lite
 | `--visualizer` | `visualizer` | пиксельный визуализатор звука по краям экрана |
 | `--launcher` | `launcher` | встроенный лаунчер: приложения, калькулятор, курсы и единицы, перевод (бывший dart) |
 | `--clipboard` | `clipboard` | история буфера обмена: текст, код, цвета, картинки, файлы, закрепления, приват режим (бывший Vortex) |
+| `--snap` | `snap` | скриншоты: область с разметкой, окно с рамкой и тенью, монитор, текст и QR (бывший ysnap) |
 
 Что собрано — `yami-lite version` и настройки → «о шелле».
 
-## sway и Hyprland
+## sway, Hyprland и umbriel
 
 По умолчанию шелл собирается под niri. Под другой компоновщик — флагом, вместе с любыми модулями:
 
@@ -47,6 +48,7 @@ cd yami-lite
 |---|---|---|
 | `--sway` | `sway` | sway (i3-IPC, `$SWAYSOCK`) |
 | `--hyprland` | `hyprland` | Hyprland (сокеты `$HYPRLAND_INSTANCE_SIGNATURE`) |
+| `--umbriel` | `umbriel` | umbriel (`$UMBRIEL_SOCKET`) |
 
 ```sh
 ./install.sh --sway --all
@@ -56,6 +58,21 @@ cd yami-lite
 показа экрана, приватности окон (`--privacy` пропускается), рамок niri в перекраске. Свёрнутые окна
 уходят в scratchpad (sway) или на спрятанный `special:yami` (Hyprland), «развернуть» у sway — на весь
 экран. Автозапуск — `exec yami-lite` в конфиге sway или `exec-once = yami-lite` у Hyprland.
+
+umbriel умеет почти всё, что и niri: обзор, цель трансляции (`screencast-set-*`), приватность окон.
+Отличия:
+
+- свёрнутое окно — родное свёрнутое umbriel (он сворачивает только плавающие: плитка на это время
+  становится плавающей); свёрнутое клавишей umbriel бар тоже прячет
+- «скрыть из трансляции» прячет приложение окна в фокусе (прицела, как у niri, нет); правило
+  `block_capture` прячет окно и из снимков экрана
+- кто показывает экран, umbriel не говорит — в подсказке «через портал»
+- шелл пишет рядом с `~/.config/umbriel/config.toml` свои файлы и подключает их в
+  `[include.optional]`: `yami-lite-colors.toml` (перекраска → umbriel), `yami-lite-cursor.toml`,
+  `yami-lite-hidden.toml`; перед первой правкой config.toml — копия `config.toml.yami-bak`
+
+Автозапуск — `autostart = ["yami-lite"]` в `[general]`, хоткеи — в `[keybinds]`:
+`"Mod+D" = { action = "spawn yami-lite msg launcher", repeat = false }`.
 
 В `~/.config/niri/config.kdl`:
 
@@ -80,6 +97,22 @@ binds {
 
 История — в `~/.local/share/yami-lite/clipboard`; при первом запуске туда переносится история
 Vortex (нужен `sqlite3`). Сам Vortex после этого не нужен: уберите его `spawn-at-startup` и бинд.
+
+С `--snap` — скриншоты (нужен `wl-copy`; по желанию `tesseract`, `zbarimg`, `zenity` или `kdialog`):
+
+```kdl
+binds {
+    Print      { spawn "yami-lite" "snap"; }            // область с разметкой
+    Alt+Print  { spawn "yami-lite" "snap" "window"; }   // окно в фокусе с рамкой и тенью
+    Ctrl+Print { spawn "yami-lite" "snap" "screen"; }   // монитор в фокусе
+}
+```
+
+Enter — готово · Esc — выйти · пробел — лупа · 1–8 — инструменты · колесо — толщина · Tab — режим ·
+Ctrl+Z / Ctrl+Shift+Z — отменить / вернуть · Ctrl+C — в буфер · Ctrl+S — сохранить как…
+Настройки — вкладка «скриншоты»; при первом запуске туда переносится `~/.config/ysnap.json`.
+Снимок окна с украшениями niri есть только в сборке под niri; у остальных компоновщиков —
+область и монитор.
 
 С `--visualizer` кайма по краям лежит над обоями, и в обзоре обе остаются на месте во весь экран —
 если пустить их в фон обзора (столы при этом прозрачные):

@@ -28,7 +28,7 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 # and reads peer credentials there); 1.6 lets them exit after 500 ms idle
 blocking = "=1.6.2"
 libc = "0.2"
-# буфер обмена (--features clipboard): data-control от wlroots — для композиторов без ext-data-control;
+# буфер обмена (--features clipboard) и скриншоты (--features snap: wlr-screencopy): протоколы wlroots — для композиторов без ext-data-control;
 # нечёткий поиск и графемы (одиночный символ) — те же крейты, что уже тянут лаунчер и sctk
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 nucleo-matcher = "0.3"
@@ -48,10 +48,12 @@ visualizer = []
 walldepth = ["dep:ort"]
 launcher = []
 clipboard = []
-full = ["fan", "wallhaven", "desktop", "recolor", "privacy", "visualizer", "walldepth", "launcher", "clipboard"]
-# компоновщик (install.sh --sway / --hyprland); без них — niri. Вместе нельзя
+snap = []
+full = ["fan", "wallhaven", "desktop", "recolor", "privacy", "visualizer", "walldepth", "launcher", "clipboard", "snap"]
+# компоновщик (install.sh --sway / --hyprland / --umbriel); без них — niri. Вместе нельзя
 sway = []
 hyprland = []
+umbriel = []
 
 [workspace]
 members = ["px", "launch"]

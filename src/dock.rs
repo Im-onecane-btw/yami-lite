@@ -10,8 +10,8 @@ use crate::font::PX;
 use crate::gfx::{BoxStyle, R};
 use crate::icons::{self, App as DApp};
 use crate::menu::{MAct, MItem, MenuState};
-use crate::wm::Win;
 use crate::ui::{Act, Cur, Ui};
+use crate::wm::Win;
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 use std::time::Instant;
 
@@ -42,13 +42,21 @@ pub fn app_for<'a>(apps: &'a [DApp], app_id: &str) -> Option<&'a DApp> {
     let tail = low.rsplit('.').next().unwrap_or(&low).to_string();
     apps.iter()
         .find(|a| a.id.to_lowercase() == low)
-        .or_else(|| apps.iter().find(|a| !a.wm_class.is_empty() && a.wm_class.to_lowercase() == low))
-        .or_else(|| apps.iter().find(|a| a.id.to_lowercase().rsplit('.').next() == Some(tail.as_str())))
+        .or_else(|| {
+            apps.iter()
+                .find(|a| !a.wm_class.is_empty() && a.wm_class.to_lowercase() == low)
+        })
+        .or_else(|| {
+            apps.iter()
+                .find(|a| a.id.to_lowercase().rsplit('.').next() == Some(tail.as_str()))
+        })
         .or_else(|| apps.iter().find(|a| a.name.to_lowercase() == low))
 }
 
 fn key_of(apps: &[DApp], w: &Win) -> String {
-    app_for(apps, &w.app_id).map(|a| a.id.clone()).unwrap_or_else(|| w.app_id.clone())
+    app_for(apps, &w.app_id)
+        .map(|a| a.id.clone())
+        .unwrap_or_else(|| w.app_id.clone())
 }
 
 /// закреплённые (по порядку) + открытые, сгруппированные по программе
@@ -61,9 +69,23 @@ pub fn items(st: &State) -> Vec<Item> {
         if a.is_none() && !st.wm.wins.iter().any(|w| key_of(&st.apps, w) == *id) {
             continue;
         }
-        out.push(Item { id: id.clone(), name: a.map(|a| a.name.clone()).unwrap_or_else(|| id.clone()), icon: a.map(|a| a.icon.clone()).unwrap_or_else(|| id.clone()), exec: a.map(|a| a.exec.clone()).unwrap_or_default(), terminal: a.map(|a| a.terminal).unwrap_or(false), pinned: true, wins: vec![] });
+        out.push(Item {
+            id: id.clone(),
+            name: a.map(|a| a.name.clone()).unwrap_or_else(|| id.clone()),
+            icon: a.map(|a| a.icon.clone()).unwrap_or_else(|| id.clone()),
+            exec: a.map(|a| a.exec.clone()).unwrap_or_default(),
+            terminal: a.map(|a| a.terminal).unwrap_or(false),
+            pinned: true,
+            wins: vec![],
+        });
     }
-    let mut wins: Vec<Win> = st.wm.wins.iter().filter(|w| !w.app_id.is_empty()).cloned().collect();
+    let mut wins: Vec<Win> = st
+        .wm
+        .wins
+        .iter()
+        .filter(|w| !w.app_id.is_empty())
+        .cloned()
+        .collect();
     wins.sort_by_key(|w| w.id);
     for w in wins {
         let k = key_of(&st.apps, &w);
@@ -77,8 +99,12 @@ pub fn items(st: &State) -> Vec<Item> {
         let a = app_for(&st.apps, &w.app_id);
         out.push(Item {
             id: k,
-            name: a.map(|a| a.name.clone()).unwrap_or_else(|| w.app_id.clone()),
-            icon: a.map(|a| a.icon.clone()).unwrap_or_else(|| icons::icon_for(&st.apps, &w.app_id)),
+            name: a
+                .map(|a| a.name.clone())
+                .unwrap_or_else(|| w.app_id.clone()),
+            icon: a
+                .map(|a| a.icon.clone())
+                .unwrap_or_else(|| icons::icon_for(&st.apps, &w.app_id)),
             exec: a.map(|a| a.exec.clone()).unwrap_or_default(),
             terminal: a.map(|a| a.terminal).unwrap_or(false),
             pinned: false,
@@ -104,7 +130,10 @@ fn slots(st: &State, n: usize) -> i32 {
 /// размер поверхности (длина вдоль края, толщина поперёк)
 pub fn size(st: &State) -> (i32, i32) {
     let n = items(st).len();
-    let len = slots(st, n) * cell(st) + 16 + if launcher(st) { 9 } else { 0 } + if st.set.dock_trash { 9 } else { 0 };
+    let len = slots(st, n) * cell(st)
+        + 16
+        + if launcher(st) { 9 } else { 0 }
+        + if st.set.dock_trash { 9 } else { 0 };
     let thick = st.set.dock_size + 24 + SPARE;
     if vertical(st) {
         (thick + 140, len)
@@ -125,7 +154,9 @@ pub fn panel(st: &State, w: i32, h: i32) -> R {
 }
 
 fn bounce(st: &State, id: &str) -> i32 {
-    let Some(t) = st.dock_bounce.iter().find(|b| b.0 == id).map(|b| b.1) else { return 0 };
+    let Some(t) = st.dock_bounce.iter().find(|b| b.0 == id).map(|b| b.1) else {
+        return 0;
+    };
     let ms = t.elapsed().as_millis() as i32;
     // ступени прыжка: вверх, выше, вниз, отскок
     const STEPS: [i32; 8] = [4, 8, 10, 8, 4, 0, 3, 0];
@@ -146,7 +177,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let p = panel(st, w, h);
     let vert = vertical(st);
-    ui.cv.pxbox(p.inset(0), &BoxStyle::new(t.glass_bg(), t.border).shadow(4));
+    ui.cv
+        .pxbox(p.inset(0), &BoxStyle::new(t.glass_bg(), t.border).shadow(4));
     ui.zone(p, Act::Block, Cur::Default);
     let list = items(st);
     let c = cell(st);
@@ -162,9 +194,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     };
     let sep = |ui: &mut Ui, pos: i32| {
         if vert {
-            ui.cv.fill(R::new(p.x + 8, p.y + pos + 4, p.w - 16, 1), t.border);
+            ui.cv
+                .fill(R::new(p.x + 8, p.y + pos + 4, p.w - 16, 1), t.border);
         } else {
-            ui.cv.fill(R::new(p.x + pos + 4, p.y + 8, 1, p.h - 16), t.border);
+            ui.cv
+                .fill(R::new(p.x + pos + 4, p.y + 8, 1, p.h - 16), t.border);
         }
     };
     // направление «вверх» для подъёма значка — от края
@@ -179,11 +213,22 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if launcher(st) {
         let r = slot(pos);
         let hov = ui.hover(r);
-        let ic = lift(R::new(r.x + (r.w - sz) / 2, r.y + (r.h - sz) / 2, sz, sz), if hov { 3 } else { 0 });
+        let ic = lift(
+            R::new(r.x + (r.w - sz) / 2, r.y + (r.h - sz) / 2, sz, sz),
+            if hov { 3 } else { 0 },
+        );
         let q = (sz / 2 - 3).max(4);
         for i in 0..4 {
             let col = if i == 0 || hov { t.red } else { t.dim };
-            ui.cv.pxbox(R::new(ic.x + 2 + (i % 2) * (q + 4), ic.y + 2 + (i / 2) * (q + 4), q, q), &BoxStyle::new(col, crate::theme::CLEAR).bevel(true));
+            ui.cv.pxbox(
+                R::new(
+                    ic.x + 2 + (i % 2) * (q + 4),
+                    ic.y + 2 + (i / 2) * (q + 4),
+                    q,
+                    q,
+                ),
+                &BoxStyle::new(col, crate::theme::CLEAR).bevel(true),
+            );
         }
         ui.zone(r, Act::DockLauncher, Cur::Pointer);
         if hov {
@@ -195,14 +240,23 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
     // анимация наведения: кто под курсором сейчас и кто был, переход за ~140 мс ступенями
     let first = pos;
-    let now_hov = (0..list.len()).find(|i| ui.hover(slot(first + *i as i32 * c)) && st.menu.is_none());
+    let now_hov =
+        (0..list.len()).find(|i| ui.hover(slot(first + *i as i32 * c)) && st.menu.is_none());
     let (mut cur, mut prev, mut at) = st.dock_hov.get();
     if now_hov != cur {
         (prev, cur, at) = (cur, now_hov, Instant::now());
         st.dock_hov.set((cur, prev, at));
     }
-    let dur = if st.set.anim() { 140.0 * st.set.anim_speed.max(0.1) } else { 0.0 };
-    let k = if dur <= 0.0 { 1.0 } else { (at.elapsed().as_millis() as f32 / dur).min(1.0) };
+    let dur = if st.set.anim() {
+        140.0 * st.set.anim_speed.max(0.1)
+    } else {
+        0.0
+    };
+    let k = if dur <= 0.0 {
+        1.0
+    } else {
+        (at.elapsed().as_millis() as f32 / dur).min(1.0)
+    };
     if k < 1.0 {
         ui.anim = true;
     }
@@ -225,9 +279,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let amount = weight(cur, i) * ease + weight(prev, i) * (1.0 - ease);
         let focused = it.focused();
         if focused {
-            ui.cv.pxbox(r.inset(3), &BoxStyle::new(t.selection.alpha(0.55), crate::theme::CLEAR));
+            ui.cv.pxbox(
+                r.inset(3),
+                &BoxStyle::new(t.selection.alpha(0.55), crate::theme::CLEAR),
+            );
         } else if hov {
-            ui.cv.pxbox(r.inset(3), &BoxStyle::new(t.surface_hi.alpha(0.7), crate::theme::CLEAR));
+            ui.cv.pxbox(
+                r.inset(3),
+                &BoxStyle::new(t.surface_hi.alpha(0.7), crate::theme::CLEAR),
+            );
         }
         let (grow, rise) = match st.set.dock_anim.as_str() {
             "none" => (0.0, 0.0),
@@ -237,7 +297,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let up = bounce(st, &it.id) + (rise * amount).round() as i32;
         // крупнее при наведении — ступенями по 2 px, без сглаживания (значок рисуется сразу нужного размера)
         let isz = sz + ((grow * amount / 2.0).round() as i32) * 2;
-        let ic = lift(R::new(r.x + (r.w - isz) / 2, r.y + (r.h - isz) / 2 - if vert { 0 } else { 2 }, isz, isz), up);
+        let ic = lift(
+            R::new(
+                r.x + (r.w - isz) / 2,
+                r.y + (r.h - isz) / 2 - if vert { 0 } else { 2 },
+                isz,
+                isz,
+            ),
+            up,
+        );
         let dim = !it.wins.is_empty() && it.wins.iter().all(|w| st.wm.is_min(w));
         ui.app_icon(&it.icon, ic.x, ic.y, isz, if dim { 0.5 } else { 1.0 });
         // огоньки окон: до трёх квадратиков, фокусное — широкой чертой
@@ -260,7 +328,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             } else {
                 for k in 0..n {
                     let o = k * (dw + gap);
-                    let rr = if vert { R::new(dx, dy + o, 4, 4) } else { R::new(dx + o, dy, 4, 4) };
+                    let rr = if vert {
+                        R::new(dx, dy + o, 4, 4)
+                    } else {
+                        R::new(dx + o, dy, 4, 4)
+                    };
                     ui.cv.fill(rr, if dim { t.text_faint } else { t.red });
                 }
             }
@@ -270,7 +342,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
         ui.zone(r, Act::DockItem(i), Cur::Pointer);
         if hov && st.set.dock_labels {
-            let label = if it.wins.len() == 1 && !it.wins[0].title.is_empty() { it.wins[0].title.clone() } else { it.name.clone() };
+            let label = if it.wins.len() == 1 && !it.wins[0].title.is_empty() {
+                it.wins[0].title.clone()
+            } else {
+                it.name.clone()
+            };
             tip = Some((r, label));
         }
         pos += c;
@@ -282,10 +358,31 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let hov = ui.hover(r);
         let full = st.trash_full;
         let k = (sz / 7).max(2);
-        let ic = lift(R::new(r.x + (r.w - 7 * k) / 2, r.y + (r.h - 7 * k) / 2, 7 * k, 7 * k), if hov { 3 } else { 0 });
-        ui.cv.icon("trash", ic.x, ic.y, k, if hov { t.ember } else if full { t.red } else { t.text_dim });
+        let ic = lift(
+            R::new(
+                r.x + (r.w - 7 * k) / 2,
+                r.y + (r.h - 7 * k) / 2,
+                7 * k,
+                7 * k,
+            ),
+            if hov { 3 } else { 0 },
+        );
+        ui.cv.icon(
+            "trash",
+            ic.x,
+            ic.y,
+            k,
+            if hov {
+                t.ember
+            } else if full {
+                t.red
+            } else {
+                t.text_dim
+            },
+        );
         if full {
-            ui.cv.fill(R::new(ic.right() - k, ic.y - k, k * 2, k * 2), t.ember);
+            ui.cv
+                .fill(R::new(ic.right() - k, ic.y - k, k * 2, k * 2), t.ember);
         }
         ui.zone(r, Act::DockTrash, Cur::Pointer);
         if hov {
@@ -296,7 +393,12 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if let Some((r, s)) = tip {
         let tw = ui.w(PX, &s).min(260) + 18;
         let tr = match st.set.dock_side.as_str() {
-            "top" => R::new((r.x + r.w / 2 - tw / 2).clamp(0, w - tw), p.bottom() + 6, tw, 22),
+            "top" => R::new(
+                (r.x + r.w / 2 - tw / 2).clamp(0, w - tw),
+                p.bottom() + 6,
+                tw,
+                22,
+            ),
             "left" => R::new(p.right() + 6, r.y + (r.h - 22) / 2, tw, 22),
             "right" => R::new(p.x - tw - 6, r.y + (r.h - 22) / 2, tw, 22),
             _ => R::new((r.x + r.w / 2 - tw / 2).clamp(0, w - tw), p.y - 28, tw, 22),
@@ -304,7 +406,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.pxbox(tr, &BoxStyle::new(t.panel.alpha(0.97), t.red));
         ui.text_in(PX, R::new(tr.x + 9, tr.y, tr.w - 14, tr.h), &s, t.text);
     }
-    if st.dock_bounce.iter().any(|b| b.1.elapsed().as_millis() < 600) {
+    if st
+        .dock_bounce
+        .iter()
+        .any(|b| b.1.elapsed().as_millis() < 600)
+    {
         ui.anim = true;
     }
 }
@@ -314,7 +420,14 @@ impl App {
     fn dock_shown(&self, out: &str) -> bool {
         match self.st.set.dock_hide.as_str() {
             "never" => true,
-            "smart" => self.st.wm.active_ws(out).map(|ws| self.st.wm.windows_on(ws.id).is_empty()).unwrap_or(true) || self.st.dock_hover,
+            "smart" => {
+                self.st
+                    .wm
+                    .active_ws(out)
+                    .map(|ws| self.st.wm.windows_on(ws.id).is_empty())
+                    .unwrap_or(true)
+                    || self.st.dock_hover
+            }
             _ => self.st.dock_hover,
         }
     }
@@ -344,15 +457,25 @@ impl App {
         }
         // зовётся на каждое событие niri: корзину смотрим, только если док её показывает
         if self.st.set.dock_trash {
-            self.st.trash_full = std::fs::read_dir(crate::config::data_dir().join("Trash/files")).map(|mut r| r.next().is_some()).unwrap_or(false);
+            self.st.trash_full = std::fs::read_dir(crate::config::data_dir().join("Trash/files"))
+                .map(|mut r| r.next().is_some())
+                .unwrap_or(false);
         }
         let show = self.dock_shown(&out);
         let (w, h) = size(&self.st);
         let anchor = self.dock_anchor();
         let vert = vertical(&self.st);
         // сверху — под баром (он может плавать с отступом), снизу — над нижним баром
-        let top_m = if self.st.set.dock_side == "top" { self.bar_bottom(&out) } else { 0 };
-        let bot_m = if self.st.set.dock_side == "bottom" { self.bar_reserve_bottom(&out) } else { 0 };
+        let top_m = if self.st.set.dock_side == "top" {
+            self.bar_bottom(&out)
+        } else {
+            0
+        };
+        let bot_m = if self.st.set.dock_side == "bottom" {
+            self.bar_reserve_bottom(&out)
+        } else {
+            0
+        };
         // отступ от края: док с исключённой зоной niri ставит уже под баром, без неё — от края экрана
         let side = self.st.set.dock_side.clone();
         let margin_of = |excl: i32| {
@@ -367,7 +490,12 @@ impl App {
         // на другом мониторе — пересоздать
         for k in [SKind::Dock, SKind::DockEdge] {
             for id in self.find(&k) {
-                if self.surfs.get(&id).map(|s| s.output != out).unwrap_or(false) {
+                if self
+                    .surfs
+                    .get(&id)
+                    .map(|s| s.output != out)
+                    .unwrap_or(false)
+                {
                     self.destroy(id);
                 }
             }
@@ -378,13 +506,21 @@ impl App {
                 self.destroy(id);
             }
             let thick = self.st.set.dock_size + 24;
-            let excl = if self.st.set.dock_hide == "never" { thick + MARGIN } else { -1 };
+            let excl = if self.st.set.dock_hide == "never" {
+                thick + MARGIN
+            } else {
+                -1
+            };
             let p = panel(&self.st, w, h);
             match dock {
                 Some(id) => {
                     if let Some(s) = self.surfs.get_mut(&id) {
                         let mg = margin_of(excl);
-                        if s.w != w || s.h != h || s.anchor_side != self.st.set.dock_side || s.margin != (mg.3, mg.0) {
+                        if s.w != w
+                            || s.h != h
+                            || s.anchor_side != self.st.set.dock_side
+                            || s.margin != (mg.3, mg.0)
+                        {
                             s.layer.set_size(w as u32, h as u32);
                             s.layer.set_anchor(anchor);
                             s.layer.set_margin(mg.0, mg.1, mg.2, mg.3);
@@ -400,7 +536,17 @@ impl App {
                 }
                 None => {
                     let margin = margin_of(excl);
-                    let id = self.mk(SKind::Dock, &out, Layer::Top, "yami-dock", anchor, (w, h), margin, excl, KeyboardInteractivity::None);
+                    let id = self.mk(
+                        SKind::Dock,
+                        &out,
+                        Layer::Top,
+                        "yami-dock",
+                        anchor,
+                        (w, h),
+                        margin,
+                        excl,
+                        KeyboardInteractivity::None,
+                    );
                     if let Some(s) = self.surfs.get_mut(&id) {
                         s.input = Some(vec![p]);
                         s.anchor_side = self.st.set.dock_side.clone();
@@ -413,7 +559,17 @@ impl App {
             }
             if self.find(&SKind::DockEdge).is_empty() {
                 let (ew, eh) = if vert { (2, h) } else { (w, 2) };
-                self.mk(SKind::DockEdge, &out, Layer::Top, "yami-dock-edge", anchor, (ew, eh), (top_m, 0, bot_m, 0), -1, KeyboardInteractivity::None);
+                self.mk(
+                    SKind::DockEdge,
+                    &out,
+                    Layer::Top,
+                    "yami-dock-edge",
+                    anchor,
+                    (ew, eh),
+                    (top_m, 0, bot_m, 0),
+                    -1,
+                    KeyboardInteractivity::None,
+                );
             }
         }
     }
@@ -440,7 +596,9 @@ impl App {
                 self.sync_dock();
             }
         }
-        self.st.dock_bounce.retain(|b| b.1.elapsed().as_millis() < 700);
+        self.st
+            .dock_bounce
+            .retain(|b| b.1.elapsed().as_millis() < 700);
     }
 
     fn dock_launch(&mut self, it: &Item) {
@@ -460,7 +618,9 @@ impl App {
 
     pub fn dock_click(&mut self, i: usize, button: u32, sid: u32, zone: R) {
         let list = items(&self.st);
-        let Some(it) = list.get(i).cloned() else { return };
+        let Some(it) = list.get(i).cloned() else {
+            return;
+        };
         match button {
             0x112 => self.dock_launch(&it),
             0x111 => self.dock_menu(&it, sid, zone),
@@ -505,9 +665,15 @@ impl App {
 
     /// где поверхность дока на мониторе: она прибита к середине края, а не к углу
     fn dock_origin(&self, sid: u32) -> (String, i32, i32, R) {
-        let Some(s) = self.surfs.get(&sid) else { return (self.focus_out(), 0, 0, R::default()) };
+        let Some(s) = self.surfs.get(&sid) else {
+            return (self.focus_out(), 0, 0, R::default());
+        };
         let (ow, oh) = self.output_size(&s.output);
-        let top_m = if self.st.set.dock_side == "top" { self.bar_bottom(&s.output) } else { 0 };
+        let top_m = if self.st.set.dock_side == "top" {
+            self.bar_bottom(&s.output)
+        } else {
+            0
+        };
         let bot_m = self.bar_reserve_bottom(&s.output);
         let (x, y) = match self.st.set.dock_side.as_str() {
             "top" => ((ow - s.w) / 2, MARGIN + top_m),
@@ -523,9 +689,17 @@ impl App {
         let id: &'static str = Box::leak(it.id.clone().into_boxed_str());
         let mut items = vec![];
         for w in &it.wins {
-            let t = if w.title.is_empty() { it.name.clone() } else { w.title.clone() };
+            let t = if w.title.is_empty() {
+                it.name.clone()
+            } else {
+                w.title.clone()
+            };
             let t: String = t.chars().take(40).collect();
-            items.push(MItem::new(&t, if self.st.wm.is_min(w) { "min" } else { "max" }, MAct::Win(w.id, "focus")));
+            items.push(MItem::new(
+                &t,
+                if self.st.wm.is_min(w) { "min" } else { "max" },
+                MAct::Win(w.id, "focus"),
+            ));
         }
         if !items.is_empty() {
             items.push(MItem::sep());
@@ -533,14 +707,33 @@ impl App {
         if !it.exec.is_empty() {
             items.push(MItem::new("новое окно", "plus", MAct::Dock(id, "new")));
         }
-        items.push(MItem::new(if it.pinned { "открепить" } else { "закрепить" }, "pin", MAct::Dock(id, "pin")));
+        items.push(MItem::new(
+            if it.pinned {
+                "открепить"
+            } else {
+                "закрепить"
+            },
+            "pin",
+            MAct::Dock(id, "pin"),
+        ));
         if it.pinned {
             items.push(MItem::new("левее", "left", MAct::Dock(id, "left")));
             items.push(MItem::new("правее", "right", MAct::Dock(id, "right")));
         }
         if !it.wins.is_empty() {
             items.push(MItem::sep());
-            items.push(MItem::new(if it.wins.len() > 1 { "закрыть все" } else { "закрыть" }, "close", MAct::Dock(id, "close")).danger());
+            items.push(
+                MItem::new(
+                    if it.wins.len() > 1 {
+                        "закрыть все"
+                    } else {
+                        "закрыть"
+                    },
+                    "close",
+                    MAct::Dock(id, "close"),
+                )
+                .danger(),
+            );
         }
         let mut m = MenuState::new(&out, 0, 0, &it.name, items);
         // меню — у значка: над нижним доком, под верхним, сбоку у боковых
@@ -578,7 +771,11 @@ impl App {
             }
             "left" | "right" => {
                 if let Some(i) = pins.iter().position(|p| p == id) {
-                    let j = if op == "left" { i.saturating_sub(1) } else { (i + 1).min(pins.len() - 1) };
+                    let j = if op == "left" {
+                        i.saturating_sub(1)
+                    } else {
+                        (i + 1).min(pins.len() - 1)
+                    };
                     pins.swap(i, j);
                 }
             }

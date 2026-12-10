@@ -28,10 +28,17 @@ pub fn from_config(config: &Config) -> Result<Option<Box<dyn Provider>>, String>
     let comma = match s.decimal.as_deref() {
         Some(",") => true,
         Some(".") => false,
-        Some(other) => return Err(format!("[calc]: decimal must be \",\" or \".\", not {other:?}")),
+        Some(other) => {
+            return Err(format!(
+                "[calc]: decimal must be \",\" or \".\", not {other:?}"
+            ));
+        }
         None => locale_uses_comma(),
     };
-    Ok(Some(Box::new(Calc { precision: s.precision.unwrap_or(10).clamp(1, 17), comma })))
+    Ok(Some(Box::new(Calc {
+        precision: s.precision.unwrap_or(10).clamp(1, 17),
+        comma,
+    })))
 }
 
 pub struct Calc {
@@ -45,8 +52,14 @@ impl Provider for Calc {
     }
 
     fn answer(&mut self, query: &str) -> Vec<Item> {
-        let q = query.trim().trim_start_matches('=').trim_end_matches('=').trim();
-        let Some(value) = compute(q) else { return Vec::new() };
+        let q = query
+            .trim()
+            .trim_start_matches('=')
+            .trim_end_matches('=')
+            .trim();
+        let Some(value) = compute(q) else {
+            return Vec::new();
+        };
         let plain = format_number(value, self.precision, false, false);
         // `-5` or `(3)` is not a calculation worth a row.
         if plain == q {
@@ -79,7 +92,10 @@ mod tests {
     use super::*;
 
     fn answer(q: &str) -> Option<(String, String)> {
-        let mut c = Calc { precision: 10, comma: true };
+        let mut c = Calc {
+            precision: 10,
+            comma: true,
+        };
         c.answer(q).pop().map(|i| {
             let Action::Copy(s) = i.action else { panic!() };
             (i.title, s)
@@ -103,8 +119,17 @@ mod tests {
 
     #[test]
     fn display_and_copy() {
-        assert_eq!(answer("sqrt(2)*(3+sin(pi/4))").unwrap(), ("= 5,242640687".into(), "5.242640687".into()));
-        assert_eq!(answer("2^40").unwrap(), ("= 1\u{202f}099\u{202f}511\u{202f}627\u{202f}776".into(), "1099511627776".into()));
+        assert_eq!(
+            answer("sqrt(2)*(3+sin(pi/4))").unwrap(),
+            ("= 5,242640687".into(), "5.242640687".into())
+        );
+        assert_eq!(
+            answer("2^40").unwrap(),
+            (
+                "= 1\u{202f}099\u{202f}511\u{202f}627\u{202f}776".into(),
+                "1099511627776".into()
+            )
+        );
         assert_eq!(answer("0,1+0,2").unwrap().1, "0.3");
         assert_eq!(answer("10/4").unwrap().0, "= 2,5");
         assert_eq!(answer("1000+1").unwrap().0, "= 1001");

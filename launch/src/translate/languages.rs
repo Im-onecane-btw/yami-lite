@@ -90,7 +90,18 @@ mod tests {
 
     #[test]
     fn names_and_codes() {
-        for (w, c) in [("латышском", "lv"), ("латышский", "lv"), ("латышски", "lv"), ("english", "en"), ("English", "en"), ("англ", "en"), ("немецки", "de"), ("французский", "fr"), ("японском", "ja"), ("латыни", "la")] {
+        for (w, c) in [
+            ("латышском", "lv"),
+            ("латышский", "lv"),
+            ("латышски", "lv"),
+            ("english", "en"),
+            ("English", "en"),
+            ("англ", "en"),
+            ("немецки", "de"),
+            ("французский", "fr"),
+            ("японском", "ja"),
+            ("латыни", "la"),
+        ] {
             assert_eq!(by_name(w).map(|l| l.code), Some(c), "{w}");
         }
         assert!(by_name("mi").is_none());

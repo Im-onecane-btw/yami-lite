@@ -81,7 +81,13 @@ impl Pos {
 }
 
 /// места панели для настроек
-pub const POSITIONS: &[(&str, &str)] = &[("center", "в центре"), ("top", "сверху"), ("bottom", "снизу"), ("left", "слева"), ("right", "справа")];
+pub const POSITIONS: &[(&str, &str)] = &[
+    ("center", "в центре"),
+    ("top", "сверху"),
+    ("bottom", "снизу"),
+    ("left", "слева"),
+    ("right", "справа"),
+];
 
 /// что узнали о файле (в фоне: файл может лежать на зависшем сетевом диске)
 #[derive(Clone, Copy, Debug)]
@@ -126,7 +132,8 @@ impl Clip {
         self.shared.private.load(Ordering::SeqCst)
     }
     fn armed(&self) -> bool {
-        self.clear_armed.is_some_and(|t| t.elapsed() < CLEAR_CONFIRM)
+        self.clear_armed
+            .is_some_and(|t| t.elapsed() < CLEAR_CONFIRM)
     }
     fn entries<'a>(&'a self) -> Vec<&'a Entry> {
         let Some(s) = &self.store else { return vec![] };
@@ -146,26 +153,55 @@ pub fn geometry(st: &State) -> (Anchor, (i32, i32), (i32, i32, i32, i32)) {
     let strip_h = PAD + CTRL_H + GAP + STRIP_H + PAD + SHADOW + RISE;
     let (top, right, bottom, left) = (g - RISE, g - SHADOW, g - SHADOW, g);
     match Pos::of(&st.set.clip_pos) {
-        Pos::Top => (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, (0, strip_h), (top, right, 0, left)),
-        Pos::Bottom => (Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, (0, strip_h), (0, right, bottom, left)),
-        Pos::Left => (Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT, (w, 0), (top, 0, bottom, left)),
-        Pos::Right => (Anchor::TOP | Anchor::BOTTOM | Anchor::RIGHT, (w, 0), (top, right, bottom, 0)),
+        Pos::Top => (
+            Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+            (0, strip_h),
+            (top, right, 0, left),
+        ),
+        Pos::Bottom => (
+            Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+            (0, strip_h),
+            (0, right, bottom, left),
+        ),
+        Pos::Left => (
+            Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT,
+            (w, 0),
+            (top, 0, bottom, left),
+        ),
+        Pos::Right => (
+            Anchor::TOP | Anchor::BOTTOM | Anchor::RIGHT,
+            (w, 0),
+            (top, right, bottom, 0),
+        ),
         // по центру: под самый высокий список, лишнее прозрачно и пропускает щелчки
-        Pos::Center => (Anchor::empty(), (w, CENTER_MAX + SHADOW + RISE), (0, 0, 0, 0)),
+        Pos::Center => (
+            Anchor::empty(),
+            (w, CENTER_MAX + SHADOW + RISE),
+            (0, 0, 0, 0),
+        ),
     }
 }
 
 /// сдвиг содержимого модальных поверхностей вниз (render.rs, rise у SKind::Modal)
 const RISE: i32 = 12;
 
-/// промежутки между окнами и до края экрана: `gaps` из конфига niri (по умолчанию у niri 16);
-/// у sway и Hyprland — EDGE
+/// промежутки между окнами и до края экрана: `gaps` из конфига niri (по умолчанию у niri 16),
+/// `layout.gap` у umbriel; у sway и Hyprland — EDGE
 fn wm_gaps() -> i32 {
+    #[cfg(feature = "umbriel")]
+    return crate::wm::backend::config_get("layout.gap")
+        .and_then(|v| v.as_i64())
+        .map_or(EDGE, |g| g as i32);
+    #[allow(unreachable_code)]
     if !crate::features::NIRI {
         return EDGE;
     }
-    let path = std::env::var_os("NIRI_CONFIG").map(std::path::PathBuf::from).unwrap_or_else(|| yami_px::paths::config_dir().join("niri/config.kdl"));
-    let Ok(text) = std::fs::read_to_string(path) else { return 16 };
+    let path = std::env::var_os("NIRI_CONFIG")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| yami_px::paths::config_dir().join("niri/config.kdl"));
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return 16;
+    };
     parse_gaps(&text).unwrap_or(16)
 }
 
@@ -205,15 +241,37 @@ fn body_w(pos: Pos) -> i32 {
 
 /// текст превью: первые строки, табуляции — пробелами
 fn preview(text: &str) -> String {
-    text.trim_end().lines().take(PREVIEW_LINES + 1).map(|l| l.replace('\t', "    ").replace('\r', "")).collect::<Vec<_>>().join("\n")
+    text.trim_end()
+        .lines()
+        .take(PREVIEW_LINES + 1)
+        .map(|l| l.replace('\t', "    ").replace('\r', ""))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// высота содержимого карточки в колонке
 fn body_h(f: &mut crate::font::Fonts, e: &Entry, w: i32) -> i32 {
     let lh = f.line(PX) + 2;
     match e.kind {
-        Kind::Text => f.wrap(PX, &preview(e.text.as_deref().unwrap_or_default()), w, PREVIEW_LINES).len().max(1) as i32 * lh,
-        Kind::Code => preview(e.text.as_deref().unwrap_or_default()).lines().count().clamp(1, PREVIEW_LINES) as i32 * lh + 8,
+        Kind::Text => {
+            f.wrap(
+                PX,
+                &preview(e.text.as_deref().unwrap_or_default()),
+                w,
+                PREVIEW_LINES,
+            )
+            .len()
+            .max(1) as i32
+                * lh
+        }
+        Kind::Code => {
+            preview(e.text.as_deref().unwrap_or_default())
+                .lines()
+                .count()
+                .clamp(1, PREVIEW_LINES) as i32
+                * lh
+                + 8
+        }
         Kind::Color => 40 + 6 + lh,
         Kind::Char => 56 + lh,
         Kind::Image => IMG_H,
@@ -272,9 +330,17 @@ pub fn relative_time(ms: i64) -> String {
 pub fn human_size(b: u64) -> String {
     let en = crate::i18n::en();
     if b < 1000 {
-        return if en { format!("{b} bytes") } else { plural(b as i64, "байт", "байта", "байт") };
+        return if en {
+            format!("{b} bytes")
+        } else {
+            plural(b as i64, "байт", "байта", "байт")
+        };
     }
-    let units: [&str; 4] = if en { ["kB", "MB", "GB", "TB"] } else { ["кБ", "МБ", "ГБ", "ТБ"] };
+    let units: [&str; 4] = if en {
+        ["kB", "MB", "GB", "TB"]
+    } else {
+        ["кБ", "МБ", "ГБ", "ТБ"]
+    };
     let mut v = b as f64 / 1000.0;
     let mut u = 0;
     while v >= 1000.0 && u < 3 {
@@ -288,7 +354,9 @@ pub fn human_size(b: u64) -> String {
 fn kind_label(e: &Entry, info: Option<&FileInfo>) -> String {
     match e.kind {
         Kind::Text => select("Текст", "Text").into(),
-        Kind::Code => match clipstore::language(e.text.as_deref().unwrap_or_default()).filter(|l| *l != "code") {
+        Kind::Code => match clipstore::language(e.text.as_deref().unwrap_or_default())
+            .filter(|l| *l != "code")
+        {
             Some(l) => format!("{} · {l}", select("Код", "Code")),
             None => select("Код", "Code").into(),
         },
@@ -314,21 +382,30 @@ fn kind_icon(k: Kind) -> &'static str {
 
 /// значок типа файла из темы — по расширению, без чтения файла
 fn type_icon(path: &str) -> &'static str {
-    let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = std::path::Path::new(path)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" | "avif" | "heic" | "tiff" => "image-x-generic",
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" | "avif" | "heic" | "tiff" => {
+            "image-x-generic"
+        }
         "mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a" | "aac" => "audio-x-generic",
         "mp4" | "mkv" | "webm" | "avi" | "mov" => "video-x-generic",
         "pdf" => "application-pdf",
         "zip" | "tar" | "gz" | "xz" | "zst" | "7z" | "rar" | "bz2" => "package-x-generic",
-        "rs" | "py" | "js" | "ts" | "c" | "h" | "cpp" | "go" | "java" | "sh" | "lua" | "toml" | "json" | "yaml" | "yml" => "text-x-script",
+        "rs" | "py" | "js" | "ts" | "c" | "h" | "cpp" | "go" | "java" | "sh" | "lua" | "toml"
+        | "json" | "yaml" | "yml" => "text-x-script",
         "html" | "htm" => "text-html",
         _ => "text-x-generic",
     }
 }
 
 fn file_name(p: &str) -> String {
-    std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.to_string())
+    std::path::Path::new(p)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| p.to_string())
 }
 
 /// многоточие в начале: у папки важен конец пути
@@ -376,7 +453,11 @@ fn elide_mid(f: &mut crate::font::Fonts, s: &str, max: i32) -> String {
         }
         left = !left;
     }
-    format!("{}{e}{}", chars[..a].iter().collect::<String>(), chars[b..].iter().collect::<String>())
+    format!(
+        "{}{e}{}",
+        chars[..a].iter().collect::<String>(),
+        chars[b..].iter().collect::<String>()
+    )
 }
 
 // ── рисование ───────────────────────────────────────────────────────────────
@@ -397,10 +478,21 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
     } else {
         heights.iter().sum::<i32>() + GAP * (n - 1)
     };
-    let fh = if pos == Pos::Center { (PAD + CTRL_H + GAP + content + PAD).min(fh_max) } else { fh_max };
-    let fy = if pos == Pos::Center { (fh_max - fh) / 2 } else { 0 };
+    let fh = if pos == Pos::Center {
+        (PAD + CTRL_H + GAP + content + PAD).min(fh_max)
+    } else {
+        fh_max
+    };
+    let fy = if pos == Pos::Center {
+        (fh_max - fh) / 2
+    } else {
+        0
+    };
     let fr = R::new(0, fy, fw, fh);
-    ui.cv.pxbox(fr, &BoxStyle::new(t.bg.alpha(st.set.clip_opacity.clamp(0.3, 1.0)), t.border).shadow(SHADOW));
+    ui.cv.pxbox(
+        fr,
+        &BoxStyle::new(t.bg.alpha(st.set.clip_opacity.clamp(0.3, 1.0)), t.border).shadow(SHADOW),
+    );
     ui.zone(fr, Act::Block, Cur::Default);
     if st.set.clip_blur {
         ui.cv.blur_rect(fr, 0);
@@ -408,9 +500,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
     let lw = fw - 2 * PAD;
     let lh = fh - 2 * PAD - CTRL_H - GAP;
     let (cr, lr) = if pos.controls_first() {
-        (R::new(PAD, fy + PAD, lw, CTRL_H), R::new(PAD, fy + PAD + CTRL_H + GAP, lw, lh))
+        (
+            R::new(PAD, fy + PAD, lw, CTRL_H),
+            R::new(PAD, fy + PAD + CTRL_H + GAP, lw, lh),
+        )
     } else {
-        (R::new(PAD, fy + fh - PAD - CTRL_H, lw, CTRL_H), R::new(PAD, fy + PAD, lw, lh))
+        (
+            R::new(PAD, fy + fh - PAD - CTRL_H, lw, CTRL_H),
+            R::new(PAD, fy + PAD, lw, lh),
+        )
     };
     draw_controls(ui, st, cr);
     if n == 0 {
@@ -428,13 +526,20 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
     let offs: Vec<i32> = if strip {
         (0..n).map(|i| i * (STRIP_CARD_W + GAP)).collect()
     } else {
-        heights.iter().scan(0, |acc, h| {
-            let o = *acc;
-            *acc += h + GAP;
-            Some(o)
-        }).collect()
+        heights
+            .iter()
+            .scan(0, |acc, h| {
+                let o = *acc;
+                *acc += h + GAP;
+                Some(o)
+            })
+            .collect()
     };
-    let total = if strip { n * (STRIP_CARD_W + GAP) - GAP } else { content };
+    let total = if strip {
+        n * (STRIP_CARD_W + GAP) - GAP
+    } else {
+        content
+    };
     let view = if strip { lr.w } else { lr.h };
     let max = (total - view).max(0);
     let mut scroll = c.scroll.get().clamp(0, max);
@@ -452,8 +557,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
     ui.zone(lr, Act::ClipList, Cur::Default);
     ui.cv.push_clip(lr);
     for (i, e) in entries.iter().enumerate() {
-        let r = if strip { R::new(lr.x + offs[i] - scroll, lr.y, STRIP_CARD_W, STRIP_H) } else { R::new(lr.x, lr.y + offs[i] - scroll, lr.w, heights[i]) };
-        let vis = if strip { r.right() > lr.x && r.x < lr.right() } else { r.bottom() > lr.y && r.y < lr.bottom() };
+        let r = if strip {
+            R::new(lr.x + offs[i] - scroll, lr.y, STRIP_CARD_W, STRIP_H)
+        } else {
+            R::new(lr.x, lr.y + offs[i] - scroll, lr.w, heights[i])
+        };
+        let vis = if strip {
+            r.right() > lr.x && r.x < lr.right()
+        } else {
+            r.bottom() > lr.y && r.y < lr.bottom()
+        };
         if vis {
             draw_card(ui, st, e, i, r);
         }
@@ -465,7 +578,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
         let th = (view * view / total).max(16);
         let at = (view - th) * scroll / max;
         if strip {
-            ui.cv.fill(R::new(lr.x + at, lr.bottom() + 2, th, 2), t.text_faint);
+            ui.cv
+                .fill(R::new(lr.x + at, lr.bottom() + 2, th, 2), t.text_faint);
         } else {
             ui.cv.fill(R::new(fw - 5, lr.y + at, 2, th), t.text_faint);
         }
@@ -477,20 +591,61 @@ fn draw_controls(ui: &mut Ui, st: &State, r: R) {
     let t = ui.t;
     let c = &st.clip;
     let b = CTRL_H;
-    ui.button(R::new(r.x, r.y, b, b), "", "gear", Tone::Ghost, false, true, Act::ClipSettings);
+    ui.button(
+        R::new(r.x, r.y, b, b),
+        "",
+        "gear",
+        Tone::Ghost,
+        false,
+        true,
+        Act::ClipSettings,
+    );
     // приват режим включён — кнопка горит: запись на паузе
-    ui.button(R::new(r.x + b + 6, r.y, b, b), "", "eye", Tone::Ghost, c.private(), true, Act::ClipPrivate);
+    ui.button(
+        R::new(r.x + b + 6, r.y, b, b),
+        "",
+        "eye",
+        Tone::Ghost,
+        c.private(),
+        true,
+        Act::ClipPrivate,
+    );
     let armed = c.armed();
-    ui.button(R::new(r.right() - b, r.y, b, b), "", "trash", if armed { Tone::Danger } else { Tone::Ghost }, armed, true, Act::ClipClear);
+    ui.button(
+        R::new(r.right() - b, r.y, b, b),
+        "",
+        "trash",
+        if armed { Tone::Danger } else { Tone::Ghost },
+        armed,
+        true,
+        Act::ClipClear,
+    );
 
     // поиск: лупа, запрос, справа — «только закреплённые»
     let s = R::new(r.x + 2 * (b + 6), r.y, r.w - 3 * (b + 6) - 0, b);
     let s = R::new(s.x, s.y, r.right() - b - 6 - s.x, b);
     let q = c.field.text();
-    ui.cv.pxbox(s, &BoxStyle::new(t.code_bg, if q.is_empty() { t.border } else { t.red }));
-    ui.cv.icon("search", s.x + 8, s.y + (b - 14) / 2, 2, if q.is_empty() { t.text_faint } else { t.red });
+    ui.cv.pxbox(
+        s,
+        &BoxStyle::new(t.code_bg, if q.is_empty() { t.border } else { t.red }),
+    );
+    ui.cv.icon(
+        "search",
+        s.x + 8,
+        s.y + (b - 14) / 2,
+        2,
+        if q.is_empty() { t.text_faint } else { t.red },
+    );
     let pin = R::new(s.right() - b, s.y, b, b);
-    ui.button(pin, "", "pin", Tone::Ghost, c.pinned_only, true, Act::ClipPinOnly);
+    ui.button(
+        pin,
+        "",
+        "pin",
+        Tone::Ghost,
+        c.pinned_only,
+        true,
+        Act::ClipPinOnly,
+    );
     let tx = s.x + 30;
     let inner = R::new(tx, s.y, pin.x - tx - 4, b);
     let lh = ui.f.line(PX);
@@ -501,20 +656,32 @@ fn draw_controls(ui: &mut Ui, st: &State, r: R) {
             ui.cv.fill(R::new(tx, ty, 2, lh), t.ember);
         }
         let hint = if armed {
-            select("ещё раз — очистить (закреплённые останутся)", "again to clear (pinned stay)")
+            select(
+                "ещё раз — очистить (закреплённые останутся)",
+                "again to clear (pinned stay)",
+            )
         } else if c.private() {
             select("Поиск · запись на паузе", "Search · recording paused")
         } else {
             select("Поиск", "Search")
         };
-        ui.cv.text_in(ui.f, PX, R::new(tx + 6, s.y, inner.w - 6, b), hint, if armed { t.warn } else { t.text_faint });
+        ui.cv.text_in(
+            ui.f,
+            PX,
+            R::new(tx + 6, s.y, inner.w - 6, b),
+            hint,
+            if armed { t.warn } else { t.text_faint },
+        );
     } else {
         let bw = ui.f.width(PX, &q[..c.field.cursor()]);
         let shift = (bw - (inner.w - 6)).max(0);
         if let Some(sel) = c.field.selection() {
             let a = ui.f.width(PX, &q[..sel.start]);
             let z = ui.f.width(PX, &q[..sel.end]);
-            ui.cv.fill(R::new(tx - shift + a - 1, ty - 1, z - a + 2, lh + 2), t.selection);
+            ui.cv.fill(
+                R::new(tx - shift + a - 1, ty - 1, z - a + 2, lh + 2),
+                t.selection,
+            );
         }
         ui.cv.text(ui.f, PX, tx - shift, ty, q, t.text);
         if ui.blink {
@@ -529,28 +696,70 @@ fn draw_card(ui: &mut Ui, st: &State, e: &Entry, i: usize, r: R) {
     let c = &st.clip;
     let sel = i == c.sel;
     let hov = ui.hover(r);
-    ui.cv.pxbox(r, &BoxStyle::new(if sel { t.surface_hi } else if hov { t.surface } else { t.panel.alpha(0.6) }, if sel { t.red } else { t.border }));
+    ui.cv.pxbox(
+        r,
+        &BoxStyle::new(
+            if sel {
+                t.surface_hi
+            } else if hov {
+                t.surface
+            } else {
+                t.panel.alpha(0.6)
+            },
+            if sel { t.red } else { t.border },
+        ),
+    );
     if sel {
         ui.cv.fill(R::new(r.x + 1, r.y + 6, 3, r.h - 12), t.red);
     }
     ui.zone(r, Act::ClipCard(i), Cur::Pointer);
 
     // шапка: тип, время, удалить, закрепить
-    let paths = if e.kind == Kind::Files { clipstore::file_paths(e) } else { vec![] };
+    let paths = if e.kind == Kind::Files {
+        clipstore::file_paths(e)
+    } else {
+        vec![]
+    };
     let info = match paths.as_slice() {
         [one] => c.files.get(one),
         _ => None,
     };
     let hy = r.y + 6;
-    ui.cv.icon(kind_icon(e.kind), r.x + 10, hy + 3, 2, if sel { t.red } else { t.text_dim });
+    ui.cv.icon(
+        kind_icon(e.kind),
+        r.x + 10,
+        hy + 3,
+        2,
+        if sel { t.red } else { t.text_dim },
+    );
     let label = kind_label(e, info);
     let lx = r.x + 30;
     let lw = ui.f.width(PX, &label);
-    ui.cv.text_in(ui.f, PX, R::new(lx, hy, lw + 2, HEAD_H), &label, if sel { t.text_hi } else { t.text_dim });
+    ui.cv.text_in(
+        ui.f,
+        PX,
+        R::new(lx, hy, lw + 2, HEAD_H),
+        &label,
+        if sel { t.text_hi } else { t.text_dim },
+    );
     let bx = r.right() - 8 - 2 * 22;
     let time = relative_time(e.used);
-    ui.cv.text_in(ui.f, PX, R::new(lx + lw + 8, hy, (bx - 4 - lx - lw - 8).max(0), HEAD_H), &time, t.text_faint);
-    ui.button(R::new(bx, hy, 20, 20), "", "trash", Tone::Ghost, false, true, Act::ClipDel(i));
+    ui.cv.text_in(
+        ui.f,
+        PX,
+        R::new(lx + lw + 8, hy, (bx - 4 - lx - lw - 8).max(0), HEAD_H),
+        &time,
+        t.text_faint,
+    );
+    ui.button(
+        R::new(bx, hy, 20, 20),
+        "",
+        "trash",
+        Tone::Ghost,
+        false,
+        true,
+        Act::ClipDel(i),
+    );
     let pr = R::new(bx + 22, hy, 20, 20);
     ui.button(pr, "", "pin", Tone::Ghost, false, true, Act::ClipPin(i));
     if e.pinned {
@@ -561,13 +770,19 @@ fn draw_card(ui: &mut Ui, st: &State, e: &Entry, i: usize, r: R) {
     let body = R::new(r.x + 8, by, r.w - 16, r.bottom() - 8 - by);
     // приват режим: текст — звёздочками вместо букв, картинки — полем звёздочек их цветов,
     // пока на карточку не навели; открывается и закрывается пиксельным растворением
-    let k = if c.private() && st.set.clip_blur_private { reveal(c, e.id, hov, st.set.anim()) } else { 1.0 };
+    let k = if c.private() && st.set.clip_blur_private {
+        reveal(c, e.id, hov, st.set.anim())
+    } else {
+        1.0
+    };
     ui.cv.push_clip(body);
     if k >= 1.0 || k <= 0.0 {
         draw_body(ui, st, e, &paths, info, body, k <= 0.0);
     } else {
         // под карточкой — фон; поверх него обе версии, и по точкам выбирается одна из них
-        let br = R::new(body.x + ui.cv.ox, body.y + ui.cv.oy, body.w, body.h).inter(&ui.cv.clip_rect()).inter(&R::new(0, 0, ui.cv.w, ui.cv.h));
+        let br = R::new(body.x + ui.cv.ox, body.y + ui.cv.oy, body.w, body.h)
+            .inter(&ui.cv.clip_rect())
+            .inter(&R::new(0, 0, ui.cv.w, ui.cv.h));
         let under = grab(&ui.cv, br);
         draw_body(ui, st, e, &paths, info, body, true);
         let stars = grab(&ui.cv, br);
@@ -596,7 +811,10 @@ fn reveal(c: &Clip, id: u64, hov: bool, anim: bool) -> f32 {
             _ => 0.0,
         }
     };
-    let back = |k: f32| now.checked_sub(Duration::from_secs_f32(k * REVEAL)).unwrap_or(now);
+    let back = |k: f32| {
+        now.checked_sub(Duration::from_secs_f32(k * REVEAL))
+            .unwrap_or(now)
+    };
     let cur = c.hov.get().map(|h| h.0);
     if hov && cur != Some(id) {
         if let Some(p) = cur {
@@ -623,7 +841,8 @@ fn grab(cv: &crate::gfx::Canvas, r: R) -> Vec<u32> {
 fn put(cv: &mut crate::gfx::Canvas, r: R, v: &[u32]) {
     for (j, y) in (r.y..r.bottom()).enumerate() {
         let w = r.w as usize;
-        cv.buf[(y * cv.w + r.x) as usize..(y * cv.w + r.right()) as usize].copy_from_slice(&v[j * w..(j + 1) * w]);
+        cv.buf[(y * cv.w + r.x) as usize..(y * cv.w + r.right()) as usize]
+            .copy_from_slice(&v[j * w..(j + 1) * w]);
     }
 }
 
@@ -644,30 +863,57 @@ fn dissolve_into(cv: &mut crate::gfx::Canvas, r: R, stars: &[u32], k: f32) {
 /// каждый видимый знак — «*», пробелы и переводы строк на месте: видна форма текста, не он сам
 fn masked(s: &str, on: bool) -> std::borrow::Cow<'_, str> {
     if on {
-        s.chars().map(|c| if c.is_whitespace() { c } else { '*' }).collect::<String>().into()
+        s.chars()
+            .map(|c| if c.is_whitespace() { c } else { '*' })
+            .collect::<String>()
+            .into()
     } else {
         s.into()
     }
 }
 
-fn draw_body(ui: &mut Ui, st: &State, e: &Entry, paths: &[String], info: Option<&FileInfo>, b: R, mask: bool) {
+fn draw_body(
+    ui: &mut Ui,
+    st: &State,
+    e: &Entry,
+    paths: &[String],
+    info: Option<&FileInfo>,
+    b: R,
+    mask: bool,
+) {
     let t = ui.t;
     let c = &st.clip;
     let text = e.text.as_deref().unwrap_or_default();
     let lh = ui.f.line(PX) + 2;
     match e.kind {
         Kind::Text => {
-            ui.cv.text_wrap(ui.f, PX, b, &masked(&preview(text), mask), t.text, PREVIEW_LINES);
+            ui.cv.text_wrap(
+                ui.f,
+                PX,
+                b,
+                &masked(&preview(text), mask),
+                t.text,
+                PREVIEW_LINES,
+            );
         }
         Kind::Code => {
             let p = preview(text);
             let lines: Vec<&str> = p.lines().take(PREVIEW_LINES).collect();
             let box_h = (lines.len() as i32 * lh + 8).min(b.h);
-            ui.cv.pxbox(R::new(b.x, b.y, b.w, box_h), &BoxStyle::new(t.code_bg, t.border));
+            ui.cv.pxbox(
+                R::new(b.x, b.y, b.w, box_h),
+                &BoxStyle::new(t.code_bg, t.border),
+            );
             let nw = ui.f.width(PX, &lines.len().to_string()) + 8;
             for (k, l) in lines.iter().enumerate() {
                 let y = b.y + 4 + k as i32 * lh;
-                ui.cv.text_right(ui.f, PX, R::new(b.x, y, nw, lh - 2), &(k + 1).to_string(), t.text_faint);
+                ui.cv.text_right(
+                    ui.f,
+                    PX,
+                    R::new(b.x, y, nw, lh - 2),
+                    &(k + 1).to_string(),
+                    t.text_faint,
+                );
                 let s = ui.f.elide(PX, &masked(l, mask), b.w - nw - 14);
                 ui.cv.text(ui.f, PX, b.x + nw + 6, y, &s, t.text);
             }
@@ -681,7 +927,10 @@ fn draw_body(ui: &mut Ui, st: &State, e: &Entry, paths: &[String], info: Option<
                 for y in (0..sw.h).step_by(8) {
                     for x in (0..sw.w).step_by(8) {
                         let light = (x / 8 + y / 8) % 2 == 0;
-                        ui.cv.fill(R::new(sw.x + x, sw.y + y, 8.min(sw.w - x), 8.min(sw.h - y)), C::hex(if light { 0xcccccc } else { 0x8c8c8c }));
+                        ui.cv.fill(
+                            R::new(sw.x + x, sw.y + y, 8.min(sw.w - x), 8.min(sw.h - y)),
+                            C::hex(if light { 0xcccccc } else { 0x8c8c8c }),
+                        );
                     }
                 }
             }
@@ -690,29 +939,55 @@ fn draw_body(ui: &mut Ui, st: &State, e: &Entry, paths: &[String], info: Option<
                 stars(ui, sw);
             }
             ui.cv.outline(sw, t.border, 1);
-            ui.cv.text(ui.f, PX, b.x, b.y + 46, &masked(v, mask), t.text);
+            ui.cv
+                .text(ui.f, PX, b.x, b.y + 46, &masked(v, mask), t.text);
         }
         Kind::Char => {
             let ch = text.trim();
             let ch = if mask { "*" } else { ch };
-            ui.cv.text_center(ui.f, font::px(48), R::new(b.x, b.y, b.w, 56), ch, t.text_hi);
-            let codes = ch.chars().map(|c| format!("U+{:04X}", c as u32)).collect::<Vec<_>>().join(" ");
+            ui.cv
+                .text_center(ui.f, font::px(48), R::new(b.x, b.y, b.w, 56), ch, t.text_hi);
+            let codes = ch
+                .chars()
+                .map(|c| format!("U+{:04X}", c as u32))
+                .collect::<Vec<_>>()
+                .join(" ");
             let codes = ui.f.elide(PX, &codes, b.w);
-            ui.cv.text_center(ui.f, PX, R::new(b.x, b.y + 56, b.w, lh), &codes, t.text_faint);
+            ui.cv.text_center(
+                ui.f,
+                PX,
+                R::new(b.x, b.y + 56, b.w, lh),
+                &codes,
+                t.text_faint,
+            );
         }
         Kind::Image => {
             let key = format!("{}@{}", e.blob.as_deref().unwrap_or_default(), b.w);
             match c.thumbs.get(&key) {
                 Some(img) => {
-                    let ir = R::new(b.x + (b.w - img.w) / 2, b.y + (IMG_H.min(b.h) - img.h) / 2, img.w, img.h);
+                    let ir = R::new(
+                        b.x + (b.w - img.w) / 2,
+                        b.y + (IMG_H.min(b.h) - img.h) / 2,
+                        img.w,
+                        img.h,
+                    );
                     ui.cv.image(img, ir.x, ir.y, 1.0);
                     if mask {
                         stars(ui, ir);
                     }
                 }
                 None => {
-                    ui.cv.pxbox(R::new(b.x, b.y, b.w, IMG_H.min(b.h)), &BoxStyle::new(t.code_bg, t.border));
-                    ui.cv.text_center(ui.f, PX, R::new(b.x, b.y, b.w, IMG_H.min(b.h)), &format!("{} · {}", e.mime, human_size(e.size)), t.text_faint);
+                    ui.cv.pxbox(
+                        R::new(b.x, b.y, b.w, IMG_H.min(b.h)),
+                        &BoxStyle::new(t.code_bg, t.border),
+                    );
+                    ui.cv.text_center(
+                        ui.f,
+                        PX,
+                        R::new(b.x, b.y, b.w, IMG_H.min(b.h)),
+                        &format!("{} · {}", e.mime, human_size(e.size)),
+                        t.text_faint,
+                    );
                 }
             }
         }
@@ -720,31 +995,73 @@ fn draw_body(ui: &mut Ui, st: &State, e: &Entry, paths: &[String], info: Option<
             [one] => {
                 let slot = R::new(b.x, b.y, FILE_ICON, FILE_ICON);
                 if let Some(img) = c.thumbs.get(&format!("file:{one}")) {
-                    let ir = R::new(slot.x + (FILE_ICON - img.w) / 2, slot.y + (FILE_ICON - img.h) / 2, img.w, img.h);
+                    let ir = R::new(
+                        slot.x + (FILE_ICON - img.w) / 2,
+                        slot.y + (FILE_ICON - img.h) / 2,
+                        img.w,
+                        img.h,
+                    );
                     ui.cv.image(img, ir.x, ir.y, 1.0);
                     if mask {
                         stars(ui, ir);
                     }
                 } else {
-                    let name = if info.is_some_and(|i| i.is_dir) { "folder" } else { type_icon(one) };
-                    match ui.ic.get(name, FILE_ICON).or_else(|| ui.ic.get("text-x-generic", FILE_ICON)) {
+                    let name = if info.is_some_and(|i| i.is_dir) {
+                        "folder"
+                    } else {
+                        type_icon(one)
+                    };
+                    match ui
+                        .ic
+                        .get(name, FILE_ICON)
+                        .or_else(|| ui.ic.get("text-x-generic", FILE_ICON))
+                    {
                         Some(img) => ui.cv.image(&img, slot.x, slot.y, 1.0),
-                        None => ui.cv.icon_in(if info.is_some_and(|i| i.is_dir) { "folder" } else { "text" }, slot, 3, t.text_dim),
+                        None => ui.cv.icon_in(
+                            if info.is_some_and(|i| i.is_dir) {
+                                "folder"
+                            } else {
+                                "text"
+                            },
+                            slot,
+                            3,
+                            t.text_dim,
+                        ),
                     }
                 }
                 let x = b.x + FILE_ICON + 10;
                 let w = b.right() - x;
                 let name = elide_mid(ui.f, &masked(&file_name(one), mask), w);
                 ui.cv.text(ui.f, PX, x, b.y + 2, &name, t.text);
-                let dir = std::path::Path::new(one).parent().map(|p| p.display().to_string()).unwrap_or_default();
+                let dir = std::path::Path::new(one)
+                    .parent()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
                 let dir = elide_start(ui.f, &masked(&dir, mask), w);
                 ui.cv.text(ui.f, PX, x, b.y + 2 + lh, &dir, t.text_faint);
                 let size = match info {
-                    Some(FileInfo { exists: false, .. }) => select("не найден", "not found").to_string(),
-                    Some(FileInfo { is_dir: false, size, .. }) => human_size(*size),
+                    Some(FileInfo { exists: false, .. }) => {
+                        select("не найден", "not found").to_string()
+                    }
+                    Some(FileInfo {
+                        is_dir: false,
+                        size,
+                        ..
+                    }) => human_size(*size),
                     _ => String::new(),
                 };
-                ui.cv.text(ui.f, PX, x, b.y + 2 + 2 * lh, &size, if info.is_some_and(|i| !i.exists) { t.warn } else { t.text_faint });
+                ui.cv.text(
+                    ui.f,
+                    PX,
+                    x,
+                    b.y + 2 + 2 * lh,
+                    &size,
+                    if info.is_some_and(|i| !i.exists) {
+                        t.warn
+                    } else {
+                        t.text_faint
+                    },
+                );
             }
             _ => {
                 for (k, p) in paths.iter().take(FILE_ROWS).enumerate() {
@@ -758,7 +1075,14 @@ fn draw_body(ui: &mut Ui, st: &State, e: &Entry, paths: &[String], info: Option<
                 }
                 if paths.len() > FILE_ROWS {
                     let more = crate::tf!("…и ещё {}", "…and {} more", paths.len() - FILE_ROWS);
-                    ui.cv.text(ui.f, PX, b.x, b.y + FILE_ROWS as i32 * 20 + 2, &more, t.text_faint);
+                    ui.cv.text(
+                        ui.f,
+                        PX,
+                        b.x,
+                        b.y + FILE_ROWS as i32 * 20 + 2,
+                        &more,
+                        t.text_faint,
+                    );
                 }
             }
         },
@@ -772,7 +1096,9 @@ fn stars(ui: &mut Ui, r: R) {
     const BLOCK: i32 = 32;
     let t = ui.t;
     let cv = &mut ui.cv;
-    let br = R::new(r.x + cv.ox, r.y + cv.oy, r.w, r.h).inter(&cv.clip_rect()).inter(&R::new(0, 0, cv.w, cv.h));
+    let br = R::new(r.x + cv.ox, r.y + cv.oy, r.w, r.h)
+        .inter(&cv.clip_rect())
+        .inter(&R::new(0, 0, cv.w, cv.h));
     if br.empty() {
         return;
     }
@@ -819,8 +1145,14 @@ fn stars(ui: &mut Ui, r: R) {
     while y < r.bottom() {
         let mut x = r.x + 1;
         while x < r.right() {
-            let (bx, by) = ((x + ox + step_x / 2 - br.x) / BLOCK, (y + oy + step_y / 2 - br.y) / BLOCK);
-            let c = avg.get((by.clamp(0, rows - 1) * cols + bx.clamp(0, cols - 1)) as usize).copied().unwrap_or(t.text_dim);
+            let (bx, by) = (
+                (x + ox + step_x / 2 - br.x) / BLOCK,
+                (y + oy + step_y / 2 - br.y) / BLOCK,
+            );
+            let c = avg
+                .get((by.clamp(0, rows - 1) * cols + bx.clamp(0, cols - 1)) as usize)
+                .copied()
+                .unwrap_or(t.text_dim);
             ui.cv.text(ui.f, PX, x, y, "*", c);
             x += step_x;
         }
@@ -839,16 +1171,25 @@ fn cover(path: &std::path::Path, w: i32, h: i32) -> Option<Img> {
     let img = yami_px::icons::decode(&data, 512 << 20)?;
     let (iw, ih) = img.dimensions();
     let k = (w as f64 / iw as f64).max(h as f64 / ih as f64).min(1.0);
-    let (sw, sh) = (((iw as f64 * k).round() as u32).max(1), ((ih as f64 * k).round() as u32).max(1));
+    let (sw, sh) = (
+        ((iw as f64 * k).round() as u32).max(1),
+        ((ih as f64 * k).round() as u32).max(1),
+    );
     let small = img.resize_exact(sw, sh, image::imageops::FilterType::Triangle);
     let (cw, ch) = (sw.min(w as u32), sh.min(h as u32));
-    let crop = small.crop_imm((sw - cw) / 2, (sh - ch) / 2, cw, ch).to_rgba8();
+    let crop = small
+        .crop_imm((sw - cw) / 2, (sh - ch) / 2, cw, ch)
+        .to_rgba8();
     Some(yami_px::icons::from_rgba(&crop))
 }
 
 fn file_info(p: &str) -> FileInfo {
     let m = std::fs::metadata(p).ok();
-    FileInfo { exists: m.is_some(), is_dir: m.as_ref().is_some_and(|m| m.is_dir()), size: m.as_ref().map_or(0, |m| m.len()) }
+    FileInfo {
+        exists: m.is_some(),
+        is_dir: m.as_ref().is_some_and(|m| m.is_dir()),
+        size: m.as_ref().map_or(0, |m| m.len()),
+    }
 }
 
 fn file_thumb(p: &str) -> Option<Img> {
@@ -860,7 +1201,12 @@ fn file_thumb(p: &str) -> Option<Img> {
     if m.is_dir() || m.len() > 64 << 20 {
         return None;
     }
-    let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+    let mtime = m
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs() as i64;
     let t = yami_px::icons::thumb(path, mtime, FILE_ICON * 2)?;
     Some(yami_px::icons::fit_in(t, FILE_ICON, FILE_ICON))
 }
@@ -880,7 +1226,9 @@ impl App {
     }
 
     fn clip_spawn_watch(&mut self) {
-        let Some(blobs) = self.st.clip.store.as_ref().map(|s| s.blobs().to_path_buf()) else { return };
+        let Some(blobs) = self.st.clip.store.as_ref().map(|s| s.blobs().to_path_buf()) else {
+            return;
+        };
         match clipwatch::spawn(self.tx.clone(), self.st.clip.shared.clone(), blobs) {
             Ok(h) => self.st.clip.watch = Some(h),
             Err(e) => eprintln!("clipboard: {e}"),
@@ -895,7 +1243,9 @@ impl App {
                     return;
                 }
                 let limit = self.st.set.clip_limit.max(1) as usize;
-                let Some(s) = self.st.clip.store.as_mut() else { return };
+                let Some(s) = self.st.clip.store.as_mut() else {
+                    return;
+                };
                 s.add(p);
                 s.trim(limit);
                 s.save();
@@ -904,21 +1254,27 @@ impl App {
             // программы часто чистят выбор и тут же ставят новый: даём им время, а нить Wayland
             // сама не вернёт запись, если за это время что-то скопировали
             Event::Cleared => {
-                let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(RESTORE_DELAY), |_, _, app: &mut App| {
-                    app.clip_restore_latest();
-                    calloop::timer::TimeoutAction::Drop
-                });
+                let _ = self.handle.insert_source(
+                    calloop::timer::Timer::from_duration(RESTORE_DELAY),
+                    |_, _, app: &mut App| {
+                        app.clip_restore_latest();
+                        calloop::timer::TimeoutAction::Drop
+                    },
+                );
             }
             // без нити запись не идёт: через 5 с — заново
             Event::Died => {
                 self.st.clip.watch = None;
                 eprintln!("clipboard: lost the clipboard connection, retrying in 5 s");
-                let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(Duration::from_secs(5)), |_, _, app: &mut App| {
-                    if app.st.clip.watch.is_none() {
-                        app.clip_spawn_watch();
-                    }
-                    calloop::timer::TimeoutAction::Drop
-                });
+                let _ = self.handle.insert_source(
+                    calloop::timer::Timer::from_duration(Duration::from_secs(5)),
+                    |_, _, app: &mut App| {
+                        if app.st.clip.watch.is_none() {
+                            app.clip_spawn_watch();
+                        }
+                        calloop::timer::TimeoutAction::Drop
+                    },
+                );
             }
         }
     }
@@ -930,8 +1286,12 @@ impl App {
         if c.private() || !c.shared.is_empty() {
             return;
         }
-        let (Some(s), Some(w)) = (&c.store, &c.watch) else { return };
-        let Some(e) = s.latest().filter(|e| !e.secret) else { return };
+        let (Some(s), Some(w)) = (&c.store, &c.watch) else {
+            return;
+        };
+        let Some(e) = s.latest().filter(|e| !e.secret) else {
+            return;
+        };
         if let Some(p) = s.payload(e) {
             w.restore(p);
         }
@@ -987,7 +1347,10 @@ impl App {
     fn clip_filter(&mut self) {
         let c = &mut self.st.clip;
         c.shown = match &c.store {
-            Some(s) => clipstore::filter(s.items().iter().filter(|e| !c.pinned_only || e.pinned), c.field.text()),
+            Some(s) => clipstore::filter(
+                s.items().iter().filter(|e| !c.pinned_only || e.pinned),
+                c.field.text(),
+            ),
             None => vec![],
         };
         c.sel = 0;
@@ -1051,23 +1414,29 @@ impl App {
         }
         let job = c.job;
         let tx = self.tx.clone();
-        let _ = std::thread::Builder::new().name("clip-previews".into()).spawn(move || {
-            // сначала файлы (быстро), потом картинки
-            for p in files {
-                let info = file_info(&p);
-                let thumb = if info.exists && !info.is_dir { file_thumb(&p) } else { None };
-                if tx.send(Msg::ClipFile(job, p, info, thumb)).is_err() {
-                    return;
+        let _ = std::thread::Builder::new()
+            .name("clip-previews".into())
+            .spawn(move || {
+                // сначала файлы (быстро), потом картинки
+                for p in files {
+                    let info = file_info(&p);
+                    let thumb = if info.exists && !info.is_dir {
+                        file_thumb(&p)
+                    } else {
+                        None
+                    };
+                    if tx.send(Msg::ClipFile(job, p, info, thumb)).is_err() {
+                        return;
+                    }
                 }
-            }
-            for (key, p) in images {
-                let img = cover(&p, bw, IMG_H);
-                if tx.send(Msg::ClipThumb(job, key, img)).is_err() {
-                    return;
+                for (key, p) in images {
+                    let img = cover(&p, bw, IMG_H);
+                    if tx.send(Msg::ClipThumb(job, key, img)).is_err() {
+                        return;
+                    }
                 }
-            }
-            yami_px::trim_heap();
-        });
+                yami_px::trim_heap();
+            });
     }
 
     pub fn clip_thumb(&mut self, job: u64, key: String, img: Option<Img>) {
@@ -1135,7 +1504,9 @@ impl App {
 
     pub fn clip_pin(&mut self, i: usize) {
         let Some(id) = self.clip_id(i) else { return };
-        let Some(s) = self.st.clip.store.as_mut() else { return };
+        let Some(s) = self.st.clip.store.as_mut() else {
+            return;
+        };
         let on = !s.get(id).is_some_and(|e| e.pinned);
         s.set_pinned(id, on);
         s.save();
@@ -1145,7 +1516,9 @@ impl App {
     /// закреплённые — только с force (Shift+Delete, корзина на карточке)
     pub fn clip_delete(&mut self, i: usize, force: bool) {
         let Some(id) = self.clip_id(i) else { return };
-        let Some(s) = self.st.clip.store.as_mut() else { return };
+        let Some(s) = self.st.clip.store.as_mut() else {
+            return;
+        };
         if s.get(id).is_some_and(|e| e.pinned) && !force {
             return;
         }
@@ -1164,11 +1537,14 @@ impl App {
         self.st.clip.clear_armed = Some(Instant::now());
         self.dirty(&SKind::Modal);
         self.dirty(&SKind::Settings);
-        let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(CLEAR_CONFIRM), |_, _, app: &mut App| {
-            app.dirty(&SKind::Modal);
-            app.dirty(&SKind::Settings);
-            calloop::timer::TimeoutAction::Drop
-        });
+        let _ = self.handle.insert_source(
+            calloop::timer::Timer::from_duration(CLEAR_CONFIRM),
+            |_, _, app: &mut App| {
+                app.dirty(&SKind::Modal);
+                app.dirty(&SKind::Settings);
+                calloop::timer::TimeoutAction::Drop
+            },
+        );
     }
 
     pub fn clip_clear(&mut self, all: bool) {
@@ -1204,7 +1580,8 @@ impl App {
 
     pub fn clip_scroll(&mut self, up: bool) {
         let c = &self.st.clip;
-        c.scroll.set((c.scroll.get() + if up { -60 } else { 60 }).max(0));
+        c.scroll
+            .set((c.scroll.get() + if up { -60 } else { 60 }).max(0));
         c.follow.set(false);
         self.dirty(&SKind::Modal);
     }
@@ -1213,7 +1590,20 @@ impl App {
         let (ctrl, shift) = (self.mods.ctrl, self.mods.shift);
         let searching = !self.st.clip.field.text().is_empty();
         // пока набран запрос, клавиши правки — его
-        if searching && !ctrl && matches!(e.keysym, Keysym::Left | Keysym::Right | Keysym::Home | Keysym::End | Keysym::space | Keysym::Delete | Keysym::KP_Delete | Keysym::BackSpace) {
+        if searching
+            && !ctrl
+            && matches!(
+                e.keysym,
+                Keysym::Left
+                    | Keysym::Right
+                    | Keysym::Home
+                    | Keysym::End
+                    | Keysym::space
+                    | Keysym::Delete
+                    | Keysym::KP_Delete
+                    | Keysym::BackSpace
+            )
+        {
             let q = &mut self.st.clip.field;
             match e.keysym {
                 Keysym::Left => q.left(shift),
@@ -1268,7 +1658,11 @@ impl App {
                 _ => {}
             },
             _ => {
-                if let Some(t) = e.utf8.as_deref().filter(|t| !t.is_empty() && !t.chars().any(char::is_control)) {
+                if let Some(t) = e
+                    .utf8
+                    .as_deref()
+                    .filter(|t| !t.is_empty() && !t.chars().any(char::is_control))
+                {
                     self.st.clip.field.insert(t);
                     self.clip_query_changed();
                 }
@@ -1299,7 +1693,12 @@ impl App {
             }),
             Some("clear") => self.clip_clear(w.next() == Some("all")),
             Some("query") => {
-                let q = args.trim_start().strip_prefix("query").unwrap_or("").trim_start().to_string();
+                let q = args
+                    .trim_start()
+                    .strip_prefix("query")
+                    .unwrap_or("")
+                    .trim_start()
+                    .to_string();
                 self.clip_show();
                 let mut f = LineEditor::default();
                 f.insert(&q);
@@ -1328,10 +1727,16 @@ pub fn cmd_ok(mut w: std::str::SplitWhitespace) -> bool {
     match w.next() {
         None => true,
         Some("toggle" | "show" | "hide") => w.next().is_none(),
-        Some("private") => w.next().is_none_or(|s| matches!(s, "on" | "off" | "toggle")) && w.next().is_none(),
+        Some("private") => {
+            w.next()
+                .is_none_or(|s| matches!(s, "on" | "off" | "toggle"))
+                && w.next().is_none()
+        }
         Some("clear") => w.next().is_none_or(|s| s == "all") && w.next().is_none(),
         Some("query") => true,
-        Some("key") => w.next().is_some_and(|k| matches!(k, "down" | "up" | "enter" | "esc" | "pin" | "del")),
+        Some("key") => w
+            .next()
+            .is_some_and(|k| matches!(k, "down" | "up" | "enter" | "esc" | "pin" | "del")),
         _ => false,
     }
 }
@@ -1342,10 +1747,19 @@ pub fn print_list() -> i32 {
     for e in s.items() {
         let pin = if e.pinned { "📌" } else { "  " };
         let body = match &e.text {
-            Some(t) => t.chars().take(70).map(|c| if c == '\n' { '⏎' } else { c }).collect(),
+            Some(t) => t
+                .chars()
+                .take(70)
+                .map(|c| if c == '\n' { '⏎' } else { c })
+                .collect(),
             None => human_size(e.size),
         };
-        println!("{:>5} {pin} {:<6} {:<12} {body}", e.id, e.kind.as_str(), e.mime);
+        println!(
+            "{:>5} {pin} {:<6} {:<12} {body}",
+            e.id,
+            e.kind.as_str(),
+            e.mime
+        );
     }
     0
 }
@@ -1361,8 +1775,6 @@ pub fn clear_offline(all: bool) -> i32 {
 
 // ── вкладка настроек ────────────────────────────────────────────────────────
 
-const HOTKEY: &str = "Mod+Shift+V { spawn \"yami-lite\" \"clipboard\"; }";
-
 pub fn tab(ui: &mut Ui, st: &State, b: R) {
     use crate::settings::{opt_btn, title};
     let s = &st.set;
@@ -1370,31 +1782,90 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let half = (b.w - 20) / 2;
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = title(ui, b.x, b.y, b.w, select("панель", "panel"));
-    opt_btn(ui, R::new(lx, y + 8, half, 26), select("положение", "position"), crate::widgets::name_of(POSITIONS, &s.clip_pos), Act::Drop("clip_pos"));
-    ui.slider(R::new(rx, y, half, 40), select("непрозрачность фона", "background opacity"), (s.clip_opacity - 0.5) / 0.5, &format!("{:.0}%", s.clip_opacity * 100.0), 10, Act::SSlider("clip_opacity", 0.5, 1.0, 10));
+    opt_btn(
+        ui,
+        R::new(lx, y + 8, half, 26),
+        select("положение", "position"),
+        crate::widgets::name_of(POSITIONS, &s.clip_pos),
+        Act::Drop("clip_pos"),
+    );
+    ui.slider(
+        R::new(rx, y, half, 40),
+        select("непрозрачность фона", "background opacity"),
+        (s.clip_opacity - 0.5) / 0.5,
+        &format!("{:.0}%", s.clip_opacity * 100.0),
+        10,
+        Act::SSlider("clip_opacity", 0.5, 1.0, 10),
+    );
     y += 48;
-    ui.toggle(R::new(lx, y, b.w, 40), select("размытие под панелью", "blur behind the panel"), select("если включено размытие шелла (вкладка «вид»)", "when the shell's blur is on (look tab)"), s.clip_blur, Act::SBool("clip_blur"));
+    ui.toggle(
+        R::new(lx, y, b.w, 40),
+        select("размытие под панелью", "blur behind the panel"),
+        select(
+            "если включено размытие шелла (вкладка «вид»)",
+            "when the shell's blur is on (look tab)",
+        ),
+        s.clip_blur,
+        Act::SBool("clip_blur"),
+    );
     y += 52;
     y = title(ui, b.x, y, b.w, select("история", "history"));
-    opt_btn(ui, R::new(lx, y, half, 26), select("сколько хранить", "items to keep"), &s.clip_limit.to_string(), Act::Drop("clip_limit"));
+    opt_btn(
+        ui,
+        R::new(lx, y, half, 26),
+        select("сколько хранить", "items to keep"),
+        &s.clip_limit.to_string(),
+        Act::Drop("clip_limit"),
+    );
     let armed = st.clip.armed();
-    ui.button(R::new(rx, y, half, 26), if armed { select("ещё раз — очистить", "again to clear") } else { select("очистить историю", "clear history") }, "trash", if armed { Tone::Danger } else { Tone::Plain }, armed, true, Act::SCycle("clip_clear"));
+    ui.button(
+        R::new(rx, y, half, 26),
+        if armed {
+            select("ещё раз — очистить", "again to clear")
+        } else {
+            select("очистить историю", "clear history")
+        },
+        "trash",
+        if armed { Tone::Danger } else { Tone::Plain },
+        armed,
+        true,
+        Act::SCycle("clip_clear"),
+    );
     y += 32;
     let n = st.clip.store.as_ref().map_or(0, |s| s.items().len());
-    let pinned = st.clip.store.as_ref().map_or(0, |s| s.items().iter().filter(|e| e.pinned).count());
-    ui.cv.text_in(ui.f, PX, R::new(lx, y, b.w, 20), &crate::tf!("записей: {} · закреплённых: {} (они вне лимита)", "items: {} · pinned: {} (outside the limit)", n, pinned), t.text_faint);
+    let pinned = st
+        .clip
+        .store
+        .as_ref()
+        .map_or(0, |s| s.items().iter().filter(|e| e.pinned).count());
+    ui.cv.text_in(
+        ui.f,
+        PX,
+        R::new(lx, y, b.w, 20),
+        &crate::tf!(
+            "записей: {} · закреплённых: {} (они вне лимита)",
+            "items: {} · pinned: {} (outside the limit)",
+            n,
+            pinned
+        ),
+        t.text_faint,
+    );
     y += 34;
     y = title(ui, b.x, y, b.w, select("приватность", "privacy"));
-    ui.toggle(R::new(lx, y, half, 40), select("приват режим", "private mode"), select("буфер не записывается", "nothing is recorded"), st.clip.private(), Act::SCycle("clip_private"));
-    ui.toggle(R::new(rx, y, half, 40), select("звёздочки в приват режиме", "stars in private mode"), select("карточка видна при наведении", "a card shows on hover"), s.clip_blur_private, Act::SBool("clip_blur_private"));
-    y += 52;
-    y = title(ui, b.x, y, b.w, select("горячая клавиша", "hotkey"));
-    ui.cv.text_in(ui.f, PX, R::new(lx, y, b.w, 20), select("в binds конфига niri:", "in the binds of the niri config:"), t.text_dim);
-    y += 22;
-    ui.cv.pxbox(R::new(lx, y, b.w, 26), &BoxStyle::new(t.code_bg, t.border));
-    ui.cv.text_in(ui.f, PX, R::new(lx + 8, y, b.w - 16, 26), HOTKEY, t.text);
-    y += 32;
-    ui.cv.text_in(ui.f, PX, R::new(lx, y, b.w, 20), select("приват режим клавишей: yami-lite clipboard private", "private mode by key: yami-lite clipboard private"), t.text_faint);
+    ui.toggle(
+        R::new(lx, y, half, 40),
+        select("приват режим", "private mode"),
+        select("буфер не записывается", "nothing is recorded"),
+        st.clip.private(),
+        Act::SCycle("clip_private"),
+    );
+    ui.toggle(
+        R::new(rx, y, half, 40),
+        select("звёздочки в приват режиме", "stars in private mode"),
+        select("карточка видна при наведении", "a card shows on hover"),
+        s.clip_blur_private,
+        Act::SBool("clip_blur_private"),
+    );
 }
 
 #[cfg(test)]

@@ -40,7 +40,11 @@ impl Config {
 
     /// Секция провайдера, если в ней `enabled = false`.
     pub fn disabled(&self, id: &str) -> bool {
-        self.providers.get(id).and_then(|v| v.get("enabled")).and_then(Value::as_bool) == Some(false)
+        self.providers
+            .get(id)
+            .and_then(|v| v.get("enabled"))
+            .and_then(Value::as_bool)
+            == Some(false)
     }
 }
 
@@ -51,9 +55,17 @@ mod tests {
     #[test]
     fn sections() {
         let c = Config::from_json(&serde_json::json!({"launch": {"terminal": ["foot", "-e"]}, "power": {"confirm": false}})).unwrap();
-        assert_eq!(c.launch.terminal.as_deref(), Some(&["foot".to_string(), "-e".to_string()][..]));
+        assert_eq!(
+            c.launch.terminal.as_deref(),
+            Some(&["foot".to_string(), "-e".to_string()][..])
+        );
         assert!(c.providers.contains_key("power"));
         assert!(Config::from_json(&serde_json::json!({"launch": {"nope": 1}})).is_err());
-        assert!(Config::from_json(&Value::Null).unwrap().providers.is_empty());
+        assert!(
+            Config::from_json(&Value::Null)
+                .unwrap()
+                .providers
+                .is_empty()
+        );
     }
 }

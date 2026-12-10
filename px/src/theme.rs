@@ -11,13 +11,41 @@ pub struct Preset {
 }
 
 pub const PRESETS: &[Preset] = &[
-    Preset { id: "blood", name: "кровь", accent: 0xc4161c },
-    Preset { id: "ash", name: "пепел", accent: 0xa8a29c },
-    Preset { id: "sakura", name: "сакура", accent: 0xd9577c },
-    Preset { id: "amber", name: "янтарь", accent: 0xd98e1f },
-    Preset { id: "venom", name: "яд", accent: 0x5fae34 },
-    Preset { id: "ice", name: "лёд", accent: 0x3a9fd0 },
-    Preset { id: "dusk", name: "сумрак", accent: 0x8a5cf0 },
+    Preset {
+        id: "blood",
+        name: "кровь",
+        accent: 0xc4161c,
+    },
+    Preset {
+        id: "ash",
+        name: "пепел",
+        accent: 0xa8a29c,
+    },
+    Preset {
+        id: "sakura",
+        name: "сакура",
+        accent: 0xd9577c,
+    },
+    Preset {
+        id: "amber",
+        name: "янтарь",
+        accent: 0xd98e1f,
+    },
+    Preset {
+        id: "venom",
+        name: "яд",
+        accent: 0x5fae34,
+    },
+    Preset {
+        id: "ice",
+        name: "лёд",
+        accent: 0x3a9fd0,
+    },
+    Preset {
+        id: "dusk",
+        name: "сумрак",
+        accent: 0x8a5cf0,
+    },
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -160,7 +188,11 @@ impl Theme {
             text: mix(0xebe5e4, 0.05),
             text_dim: mix(0x8c8282, 0.12),
             text_faint: mix(0x5c5252, 0.1),
-            on_accent: if lightness(a) > 0.6 { C::hex(0x0b0909) } else { WHITE },
+            on_accent: if lightness(a) > 0.6 {
+                C::hex(0x0b0909)
+            } else {
+                WHITE
+            },
             text_hi: WHITE,
             shade: C(0xb4000000),
             ok: C::hex(0x78c878),
@@ -206,7 +238,11 @@ impl Theme {
             text,
             text_dim: C::hex(0x5e5555).lerp(a, 0.1),
             text_faint: C::hex(0x958c89).lerp(a, 0.08),
-            on_accent: if lightness(a) > 0.6 { C::hex(0x0b0909) } else { WHITE },
+            on_accent: if lightness(a) > 0.6 {
+                C::hex(0x0b0909)
+            } else {
+                WHITE
+            },
             text_hi: C::hex(0x000000),
             shade: text.alpha(0.32),
             ok: C::hex(0x2e8b3a),
@@ -220,7 +256,11 @@ impl Theme {
     /// свой второй акцент (из обоев); None — напротив основного
     pub fn with_accent2(mut self, c: Option<u32>) -> Theme {
         if let Some(c) = c {
-            self.accent2 = if self.light { readable_on_light(C::hex(c)) } else { C::hex(c) };
+            self.accent2 = if self.light {
+                readable_on_light(C::hex(c))
+            } else {
+                C::hex(c)
+            };
         }
         self
     }
@@ -243,9 +283,21 @@ impl Theme {
     pub fn icon_ramp(&self) -> [u32; 5] {
         // значки одинаковы в обеих темах: тёмная обводка, светлый блик
         if self.light {
-            [self.text.0 | 0xff000000, self.blood.0, self.red.0, scale_v(self.red, 1.3).0, self.code_bg.0 | 0xff000000]
+            [
+                self.text.0 | 0xff000000,
+                self.blood.0,
+                self.red.0,
+                scale_v(self.red, 1.3).0,
+                self.code_bg.0 | 0xff000000,
+            ]
         } else {
-            [self.code_bg.0, self.blood.0, self.red.0, self.ember.0, self.text.0]
+            [
+                self.code_bg.0,
+                self.blood.0,
+                self.red.0,
+                self.ember.0,
+                self.text.0,
+            ]
         }
     }
 
@@ -271,8 +323,14 @@ impl Theme {
             ("ok", self.ok),
             ("warn", self.warn),
         ];
-        let mut body: Vec<String> = pairs.iter().map(|(k, c)| format!("  \"{k}\": \"{}\"", c.hex_str())).collect();
-        body.push(format!("  \"mode\": \"{}\"", if self.light { "light" } else { "dark" }));
+        let mut body: Vec<String> = pairs
+            .iter()
+            .map(|(k, c)| format!("  \"{k}\": \"{}\"", c.hex_str()))
+            .collect();
+        body.push(format!(
+            "  \"mode\": \"{}\"",
+            if self.light { "light" } else { "dark" }
+        ));
         format!("{{\n{}\n}}\n", body.join(",\n"))
     }
 }

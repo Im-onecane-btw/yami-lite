@@ -10,7 +10,9 @@ use crate::app::{App, Msg, SKind};
 use crate::gfx::{Canvas, R};
 use smithay_client_toolkit::data_device_manager::data_device::{DataDeviceData, DataDeviceHandler};
 use smithay_client_toolkit::data_device_manager::data_offer::{DataOfferHandler, DragOffer};
-use smithay_client_toolkit::data_device_manager::data_source::{CopyPasteSource, DataSourceHandler, DragSource};
+use smithay_client_toolkit::data_device_manager::data_source::{
+    CopyPasteSource, DataSourceHandler, DragSource,
+};
 use smithay_client_toolkit::data_device_manager::{ReadPipe, WritePipe};
 use smithay_client_toolkit::reexports::client::protocol::wl_data_device::WlDataDevice;
 use smithay_client_toolkit::reexports::client::protocol::wl_data_device_manager::DndAction;
@@ -36,7 +38,11 @@ pub struct Dnd {
     /// своё перетаскивание: источник, пути, картинка под курсором (поверхность и её память)
     src: Option<DragSource>,
     paths: Vec<PathBuf>,
-    icon: Option<(WlSurface, SlotPool, smithay_client_toolkit::shm::slot::Buffer)>,
+    icon: Option<(
+        WlSurface,
+        SlotPool,
+        smithay_client_toolkit::shm::slot::Buffer,
+    )>,
     /// предложение над столом (своё или чужое)
     offer: Option<DragOffer>,
     /// наш буфер: источник и что в нём
@@ -53,13 +59,27 @@ pub enum DropAt {
 
 /// ответ буфера: пути и «вырезано ли» из GNOME-формата или KDE-метки
 fn parse_clip(data: &str, gnome: bool) -> (Vec<PathBuf>, bool) {
-    let mut lines: Vec<&str> = data.split(['\r', '\n']).map(str::trim).filter(|l| !l.is_empty()).collect();
+    let mut lines: Vec<&str> = data
+        .split(['\r', '\n'])
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     let mut cut = false;
     if gnome && matches!(lines.first(), Some(&"copy" | &"cut")) {
         cut = lines[0] == "cut";
         lines.remove(0);
     }
-    let paths = lines.into_iter().filter(|l| !l.starts_with('#')).filter_map(|l| if l.starts_with('/') { Some(PathBuf::from(l)) } else { yami_px::icons::uri_path(l) }).collect();
+    let paths = lines
+        .into_iter()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            if l.starts_with('/') {
+                Some(PathBuf::from(l))
+            } else {
+                yami_px::icons::uri_path(l)
+            }
+        })
+        .collect();
     (paths, cut)
 }
 
@@ -76,12 +96,32 @@ impl App {
         if self.dd_mgr.is_none() || self.data_dev.is_none() {
             return false;
         }
-        let Some(origin) = self.surfs.values().find(|s| s.kind == SKind::Desk).map(|s| s.layer.wl_surface().clone()) else { return false };
-        let Some(dr) = self.st.desk.drag.clone() else { return false };
+        let Some(origin) = self
+            .surfs
+            .values()
+            .find(|s| s.kind == SKind::Desk)
+            .map(|s| s.layer.wl_surface().clone())
+        else {
+            return false;
+        };
+        let Some(dr) = self.st.desk.drag.clone() else {
+            return false;
+        };
         let icon = self.desk_group_icon(&dr.names, press);
-        let (Some(mgr), Some(dev)) = (self.dd_mgr.as_ref(), self.data_dev.as_ref()) else { return false };
-        let src = mgr.create_drag_and_drop_source(&self.qh, [URIS, GNOME, TEXT], DndAction::Copy | DndAction::Move | DndAction::Ask);
-        src.start_drag(dev, &origin, icon.as_ref().map(|i| &i.0.0), self.press_serial);
+        let (Some(mgr), Some(dev)) = (self.dd_mgr.as_ref(), self.data_dev.as_ref()) else {
+            return false;
+        };
+        let src = mgr.create_drag_and_drop_source(
+            &self.qh,
+            [URIS, GNOME, TEXT],
+            DndAction::Copy | DndAction::Move | DndAction::Ask,
+        );
+        src.start_drag(
+            dev,
+            &origin,
+            icon.as_ref().map(|i| &i.0 .0),
+            self.press_serial,
+        );
         // картинка — уже в роли значка перетаскивания: только теперь сдвиг (где за неё взялись)
         // применяется к ней; закоммиченный до start_drag он пропадал, и группа вставала углом
         // под курсор
@@ -96,7 +136,11 @@ impl App {
             surf.commit();
             Some((surf, pool, buf))
         });
-        self.dnd.paths = dr.names.iter().filter_map(|n| self.st.desk.item(n).map(|i| i.path.clone())).collect();
+        self.dnd.paths = dr
+            .names
+            .iter()
+            .filter_map(|n| self.st.desk.item(n).map(|i| i.path.clone()))
+            .collect();
         self.dnd.src = Some(src);
         self.dnd.icon = icon;
         // кнопка теперь у перетаскивания: отпускание придёт ему
@@ -106,7 +150,18 @@ impl App {
 
     /// картинка группы: значки на своих местах относительно друг друга, курсор — где нажали
     #[allow(clippy::type_complexity)]
-    fn desk_group_icon(&mut self, names: &[String], press: (f64, f64)) -> Option<((WlSurface, SlotPool, smithay_client_toolkit::shm::slot::Buffer), (i32, i32, i32, i32))> {
+    fn desk_group_icon(
+        &mut self,
+        names: &[String],
+        press: (f64, f64),
+    ) -> Option<(
+        (
+            WlSurface,
+            SlotPool,
+            smithay_client_toolkit::shm::slot::Buffer,
+        ),
+        (i32, i32, i32, i32),
+    )> {
         let d = &self.st.desk;
         let g = d.grid;
         let tiles: Vec<(crate::desk::Item, R)> = names
@@ -128,13 +183,40 @@ impl App {
         let mut px = vec![0u32; (w * h) as usize];
         {
             let st = &self.st;
-            let mut ui = crate::ui::Ui { cv: Canvas::new(&mut px, w, h), f: &mut self.res.fonts, ic: &mut self.res.icons, t: st.t, zones: vec![], ptr: None, down: false, anim: false, blink: false, tr: crate::i18n::tr };
+            let mut ui = crate::ui::Ui {
+                cv: Canvas::new(&mut px, w, h),
+                f: &mut self.res.fonts,
+                ic: &mut self.res.icons,
+                t: st.t,
+                zones: vec![],
+                ptr: None,
+                down: false,
+                anim: false,
+                blink: false,
+                tr: crate::i18n::tr,
+            };
             for (it, r) in &tiles {
-                crate::desk::draw_tile(&mut ui, st, it, R::new(r.x - x0, r.y - y0, r.w, r.h), 1.0, false, false, false);
+                crate::desk::draw_tile(
+                    &mut ui,
+                    st,
+                    it,
+                    R::new(r.x - x0, r.y - y0, r.w, r.h),
+                    1.0,
+                    false,
+                    false,
+                    false,
+                );
             }
         }
         let mut pool = SlotPool::new((w * h * 4) as usize, &self.shm).ok()?;
-        let (buf, mem) = pool.create_buffer(w, h, w * 4, wayland_client::protocol::wl_shm::Format::Argb8888).ok()?;
+        let (buf, mem) = pool
+            .create_buffer(
+                w,
+                h,
+                w * 4,
+                wayland_client::protocol::wl_shm::Format::Argb8888,
+            )
+            .ok()?;
         for (dst, s) in mem.chunks_exact_mut(4).zip(px.iter()) {
             dst.copy_from_slice(&s.to_le_bytes());
         }
@@ -145,7 +227,9 @@ impl App {
     }
 
     fn dnd_over_desk(&self, s: &WlSurface) -> bool {
-        self.surfs.values().any(|x| x.kind == SKind::Desk && x.layer.wl_surface() == s)
+        self.surfs
+            .values()
+            .any(|x| x.kind == SKind::Desk && x.layer.wl_surface() == s)
     }
 
     /// своё перетаскивание кончилось (брошено или отменено)
@@ -177,7 +261,9 @@ impl App {
 
     // ── буфер обмена ────────────────────────────────────────────────────────
     fn clip_set(&mut self, mimes: &[&str], c: Clip) {
-        let (Some(mgr), Some(dev)) = (self.dd_mgr.as_ref(), self.data_dev.as_ref()) else { return };
+        let (Some(mgr), Some(dev)) = (self.dd_mgr.as_ref(), self.data_dev.as_ref()) else {
+            return;
+        };
         let src = mgr.create_copy_paste_source(&self.qh, mimes.iter().copied());
         src.set_selection(dev, self.press_serial);
         self.dnd.clip = Some((src, c));
@@ -206,7 +292,14 @@ impl App {
         if let Some((_, Clip::Files(..))) = &self.dnd.clip {
             return true;
         }
-        let Some(o) = self.data_dev.as_ref().and_then(|d| d.inner().data::<DataDeviceData>()).and_then(|d| d.selection_offer()) else { return false };
+        let Some(o) = self
+            .data_dev
+            .as_ref()
+            .and_then(|d| d.inner().data::<DataDeviceData>())
+            .and_then(|d| d.selection_offer())
+        else {
+            return false;
+        };
         o.with_mime_types(|m| m.iter().any(|t| t == GNOME || t == URIS))
     }
 
@@ -224,10 +317,38 @@ impl App {
             self.desk_transfer(paths, dest, cut, cell);
             return;
         }
-        let Some(o) = self.data_dev.as_ref().and_then(|d| d.inner().data::<DataDeviceData>()).and_then(|d| d.selection_offer()) else { return };
-        let (gnome, uris, kde) = o.with_mime_types(|m| (m.iter().any(|t| t == GNOME), m.iter().any(|t| t == URIS), m.iter().any(|t| t == KDE_CUT)));
-        let Ok(main) = o.receive(if gnome { GNOME } else if uris { URIS } else { return }.to_string()) else { return };
-        let flag = if kde { o.receive(KDE_CUT.to_string()).ok() } else { None };
+        let Some(o) = self
+            .data_dev
+            .as_ref()
+            .and_then(|d| d.inner().data::<DataDeviceData>())
+            .and_then(|d| d.selection_offer())
+        else {
+            return;
+        };
+        let (gnome, uris, kde) = o.with_mime_types(|m| {
+            (
+                m.iter().any(|t| t == GNOME),
+                m.iter().any(|t| t == URIS),
+                m.iter().any(|t| t == KDE_CUT),
+            )
+        });
+        let Ok(main) = o.receive(
+            if gnome {
+                GNOME
+            } else if uris {
+                URIS
+            } else {
+                return;
+            }
+            .to_string(),
+        ) else {
+            return;
+        };
+        let flag = if kde {
+            o.receive(KDE_CUT.to_string()).ok()
+        } else {
+            None
+        };
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let (paths, mut cut) = parse_clip(&read_all(main), gnome);
@@ -238,7 +359,13 @@ impl App {
         });
     }
 
-    pub fn desk_pasted(&mut self, paths: Vec<PathBuf>, dest: PathBuf, cut: bool, cell: Option<(i32, i32)>) {
+    pub fn desk_pasted(
+        &mut self,
+        paths: Vec<PathBuf>,
+        dest: PathBuf,
+        cut: bool,
+        cell: Option<(i32, i32)>,
+    ) {
         if cut {
             if let Some(d) = &self.data_dev {
                 d.unset_selection(self.press_serial);
@@ -249,8 +376,18 @@ impl App {
 }
 
 impl DataDeviceHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, dev: &WlDataDevice, x: f64, y: f64, s: &WlSurface) {
-        let Some(offer) = dev.data::<DataDeviceData>().and_then(|d| d.drag_offer()) else { return };
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        dev: &WlDataDevice,
+        x: f64,
+        y: f64,
+        s: &WlSurface,
+    ) {
+        let Some(offer) = dev.data::<DataDeviceData>().and_then(|d| d.drag_offer()) else {
+            return;
+        };
         let files = offer.with_mime_types(|m| m.iter().any(|t| t == URIS));
         if !self.dnd_over_desk(s) || self.st.editing || !files {
             offer.accept_mime_type(offer.serial, None);
@@ -291,7 +428,9 @@ impl DataDeviceHandler for App {
     fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
 
     fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, dev: &WlDataDevice) {
-        let Some(offer) = dev.data::<DataDeviceData>().and_then(|d| d.drag_offer()) else { return };
+        let Some(offer) = dev.data::<DataDeviceData>().and_then(|d| d.drag_offer()) else {
+            return;
+        };
         if self.dnd.offer.is_none() {
             return;
         }
@@ -303,7 +442,9 @@ impl DataDeviceHandler for App {
             self.dnd.offer = None;
             return;
         }
-        let Some(dr) = self.st.desk.drag.take() else { return };
+        let Some(dr) = self.st.desk.drag.take() else {
+            return;
+        };
         let d = &self.st.desk;
         let at = match (&dr.drop_tile, dr.drop_cell) {
             (Some(n), _) if d.item(n).is_some_and(|i| i.launcher()) => DropAt::Launcher(n.clone()),
@@ -327,30 +468,82 @@ impl DataDeviceHandler for App {
 }
 
 impl DataOfferHandler for App {
-    fn source_actions(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
-    fn selected_action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
+    fn source_actions(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &mut DragOffer,
+        _: DndAction,
+    ) {
+    }
+    fn selected_action(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &mut DragOffer,
+        _: DndAction,
+    ) {
+    }
 }
 
 impl DataSourceHandler for App {
-    fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: Option<String>) {}
+    fn accept_mime(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlDataSource,
+        _: Option<String>,
+    ) {
+    }
 
     /// окно просит данные: путей перетаскивания или буфера, в нужном виде
-    fn send_request(&mut self, _: &Connection, _: &QueueHandle<Self>, src: &WlDataSource, mime: String, mut fd: WritePipe) {
-        let uri = |ps: &[PathBuf]| ps.iter().map(|p| yami_px::icons::file_uri(p)).collect::<Vec<_>>();
+    fn send_request(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        src: &WlDataSource,
+        mime: String,
+        mut fd: WritePipe,
+    ) {
+        let uri = |ps: &[PathBuf]| {
+            ps.iter()
+                .map(|p| yami_px::icons::file_uri(p))
+                .collect::<Vec<_>>()
+        };
         let data: Option<String> = if self.dnd.src.as_ref().is_some_and(|s| s.inner() == src) {
             let ps = &self.dnd.paths;
             match mime.as_str() {
                 URIS => Some(crate::fileops::uri_list(ps)),
                 GNOME => Some(format!("copy\n{}", uri(ps).join("\n"))),
-                _ => Some(ps.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n")),
+                _ => Some(
+                    ps.iter()
+                        .map(|p| p.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
             }
         } else {
-            match self.dnd.clip.as_ref().filter(|c| c.0.inner() == src).map(|c| &c.1) {
+            match self
+                .dnd
+                .clip
+                .as_ref()
+                .filter(|c| c.0.inner() == src)
+                .map(|c| &c.1)
+            {
                 Some(Clip::Files(ps, cut)) => match mime.as_str() {
-                    GNOME => Some(format!("{}\n{}", if *cut { "cut" } else { "copy" }, uri(ps).join("\n"))),
+                    GNOME => Some(format!(
+                        "{}\n{}",
+                        if *cut { "cut" } else { "copy" },
+                        uri(ps).join("\n")
+                    )),
                     URIS => Some(crate::fileops::uri_list(ps)),
                     KDE_CUT => Some("1".into()),
-                    _ => Some(ps.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n")),
+                    _ => Some(
+                        ps.iter()
+                            .map(|p| p.display().to_string())
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    ),
                 },
                 Some(Clip::Text(t)) => Some(t.clone()),
                 None => None,
@@ -396,7 +589,13 @@ mod tests {
     fn clipboard_formats_parse() {
         let (p, cut) = parse_clip("cut\nfile:///home/u/Desktop/a%20b.txt\nfile:///tmp/c", true);
         assert!(cut);
-        assert_eq!(p, vec![PathBuf::from("/home/u/Desktop/a b.txt"), PathBuf::from("/tmp/c")]);
+        assert_eq!(
+            p,
+            vec![
+                PathBuf::from("/home/u/Desktop/a b.txt"),
+                PathBuf::from("/tmp/c")
+            ]
+        );
         let (p, cut) = parse_clip("file:///tmp/x\r\n# comment\r\n/tmp/y\r\n", false);
         assert!(!cut);
         assert_eq!(p, vec![PathBuf::from("/tmp/x"), PathBuf::from("/tmp/y")]);

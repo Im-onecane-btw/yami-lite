@@ -2,21 +2,24 @@
 // справа. Всё применяется сразу и пишется в ~/.config/yami-lite/settings.json (его можно править
 // и руками — шелл подхватит).
 //
-// Вкладка — строка в GROUPS: ключ, имя, значок, слова для поиска и функция рисования (каждая в
+// Вкладка — строка в GROUPS: ключ, имя, значок, функция рисования и слова для поиска (каждая в
 // своём модуле). Содержимое листается колесом: сколько его, узнаём по зонам, которые вкладка
 // нарисовала (Canvas::reach), так что новая строка настроек сама удлиняет прокрутку.
 
 use crate::app::{App, SKind, State};
+pub use crate::bartab::BarEd;
 use crate::font::PX;
 use crate::gfx::{BoxStyle, R};
-use crate::ui::{Act, Cur, Tone, Ui};
-pub use crate::bartab::BarEd;
-use crate::settabs::{tab_about, tab_color, tab_dock, tab_look, tab_notif, tab_system, tab_widgets};
+use crate::settabs::{
+    tab_about, tab_anim, tab_color, tab_dock, tab_look, tab_media, tab_notif, tab_osd, tab_ovm,
+    tab_place, tab_svc, tab_system, tab_widgets,
+};
+use crate::ui::{Act, Cur, Ui};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
 /// наименьший размер окна: под него свёрстаны вкладки
 pub const SIZE: (i32, i32) = (800, 600);
-const SIDE_W: i32 = 168;
+const SIDE_W: i32 = 184;
 const ROW_H: i32 = 26;
 const HEAD_H: i32 = 22;
 /// шаг колеса, пикселей
@@ -29,54 +32,113 @@ pub struct Tab {
     pub draw: fn(&mut Ui, &State, R),
     /// у вкладки свой список с прокруткой: общую не включать
     pub own_scroll: bool,
+    /// что на вкладке, через запятую: по этим словам её находит поиск
+    pub keys: &'static str,
 }
 
-const fn tab(id: &'static str, name: &'static str, icon: &'static str, draw: fn(&mut Ui, &State, R)) -> Tab {
-    Tab { id, name, icon, draw, own_scroll: false }
+const fn tab(
+    id: &'static str,
+    name: &'static str,
+    icon: &'static str,
+    draw: fn(&mut Ui, &State, R),
+    keys: &'static str,
+) -> Tab {
+    Tab {
+        id,
+        name,
+        icon,
+        draw,
+        own_scroll: false,
+        keys,
+    }
 }
 
-/// группы по смыслу: как выглядит, рабочий стол, что делают руки, система
+/// группы по смыслу: как выглядит, что на столе, панели вокруг, отдельные инструменты, система
 pub const GROUPS: &[(&str, &[Tab])] = &[
     (
         "внешний вид",
         &[
-            tab("color", "цвет", "drop", tab_color),
-            tab("wall", "обои", "image", crate::wall::tab),
-            tab("wallfx", "эффекты обоев", "snow", crate::wallfx::tab),
-            tab("look", "вид", "eye", tab_look),
+            tab("color", "тема и цвет", "drop", tab_color, "палитра, акцент, свой цвет, темы, светлая тема, тёмная тема, оттенки, насыщенность фона, плотность панелей, программы в цветах палитры, палитра из обоев"),
+            tab("look", "шрифты и значки", "eye", tab_look, "шрифт шелла, пиксельные значки, значки в цвет палитры, курсор, размер курсора"),
+            tab("anim", "анимации", "reboot", tab_anim, "анимации, анимация закрытия, скорость анимаций, появление, размер клеток, размытие под панелями, строки развёртки"),
         ],
     ),
     (
         "рабочий стол",
         &[
-            tab("bar", "бар", "menu", crate::bartab::tab_bar),
-            tab("widgets", "виджеты", "grid", tab_widgets),
-            tab("dock", "док", "tile", tab_dock),
-            tab("desk", "стол", "folder", crate::desk::tab),
+            tab("wall", "обои", "image", crate::wall::tab, "обои, картинка, папка обоев, подгонка, окраска, затемнение, пиксельные клетки, смена обоев, wallhaven, ключ"),
+            tab("wallfx", "эффекты обоев", "snow", crate::wallfx::tab, "осадки, снег, дождь, гроза, листья, сакура, туман, свет, объекты на обоях, вырезка, глубина, ореол, кадров в секунду"),
+            tab("widgets", "виджеты", "grid", tab_widgets, "виджеты, часы, график, сеть, музыка, календарь, таймер, заметки, часы за объектом, подложка, расставить, шрифт виджетов, в тон обоям"),
+            tab("desk", "значки на столе", "folder", crate::desk::tab, "значки файлов, рабочий стол, скрытые файлы, миниатюры, одним щелчком, строк в подписи"),
+            tab("edge", "визуализатор", "speaker", crate::edge::tab, "визуализатор, звук по краям экрана, высота столбиков, размер пикселя, ступеней цвета"),
+        ],
+    ),
+    (
+        "панели",
+        &[
+            tab("bar", "бар", "menu", crate::bartab::tab_bar, "бар, модули бара, островок, форма бара, ширина, отступ, скругление, край экрана, автоскрытие, поверх полноэкранного, панель управления, плитки"),
+            tab("dock", "док", "tile", tab_dock, "док, закреплённые, открытые программы, прыжок при запуске, подписи, кнопка лаунчера, корзина, прятать, при наведении, размер значков"),
+            tab("ovm", "плеер в обзоре", "play", tab_ovm, "плеер в обзоре, обложка, перемотка, громкость, выбор плеера, на пустом столе, ширина плашки"),
+            tab("notif", "уведомления", "bell", tab_notif, "уведомления, не беспокоить, тихо при демонстрации, время на экране, пауза под курсором, срочные, история, карточки, место, картинки"),
+            tab("osd", "OSD", "eye", tab_osd, "osd, громкость, микрофон, яркость, раскладка, caps lock, num lock, отступ"),
+        ],
+    ),
+    (
+        "инструменты",
+        &[
+            tab("launcher", "лаунчер", "search", crate::launchset::tab, "лаунчер, приложения, калькулятор, курсы, единицы, перевод, питание, выполнить команду, ширина окна, терминал"),
+            tab("clipboard", "буфер обмена", "copy", crate::clipboard::tab, "буфер обмена, история буфера, сколько хранить, приват режим, звёздочки, очистить историю"),
+            tab("snap", "скриншоты", "camera", crate::snap::tab, "скриншоты, снимок, куда сохранять, папка, шаблон имени, лупа у курсора, курсор на снимке, уведомление"),
         ],
     ),
     (
         "система",
         &[
-            tab("system", "система", "gear", tab_system),
-            tab("notif", "уведомления", "bell", tab_notif),
-            tab("games", "игры", "play", crate::games::tab),
-            tab("launcher", "лаунчер", "search", crate::launchset::tab),
-            tab("clipboard", "буфер", "copy", crate::clipboard::tab),
-            tab("about", "о шелле", "about", tab_about),
+            tab("system", "блокировка", "lock", tab_system, "заблокировать через, погасить экран, простой, блокировка, процессы"),
+            tab("place", "место и погода", "snow", tab_place, "ночной свет, wlsunset, температура, координаты, закат, восход, погода, город, единицы"),
+            tab("media", "звук и плееры", "speaker", tab_media, "обложки из сети, умная пауза, плееры, микшер, музыка"),
+            tab("games", "игры", "play", crate::games::tab, "игры, не беспокоить в играх, steam, gamescope, app-id"),
+            tab("svc", "язык и службы", "gear", tab_svc, "язык, english, русский, сервер уведомлений, трей, mako, dunst, файл настроек, перечитать"),
+            tab("about", "о шелле", "about", tab_about, "о шелле, версия, память, модули"),
         ],
     ),
 ];
 
 /// все вкладки подряд
 pub fn tabs() -> impl Iterator<Item = &'static Tab> {
-    GROUPS.iter().flat_map(|g| g.1.iter()).filter(|t| tab_on(t.id))
+    GROUPS
+        .iter()
+        .flat_map(|g| g.1.iter())
+        .filter(|t| tab_on(t.id))
 }
 
 /// вкладка модуля, что не собран (features.rs), — не показывать
 pub fn tab_on(id: &str) -> bool {
     // «стол» — значки файлов и визуализатор у края; без обоих модулей пустой
-    (id != "desk" || crate::features::DESKTOP || crate::features::VISUALIZER) && (id != "launcher" || crate::features::LAUNCHER) && (id != "clipboard" || crate::features::CLIPBOARD)
+    (id != "desk" || crate::features::DESKTOP)
+        && (id != "edge" || crate::features::VISUALIZER)
+        && (id != "launcher" || crate::features::LAUNCHER)
+        && (id != "clipboard" || crate::features::CLIPBOARD)
+        && (id != "snap" || crate::features::SNAP)
+}
+
+/// подходит ли вкладка под поиск: Some(что нашлось — слово с вкладки или "" по имени)
+pub fn search_hit(t: &Tab, q: &str) -> Option<&'static str> {
+    if q.is_empty() {
+        return Some("");
+    }
+    if t.name.to_lowercase().contains(q) || crate::i18n::tr(t.name).to_lowercase().contains(q) {
+        return Some("");
+    }
+    t.keys
+        .split(", ")
+        .find(|k| k.to_lowercase().contains(q) || crate::i18n::tr(k).to_lowercase().contains(q))
+}
+
+/// вкладки, что видны в сайдбаре сейчас (с учётом поиска)
+pub fn visible(st: &State) -> Vec<&'static Tab> {
+    let q = st.set_search.text.trim().to_lowercase();
+    tabs().filter(|t| search_hit(t, &q).is_some()).collect()
 }
 
 /// вкладка по ключу (из IPC)
@@ -94,6 +156,15 @@ fn side_rect(h: i32) -> R {
     R::new(1, 31, SIDE_W, h - 32)
 }
 
+/// поле поиска над списком вкладок
+const SEARCH_H: i32 = 42;
+
+/// список вкладок под полем поиска (листается)
+fn list_rect(h: i32) -> R {
+    let s = side_rect(h);
+    R::new(s.x, s.y + SEARCH_H, s.w, s.h - SEARCH_H)
+}
+
 /// прокрутка открытой вкладки (сдвиг запомнен для неё; другая вкладка начинается сверху)
 pub fn scroll_of(st: &State) -> i32 {
     if st.sscroll.1 == st.stab {
@@ -109,7 +180,8 @@ pub(crate) fn scrollbar(ui: &mut Ui, r: R, view: i32, full: i32, at: i32) {
     if full <= view {
         return;
     }
-    ui.cv.fill(R::new(r.x + 1, r.y, 2, r.h), t.border.alpha(0.5));
+    ui.cv
+        .fill(R::new(r.x + 1, r.y, 2, r.h), t.border.alpha(0.5));
     let th = (r.h * view / full).max(18);
     let ty = r.y + (r.h - th) * at / (full - view).max(1);
     ui.cv.fill(R::new(r.x, ty, 4, th), t.red);
@@ -125,56 +197,159 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
     ui.cv.pxbox(fr, &BoxStyle::new(t.glass_bg(), t.border));
     ui.zone(fr, Act::Block, Cur::Default);
-    let sub = crate::tf!("yami-lite {} · {:.0} МБ", "yami-lite {} · {:.0} MB", env!("CARGO_PKG_VERSION"), st.rss);
+    let sub = crate::tf!(
+        "yami-lite {} · {:.0} МБ",
+        "yami-lite {} · {:.0} MB",
+        env!("CARGO_PKG_VERSION"),
+        st.rss
+    );
     ui.header(R::new(1, 1, fr.w - 2, 30), "gear", "настройки", &sub);
     // за заголовок окно двигает niri (крестик зарегистрирован позже — он сверху)
     ui.zone(R::new(1, 1, fr.w - 2, 30), Act::MDrag, Cur::Default);
     ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::Settings);
-    // вкладки группами; список длиннее окна — листается колесом
+    // вкладки группами; список длиннее окна — листается колесом. Сверху поиск: оставляет
+    // вкладки, где есть такое слово, и пишет под именем, что нашлось
     let side = side_rect(h);
     ui.cv.fill(side, t.panel.alpha(0.5));
-    ui.cv.fill(R::new(side.right(), side.y, 1, side.h), t.border);
+    ui.cv
+        .fill(R::new(side.right(), side.y, 1, side.h), t.border);
     ui.zone(side, Act::SSideScroll, Cur::Default);
-    ui.cv.push_clip(side);
-    let mut y = side.y + 8 - st.stab_scroll;
+    let focused = st.field_focus == Some("set_search");
+    ui.field(
+        R::new(side.x + 8, side.y + 8, side.w - 16, 26),
+        &st.set_search,
+        "поиск настроек",
+        focused,
+        false,
+        Act::SField("set_search"),
+    );
+    let list = list_rect(h);
+    let q = st.set_search.text.trim().to_lowercase();
+    ui.cv.push_clip(list);
+    let mut y = list.y + 2 - st.stab_scroll;
+    let mut any = false;
     for (gname, tabs) in GROUPS {
-        ui.cv.fill(R::new(side.x + 12, y + 8, 4, 4), t.red.alpha(0.7));
-        ui.text_in(PX, R::new(side.x + 22, y, side.w - 30, HEAD_H - 4), gname, t.text_faint);
-        y += HEAD_H;
-        for tb in tabs.iter().filter(|t| tab_on(t.id)) {
-            let r = R::new(side.x + 8, y, side.w - 16, ROW_H - 2);
-            ui.button(r, tb.name, tb.icon, Tone::Ghost, st.stab == tb.id, true, Act::STab(tb.id));
-            if st.stab == tb.id {
-                ui.cv.fill(R::new(r.x - 8, r.y, 3, r.h), t.red);
-            }
-            y += ROW_H;
+        let hits: Vec<(&Tab, &str)> = tabs
+            .iter()
+            .filter(|t| tab_on(t.id))
+            .filter_map(|t| search_hit(t, &q).map(|k| (t, k)))
+            .collect();
+        if hits.is_empty() {
+            continue;
         }
-        y += 6;
+        any = true;
+        ui.text_in(
+            PX,
+            R::new(side.x + 14, y, side.w - 22, HEAD_H - 4),
+            gname,
+            t.text_faint,
+        );
+        y += HEAD_H;
+        for (tb, key) in hits {
+            let rh = if key.is_empty() {
+                ROW_H - 2
+            } else {
+                ROW_H + 14
+            };
+            let r = R::new(side.x + 8, y, side.w - 16, rh);
+            let sel = st.stab == tb.id;
+            let hov = ui.hover(r);
+            if sel {
+                ui.cv.fill(r, t.selection);
+                ui.cv.fill(R::new(r.x - 8, r.y, 3, r.h), t.red);
+            } else if hov {
+                ui.cv.fill(r, t.selection.alpha(0.5));
+            }
+            let fg = if sel {
+                t.text_hi
+            } else if hov {
+                t.text
+            } else {
+                t.text_dim
+            };
+            ui.cv.icon(
+                tb.icon,
+                r.x + 8,
+                r.y + (ROW_H - 2 - 14) / 2,
+                2,
+                if sel { t.red } else { fg },
+            );
+            ui.text_in(PX, R::new(r.x + 30, r.y, r.w - 34, ROW_H - 2), tb.name, fg);
+            if !key.is_empty() {
+                ui.text_in(
+                    PX,
+                    R::new(r.x + 30, r.y + ROW_H - 6, r.w - 34, 16),
+                    key,
+                    t.text_faint,
+                );
+            }
+            ui.zone(r, Act::STab(tb.id), Cur::Pointer);
+            y += rh + 2;
+        }
+        y += 8;
     }
-    let side_full = y + st.stab_scroll - side.y;
+    if !any {
+        ui.text_in(
+            PX,
+            R::new(side.x + 14, y, side.w - 22, 20),
+            "ничего не нашлось",
+            t.text_faint,
+        );
+        y += 24;
+    }
+    let side_full = y + st.stab_scroll - list.y;
     st.stab_h.set(side_full);
     ui.cv.pop_clip();
-    scrollbar(ui, R::new(side.right() - 5, side.y + 2, 4, side.h - 4), side.h, side_full, st.stab_scroll);
+    scrollbar(
+        ui,
+        R::new(list.right() - 5, list.y + 2, 4, list.h - 4),
+        list.h,
+        side_full,
+        st.stab_scroll,
+    );
     // содержимое: фон-зона для колеса, вкладка со сдвигом, полоса прокрутки справа
     let body = body_rect(w, h);
     let tb = find(st.stab).unwrap_or(&GROUPS[0].1[0]);
     let off = if tb.own_scroll { 0 } else { scroll_of(st) };
-    ui.zone(R::new(side.right() + 1, 31, fr.right() - side.right() - 2, fr.h - 32), Act::SScroll, Cur::Default);
-    ui.cv.push_clip(R::new(body.x - 4, body.y - 4, body.w + 8, body.h + 8));
+    ui.zone(
+        R::new(
+            side.right() + 1,
+            31,
+            fr.right() - side.right() - 2,
+            fr.h - 32,
+        ),
+        Act::SScroll,
+        Cur::Default,
+    );
+    ui.cv
+        .push_clip(R::new(body.x - 4, body.y - 4, body.w + 8, body.h + 8));
     ui.cv.reach = i32::MIN;
     (tb.draw)(ui, st, R::new(body.x, body.y - off, body.w, body.h));
     // вкладка ничего не нарисовала (reach не сдвинулся с MIN) — высота окна, без переполнения
-    let full = if tb.own_scroll || ui.cv.reach == i32::MIN { body.h } else { (ui.cv.reach + off + 12 - body.y).max(body.h) };
+    let full = if tb.own_scroll || ui.cv.reach == i32::MIN {
+        body.h
+    } else {
+        (ui.cv.reach + off + 12 - body.y).max(body.h)
+    };
     st.sscroll_h.set(full);
     ui.cv.pop_clip();
-    scrollbar(ui, R::new(body.right() + 18, body.y, 4, body.h), body.h, full, off);
+    scrollbar(
+        ui,
+        R::new(body.right() + 18, body.y, 4, body.h),
+        body.h,
+        full,
+        off,
+    );
     crate::dropdown::draw(ui, st, &SKind::Settings, w, h);
 }
 
 impl App {
     /// окно настроек сейчас: размер от niri (не открыто — наименьший)
     fn settings_size(&self) -> (i32, i32) {
-        self.surfs.values().find(|s| s.kind == SKind::Settings).map_or(SIZE, |s| (s.w, s.h))
+        self.surfs
+            .values()
+            .find(|s| s.kind == SKind::Settings)
+            .map_or(SIZE, |s| (s.w, s.h))
     }
 
     /// открыть окно настроек (открыто — закрыть)
@@ -197,7 +372,9 @@ impl App {
         if self.st.sel_widget == 0 {
             self.st.sel_widget = self.st.set.widgets.first().map(|w| w.id).unwrap_or(0);
         }
-        self.st.settings_shown = self.mk_window(SKind::Settings, "yami-lite-settings", "настройки", SIZE).is_some();
+        self.st.settings_shown = self
+            .mk_window(SKind::Settings, "yami-lite-settings", "настройки", SIZE)
+            .is_some();
         self.dirty(&SKind::Bar);
     }
 
@@ -231,7 +408,7 @@ impl App {
     /// колесо над списком вкладок
     pub fn settings_side_scroll(&mut self, d: i32) {
         let h = self.settings_size().1;
-        let max = (self.st.stab_h.get() - side_rect(h).h).max(0);
+        let max = (self.st.stab_h.get() - list_rect(h).h).max(0);
         self.st.stab_scroll = (self.st.stab_scroll + d * WHEEL).clamp(0, max);
         self.dirty_panels();
     }
@@ -249,39 +426,91 @@ pub fn title(ui: &mut Ui, x: i32, y: i32, w: i32, s: &str) -> i32 {
 pub fn num_btn(ui: &mut Ui, r: R, label: &str, v: i32, key: &'static str) {
     let t = ui.t;
     let hov = ui.hover(r);
-    ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if hov { t.red } else { t.border }).bevel(true));
+    ui.cv.pxbox(
+        r,
+        &BoxStyle::new(
+            if hov { t.surface_hi } else { t.surface },
+            if hov { t.red } else { t.border },
+        )
+        .bevel(true),
+    );
     ui.text_in(PX, R::new(r.x + 8, r.y, r.w - 80, r.h), label, t.text_dim);
     ui.zone(r, Act::SNum(key, 1), Cur::Pointer);
-    let (l, rr) = (R::new(r.right() - 72, r.y + 2, 16, r.h - 4), R::new(r.right() - 18, r.y + 2, 16, r.h - 4));
+    let (l, rr) = (
+        R::new(r.right() - 72, r.y + 2, 16, r.h - 4),
+        R::new(r.right() - 18, r.y + 2, 16, r.h - 4),
+    );
     for (b, icon) in [(l, "left"), (rr, "right")] {
-        ui.cv.icon(icon, b.x + 1, b.cy() - 7, 2, if ui.hover(b) { t.ember } else { t.red });
+        ui.cv.icon(
+            icon,
+            b.x + 1,
+            b.cy() - 7,
+            2,
+            if ui.hover(b) { t.ember } else { t.red },
+        );
     }
     ui.zone(l, Act::SNum(key, -1), Cur::Pointer);
     ui.zone(rr, Act::SNum(key, 1), Cur::Pointer);
-    ui.cv.text_center(ui.f, PX, R::new(l.right(), r.y, rr.x - l.right(), r.h), &format!("{v}"), t.text);
+    ui.cv.text_center(
+        ui.f,
+        PX,
+        R::new(l.right(), r.y, rr.x - l.right(), r.h),
+        &format!("{v}"),
+        t.text,
+    );
 }
 
 /// кнопка выбора: подпись слева, значение справа; подписи — всё место, что значение не заняло
 pub fn opt_btn(ui: &mut Ui, r: R, label: &str, val: &str, act: Act) {
     let t = ui.t;
     let hov = ui.hover(r);
-    ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if hov { t.red } else { t.border }).bevel(true));
+    ui.cv.pxbox(
+        r,
+        &BoxStyle::new(
+            if hov { t.surface_hi } else { t.surface },
+            if hov { t.red } else { t.border },
+        )
+        .bevel(true),
+    );
     // значение не наезжает на подпись: длинное — с многоточием, подписи — не меньше трети
     let lw = ui.f.width(PX, (ui.tr)(label)).min(r.w / 3);
     let room = r.w - 32 - lw - 12;
     let tv = (ui.tr)(val).to_string();
-    let v = if ui.f.width(PX, &tv) > room { ui.f.elide(PX, &tv, room) } else { tv };
+    let v = if ui.f.width(PX, &tv) > room {
+        ui.f.elide(PX, &tv, room)
+    } else {
+        tv
+    };
     let vw = ui.f.width(PX, &v);
-    ui.text_in(PX, R::new(r.x + 8, r.y, r.w - 32 - vw - 12, r.h), label, t.text_dim);
-    ui.cv.text_right(ui.f, PX, R::new(r.x, r.y, r.w - 24, r.h), &v, t.text);
+    ui.text_in(
+        PX,
+        R::new(r.x + 8, r.y, r.w - 32 - vw - 12, r.h),
+        label,
+        t.text_dim,
+    );
+    ui.cv
+        .text_right(ui.f, PX, R::new(r.x, r.y, r.w - 24, r.h), &v, t.text);
     // список — стрелка вниз, переход (шрифты) — вправо
-    ui.cv.icon(if matches!(act, Act::Drop(k) if !crate::dropdown::pair(k)) { "down" } else { "right" }, r.right() - 18, r.cy() - 7, 2, t.red);
+    ui.cv.icon(
+        if matches!(act, Act::Drop(k) if !crate::dropdown::pair(k)) {
+            "down"
+        } else {
+            "right"
+        },
+        r.right() - 18,
+        r.cy() - 7,
+        2,
+        t.red,
+    );
     ui.zone(r, act, Cur::Pointer);
 }
 
-
 pub(crate) fn cycle<'a>(list: &[(&'a str, &'a str)], cur: &str) -> &'a str {
-    let i = list.iter().position(|x| x.0 == cur).map(|i| (i + 1) % list.len()).unwrap_or(0);
+    let i = list
+        .iter()
+        .position(|x| x.0 == cur)
+        .map(|i| (i + 1) % list.len())
+        .unwrap_or(0);
     list[i].0
 }
 
@@ -299,7 +528,29 @@ impl App {
         }
         if let Some(f) = self.st.field_focus {
             match e.keysym {
-                Keysym::Escape => self.st.field_focus = None,
+                Keysym::Escape => {
+                    // поиск: Esc сначала стирает, потом уходит из поля
+                    if f == "set_search" && !self.st.set_search.text.is_empty() {
+                        self.st.set_search.set("");
+                        self.st.stab_scroll = 0;
+                    } else {
+                        self.st.field_focus = None;
+                    }
+                }
+                Keysym::Return | Keysym::KP_Enter if f == "set_search" => {
+                    // первая найденная вкладка
+                    if let Some(t) = visible(&self.st).first() {
+                        self.st.stab = t.id;
+                        self.tab_probe();
+                    }
+                    self.st.field_focus = None;
+                }
+                Keysym::Down | Keysym::Up | Keysym::Tab | Keysym::ISO_Left_Tab
+                    if f == "set_search" =>
+                {
+                    self.st.field_focus = None;
+                    return self.settings_key(e);
+                }
                 Keysym::Return | Keysym::KP_Enter => {
                     if f == "hex" {
                         self.apply_hex();
@@ -315,6 +566,8 @@ impl App {
                         self.settings_click(&Act::SCycle("wh_key_apply"));
                     } else if f == "wh_dir" {
                         self.settings_click(&Act::SCycle("wh_dir_apply"));
+                    } else if f == "shot_path" {
+                        self.settings_click(&Act::SCycle("shot_path_apply"));
                     } else if f == "font_search" {
                         self.font_first();
                     } else if f.starts_with("launcher.") {
@@ -336,14 +589,19 @@ impl App {
                         "launcher_cmd" => &mut self.st.launcher_field,
                         f if f.starts_with("launcher.") => &mut self.st.lset.edit,
                         "font_search" => &mut self.st.font_search,
+                        "set_search" => &mut self.st.set_search,
                         "wh_key" => &mut self.st.wh_key_field,
                         "wh_dir" => &mut self.st.wh_dir_field,
+                        "shot_path" => &mut self.st.shot_path_field,
                         _ => &mut self.st.wall_field,
                     };
                     App::edit_field(field, e, &mods);
                     // поиск сменился — список с начала
                     if f == "font_search" {
                         self.st.font_scroll = 0;
+                    }
+                    if f == "set_search" {
+                        self.st.stab_scroll = 0;
                     }
                 }
             }
@@ -352,9 +610,20 @@ impl App {
         }
         match e.keysym {
             Keysym::Escape => self.close_settings(),
+            // поиск: «/» или Ctrl+F
+            Keysym::slash | Keysym::f | Keysym::F
+                if e.keysym == Keysym::slash || self.mods.ctrl =>
+            {
+                self.st.field_focus = Some("set_search");
+            }
             Keysym::Tab | Keysym::ISO_Left_Tab | Keysym::Down | Keysym::Up => {
-                let back = e.keysym == Keysym::ISO_Left_Tab || e.keysym == Keysym::Up || self.mods.shift;
-                let ids: Vec<&'static str> = tabs().map(|t| t.id).collect();
+                let back =
+                    e.keysym == Keysym::ISO_Left_Tab || e.keysym == Keysym::Up || self.mods.shift;
+                // по видимым: при поиске — только по найденным
+                let ids: Vec<&'static str> = visible(&self.st).iter().map(|t| t.id).collect();
+                if ids.is_empty() {
+                    return;
+                }
                 let n = ids.len();
                 let i = ids.iter().position(|x| *x == self.st.stab).unwrap_or(0);
                 self.st.stab = ids[if back { (i + n - 1) % n } else { (i + 1) % n }];
@@ -364,7 +633,11 @@ impl App {
             Keysym::Page_Down | Keysym::Page_Up => {
                 let (w, h) = self.settings_size();
                 let page = (body_rect(w, h).h - 40) / WHEEL;
-                self.settings_scroll(if e.keysym == Keysym::Page_Down { page } else { -page });
+                self.settings_scroll(if e.keysym == Keysym::Page_Down {
+                    page
+                } else {
+                    -page
+                });
             }
             Keysym::Home => {
                 self.settings_scroll(-1000);

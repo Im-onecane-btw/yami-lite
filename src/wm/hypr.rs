@@ -24,10 +24,16 @@ const MIN_WS: &str = "special:yami";
 
 fn dir() -> Option<PathBuf> {
     let sig = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
-    let rt = std::env::var("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
+    let rt = std::env::var("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
     let p = rt.join("hypr").join(&sig);
     // до 0.40 сокеты жили в /tmp/hypr
-    Some(if p.join(".socket.sock").exists() { p } else { PathBuf::from("/tmp/hypr").join(sig) })
+    Some(if p.join(".socket.sock").exists() {
+        p
+    } else {
+        PathBuf::from("/tmp/hypr").join(sig)
+    })
 }
 
 fn request(cmd: &str) -> Option<String> {
@@ -52,7 +58,9 @@ fn dispatch(args: &str) {
 }
 
 fn addr(v: &Value) -> u64 {
-    v.as_str().and_then(|s| u64::from_str_radix(s.trim_start_matches("0x"), 16).ok()).unwrap_or(0)
+    v.as_str()
+        .and_then(|s| u64::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+        .unwrap_or(0)
 }
 
 /// окно в аргументе диспетчера
@@ -84,11 +92,23 @@ fn main_kb(devs: &Value) -> Option<&Value> {
 }
 
 fn keyboard(devs: &Value) -> (Vec<String>, usize) {
-    let Some(kb) = main_kb(devs) else { return (vec![], 0) };
-    let mut names: Vec<String> = kb["layout"].as_str().unwrap_or("").split(',').filter(|c| !c.trim().is_empty()).map(layout_name).collect();
+    let Some(kb) = main_kb(devs) else {
+        return (vec![], 0);
+    };
+    let mut names: Vec<String> = kb["layout"]
+        .as_str()
+        .unwrap_or("")
+        .split(',')
+        .filter(|c| !c.trim().is_empty())
+        .map(layout_name)
+        .collect();
     let active = kb["active_keymap"].as_str().unwrap_or("").to_string();
     // индекс есть с 0.42; раньше — искать по имени
-    let idx = kb["active_layout_index"].as_u64().map(|i| i as usize).or_else(|| names.iter().position(|n| *n == active)).unwrap_or(0);
+    let idx = kb["active_layout_index"]
+        .as_u64()
+        .map(|i| i as usize)
+        .or_else(|| names.iter().position(|n| *n == active))
+        .unwrap_or(0);
     if let Some(n) = names.get_mut(idx) {
         if !active.is_empty() {
             *n = active;
@@ -100,7 +120,9 @@ fn keyboard(devs: &Value) -> (Vec<String>, usize) {
 fn snapshot(urgent: &[u64]) -> Option<Snap> {
     let mons = query("monitors")?;
     let mons = mons.as_array()?;
-    let active = query("activewindow").map(|v| addr(&v["address"])).filter(|a| *a != 0);
+    let active = query("activewindow")
+        .map(|v| addr(&v["address"]))
+        .filter(|a| *a != 0);
     let mut wins: Vec<(Win, (i64, i64))> = query("clients")?
         .as_array()?
         .iter()
@@ -119,7 +141,11 @@ fn snapshot(urgent: &[u64]) -> Option<Snap> {
                 focused: Some(id) == active,
                 urgent: urgent.contains(&id),
                 ts: 0.0,
-                layout: Layout { size: (p(&c["size"], 0) as f64, p(&c["size"], 1) as f64), col: None },
+                pid: c["pid"].as_u64().unwrap_or(0) as u32,
+                layout: Layout {
+                    size: (p(&c["size"], 0) as f64, p(&c["size"], 1) as f64),
+                    col: None,
+                },
             };
             (w, (p(&c["at"], 0), p(&c["at"], 1)))
         })
@@ -160,7 +186,12 @@ fn snapshot(urgent: &[u64]) -> Option<Snap> {
         .collect();
     ws.sort_by(|a, b| a.output.cmp(&b.output).then(a.idx.cmp(&b.idx)));
     let (kb_names, kb_idx) = query("devices").map(|d| keyboard(&d)).unwrap_or_default();
-    Some(Snap { ws, wins, kb_names, kb_idx })
+    Some(Snap {
+        ws,
+        wins,
+        kb_names,
+        kb_idx,
+    })
 }
 
 /// нити: события только будят (и несут «срочное»), срез собирается пачкой
@@ -173,7 +204,9 @@ pub fn spawn_stream(send: impl Fn(Raw) + Send + 'static) {
                 let _ = tx.send(None);
                 for line in BufReader::new(s).lines() {
                     let Ok(line) = line else { break };
-                    let urgent = line.strip_prefix("urgent>>").map(|a| addr(&Value::from(a.trim())));
+                    let urgent = line
+                        .strip_prefix("urgent>>")
+                        .map(|a| addr(&Value::from(a.trim())));
                     let _ = tx.send(urgent);
                 }
             }
@@ -206,10 +239,16 @@ pub fn layout_only(_: &Raw) -> bool {
 
 /// в фокусе игра или окно на весь экран
 pub fn game_focused() -> bool {
-    let Some(w) = query("activewindow") else { return false };
+    let Some(w) = query("activewindow") else {
+        return false;
+    };
     let id = w["class"].as_str().unwrap_or("");
     // fullscreen — число (режим) с 0.42, раньше — да/нет
-    let full = w["fullscreen"].as_u64().map(|f| f > 0).or(w["fullscreen"].as_bool()).unwrap_or(false);
+    let full = w["fullscreen"]
+        .as_u64()
+        .map(|f| f > 0)
+        .or(w["fullscreen"].as_bool())
+        .unwrap_or(false);
     id.starts_with("steam_app_") || id == "gamescope" || id.ends_with(".exe") || full
 }
 
@@ -225,7 +264,11 @@ pub fn exec(a: &Do) {
         Do::Close(id) => dispatch(&format!("closewindow {}", win(id))),
         Do::FocusOutput(o) => dispatch(&format!("focusmonitor {o}")),
         Do::FocusWs(ws) => dispatch(&format!("workspace {}", ws.id)),
-        Do::WsStep(up) => dispatch(if *up { "workspace m-1" } else { "workspace m+1" }),
+        Do::WsStep(up) => dispatch(if *up {
+            "workspace m-1"
+        } else {
+            "workspace m+1"
+        }),
         Do::MoveToWs(id, ws) => dispatch(&format!("movetoworkspacesilent {},{}", ws.id, win(id))),
         Do::Minimize { id, .. } => dispatch(&format!("movetoworkspacesilent {MIN_WS},{}", win(id))),
         Do::Restore { id, ws, .. } => {
@@ -254,7 +297,9 @@ pub fn exec(a: &Do) {
                 Kb::Prev => "prev".to_string(),
                 Kb::Index(i) => i.to_string(),
             };
-            let dev = query("devices").and_then(|d| main_kb(&d).and_then(|k| k["name"].as_str().map(String::from))).unwrap_or_else(|| "all".into());
+            let dev = query("devices")
+                .and_then(|d| main_kb(&d).and_then(|k| k["name"].as_str().map(String::from)))
+                .unwrap_or_else(|| "all".into());
             let _ = request(&format!("switchxkblayout {dev} {to}"));
         }
         Do::Quit => dispatch("exit"),

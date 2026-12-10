@@ -75,12 +75,22 @@ pub fn drag_secs(dy: f64) -> i64 {
 pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let half = (b.w - 20) / 2;
-    let (l, r) = (R::new(b.x, b.y, half, b.h), R::new(b.x + half + 20, b.y, b.w - half - 20, b.h));
+    let (l, r) = (
+        R::new(b.x, b.y, half, b.h),
+        R::new(b.x + half + 20, b.y, b.w - half - 20, b.h),
+    );
     ui.cv.fill(R::new(r.x - 10, b.y, 1, b.h), t.border);
     // ── таймер ──
     head(ui, l, "timer", "таймер");
     let color = t.red;
-    timer::draw(ui, st, TAB, "l", R::new(l.x, l.y + 34, l.w, l.h - 34), color);
+    timer::draw(
+        ui,
+        st,
+        TAB,
+        "l",
+        R::new(l.x, l.y + 34, l.w, l.h - 34),
+        color,
+    );
     // ── секундомер ──
     head(ui, r, "clock", "секундомер");
     let w = &st.watch;
@@ -92,20 +102,60 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let face = font::px(48);
     let fh = ui.f.line(face);
     let ty = r.y + 44;
-    ui.text_center(face, R::new(r.x, ty, r.w, fh), &fmt_sw(el), if run || el.is_zero() { t.text_hi } else { t.text_dim });
+    ui.text_center(
+        face,
+        R::new(r.x, ty, r.w, fh),
+        &fmt_sw(el),
+        if run || el.is_zero() {
+            t.text_hi
+        } else {
+            t.text_dim
+        },
+    );
     let by = ty + fh + 14;
     let bw = (r.w - 8) / 2;
-    let go = if run { "пауза" } else if el.is_zero() { "старт" } else { "дальше" };
-    ui.button(R::new(r.x, by, bw, 28), go, "", Tone::Primary, false, true, Act::SwGo);
+    let go = if run {
+        "пауза"
+    } else if el.is_zero() {
+        "старт"
+    } else {
+        "дальше"
+    };
+    ui.button(
+        R::new(r.x, by, bw, 28),
+        go,
+        "",
+        Tone::Primary,
+        false,
+        true,
+        Act::SwGo,
+    );
     // идёт — «круг», стоит — «сброс»
-    let (lap, can) = if run { ("круг", true) } else { ("сброс", !el.is_zero()) };
-    ui.button(R::new(r.x + bw + 8, by, r.w - bw - 8, 28), lap, "", Tone::Plain, false, can, Act::SwLap);
+    let (lap, can) = if run {
+        ("круг", true)
+    } else {
+        ("сброс", !el.is_zero())
+    };
+    ui.button(
+        R::new(r.x + bw + 8, by, r.w - bw - 8, 28),
+        lap,
+        "",
+        Tone::Plain,
+        false,
+        can,
+        Act::SwLap,
+    );
     // круги, свежий сверху: номер, сколько длился, время на нём
     let mut y = by + 40;
     ui.cv.fill(R::new(r.x, y, r.w, 1), t.border);
     y += 6;
     if w.laps.is_empty() {
-        ui.text_center(PX, R::new(r.x, y + 12, r.w, 18), "кругов пока нет", t.text_faint);
+        ui.text_center(
+            PX,
+            R::new(r.x, y + 12, r.w, 18),
+            "кругов пока нет",
+            t.text_faint,
+        );
         return;
     }
     // самый быстрый и самый долгий — цветом (когда их хотя бы два)
@@ -118,10 +168,31 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
         if y > r.bottom() {
             break;
         }
-        let col = if Some(i) == best { t.ok } else if Some(i) == worst { t.ember } else { t.text };
-        ui.text_in(PX, R::new(r.x + 4, y, 80, 18), &crate::tf!("круг {}", "lap {}", i + 1), t.text_dim);
-        ui.text_center(PX, R::new(r.x, y, r.w, 18), &format!("+{}", fmt_sw(dur(i))), col);
-        ui.text_right(PX, R::new(r.x, y, r.w - 4, 18), &fmt_sw(w.laps[i]), t.text_dim);
+        let col = if Some(i) == best {
+            t.ok
+        } else if Some(i) == worst {
+            t.ember
+        } else {
+            t.text
+        };
+        ui.text_in(
+            PX,
+            R::new(r.x + 4, y, 80, 18),
+            &crate::tf!("круг {}", "lap {}", i + 1),
+            t.text_dim,
+        );
+        ui.text_center(
+            PX,
+            R::new(r.x, y, r.w, 18),
+            &format!("+{}", fmt_sw(dur(i))),
+            col,
+        );
+        ui.text_right(
+            PX,
+            R::new(r.x, y, r.w - 4, 18),
+            &fmt_sw(w.laps[i]),
+            t.text_dim,
+        );
         y += 22;
     }
     ui.cv.pop_clip();
@@ -151,7 +222,9 @@ impl App {
 
     /// ввод времени закончен: ok — поставить набранное (пустое — оставить как было)
     pub fn watch_edit_done(&mut self, ok: bool) {
-        let Some(d) = self.st.watch.edit.take() else { return };
+        let Some(d) = self.st.watch.edit.take() else {
+            return;
+        };
         if ok && !d.is_empty() {
             self.timer_set(TAB, edit_secs(&d));
         }
@@ -197,16 +270,25 @@ impl App {
         if !self.st.popup_is("clock") {
             return false;
         }
-        let Some(d) = self.st.watch.edit.as_mut() else { return false };
+        let Some(d) = self.st.watch.edit.as_mut() else {
+            return false;
+        };
         match e.keysym {
             Keysym::Return | Keysym::KP_Enter => self.watch_edit_done(true),
             Keysym::Escape => self.watch_edit_done(false),
             Keysym::BackSpace => {
                 d.pop();
             }
-            _ => match e.utf8.as_deref().and_then(|s| s.parse::<u8>().ok()).filter(|&n| n < 10) {
+            _ => match e
+                .utf8
+                .as_deref()
+                .and_then(|s| s.parse::<u8>().ok())
+                .filter(|&n| n < 10)
+            {
                 // ведущие нули — не цифры: «0», «5» → 5 с
-                Some(n) if d.len() < DIGITS && !(d.is_empty() && n == 0) => d.push((b'0' + n) as char),
+                Some(n) if d.len() < DIGITS && !(d.is_empty() && n == 0) => {
+                    d.push((b'0' + n) as char)
+                }
                 Some(_) => {}
                 None => return false,
             },

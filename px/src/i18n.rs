@@ -7,7 +7,13 @@ static ENGLISH: AtomicBool = AtomicBool::new(false);
 
 /// значение для настроек: «ru», «en»; пусто — язык системы
 pub fn normalize(tag: &str) -> &'static str {
-    let tag = tag.trim().split(['.', '@']).next().unwrap_or("").replace('_', "-").to_ascii_lowercase();
+    let tag = tag
+        .trim()
+        .split(['.', '@'])
+        .next()
+        .unwrap_or("")
+        .replace('_', "-")
+        .to_ascii_lowercase();
     match tag.split('-').next().unwrap_or("") {
         "ru" => "ru",
         "en" => "en",
@@ -17,7 +23,11 @@ pub fn normalize(tag: &str) -> &'static str {
 
 fn resolve(explicit: &str, locales: &[&str]) -> bool {
     let source = if explicit.is_empty() {
-        locales.iter().copied().find(|s| !s.is_empty()).unwrap_or("")
+        locales
+            .iter()
+            .copied()
+            .find(|s| !s.is_empty())
+            .unwrap_or("")
     } else {
         explicit
     };
@@ -25,7 +35,10 @@ fn resolve(explicit: &str, locales: &[&str]) -> bool {
 }
 
 pub fn set(lang: &str) {
-    let locales: Vec<String> = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().map(|k| std::env::var(k).unwrap_or_default()).collect();
+    let locales: Vec<String> = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .map(|k| std::env::var(k).unwrap_or_default())
+        .collect();
     let refs: Vec<&str> = locales.iter().map(String::as_str).collect();
     ENGLISH.store(resolve(lang, &refs), Ordering::Relaxed);
 }

@@ -22,7 +22,9 @@ impl Mime {
             if let Ok(t) = std::fs::read_to_string(dir.join("generic-icons")) {
                 for l in t.lines() {
                     if let Some((k, v)) = l.split_once(':') {
-                        m.generic.entry(k.to_string()).or_insert_with(|| v.to_string());
+                        m.generic
+                            .entry(k.to_string())
+                            .or_insert_with(|| v.to_string());
                     }
                 }
             }
@@ -35,12 +37,18 @@ impl Mime {
     fn add_globs(&mut self, t: &str) {
         for l in t.lines() {
             let mut f = l.splitn(4, ':');
-            let (Some(_), Some(mime), Some(glob)) = (f.next(), f.next(), f.next()) else { continue };
-            let Some(ext) = glob.strip_prefix("*.") else { continue };
+            let (Some(_), Some(mime), Some(glob)) = (f.next(), f.next(), f.next()) else {
+                continue;
+            };
+            let Some(ext) = glob.strip_prefix("*.") else {
+                continue;
+            };
             if ext.contains(['*', '?', '[']) {
                 continue;
             }
-            self.ext.entry(ext.to_lowercase()).or_insert_with(|| mime.to_string());
+            self.ext
+                .entry(ext.to_lowercase())
+                .or_insert_with(|| mime.to_string());
         }
     }
 
@@ -82,9 +90,19 @@ impl Mime {
 /// программы для типа из mimeapps.list (~/.config, затем системные): сначала «по умолчанию»,
 /// потом «добавленные» — как GIO; xdg-open второй раздел не читает и открывает чем попало
 pub fn default_apps(mime: &str) -> Vec<String> {
-    let mut files = vec![yami_px::paths::config_dir().join("mimeapps.list"), yami_px::paths::data_dir().join("applications/mimeapps.list")];
-    files.extend(yami_px::paths::data_dirs().into_iter().map(|d| d.join("applications/mimeapps.list")));
-    let texts: Vec<String> = files.iter().filter_map(|f| std::fs::read_to_string(f).ok()).collect();
+    let mut files = vec![
+        yami_px::paths::config_dir().join("mimeapps.list"),
+        yami_px::paths::data_dir().join("applications/mimeapps.list"),
+    ];
+    files.extend(
+        yami_px::paths::data_dirs()
+            .into_iter()
+            .map(|d| d.join("applications/mimeapps.list")),
+    );
+    let texts: Vec<String> = files
+        .iter()
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .collect();
     mimeapps_pick(&texts, mime)
 }
 
@@ -98,9 +116,17 @@ fn mimeapps_pick(texts: &[String], mime: &str) -> Vec<String> {
                     on = l == section;
                     continue;
                 }
-                let Some((k, v)) = l.split_once('=') else { continue };
+                let Some((k, v)) = l.split_once('=') else {
+                    continue;
+                };
                 if on && k.trim() == mime {
-                    out.extend(v.split(';').map(str::trim).filter(|x| !x.is_empty() && !out.iter().any(|o: &String| o == x)).map(String::from).collect::<Vec<_>>());
+                    out.extend(
+                        v.split(';')
+                            .map(str::trim)
+                            .filter(|x| !x.is_empty() && !out.iter().any(|o: &String| o == x))
+                            .map(String::from)
+                            .collect::<Vec<_>>(),
+                    );
                 }
             }
         }
@@ -119,7 +145,10 @@ pub fn unique(dir: &Path, name: &str) -> PathBuf {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),
     };
-    (2..).map(|k| dir.join(format!("{stem} ({k}){ext}"))).find(|p| std::fs::symlink_metadata(p).is_err()).unwrap_or(p)
+    (2..)
+        .map(|k| dir.join(format!("{stem} ({k}){ext}")))
+        .find(|p| std::fs::symlink_metadata(p).is_err())
+        .unwrap_or(p)
 }
 
 fn copy_rec(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -140,7 +169,11 @@ fn copy_rec(src: &Path, dst: &Path) -> std::io::Result<()> {
 
 /// скопировать файл или папку в dir; имя занято — «(2)»
 pub fn copy_into(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
-    let name = src.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy().to_string();
+    let name = src
+        .file_name()
+        .ok_or(std::io::ErrorKind::InvalidInput)?
+        .to_string_lossy()
+        .to_string();
     // папку в саму себя не копировать
     if dir.starts_with(src) {
         return Err(std::io::ErrorKind::InvalidInput.into());
@@ -152,7 +185,11 @@ pub fn copy_into(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
 
 /// перенести в dir: на том же диске — переименованием, на другом — копией и удалением
 pub fn move_into(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
-    let name = src.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy().to_string();
+    let name = src
+        .file_name()
+        .ok_or(std::io::ErrorKind::InvalidInput)?
+        .to_string_lossy()
+        .to_string();
     if src.parent() == Some(dir) {
         return Ok(src.to_path_buf());
     }
@@ -180,22 +217,39 @@ pub fn trash(paths: &[PathBuf]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
     }
-    let st = std::process::Command::new("gio").arg("trash").arg("--").args(paths).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    let st = std::process::Command::new("gio")
+        .arg("trash")
+        .arg("--")
+        .args(paths)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
     match st {
         Ok(s) if s.success() => Ok(()),
-        Ok(_) => Err(crate::tf!("не вышло убрать в корзину", "could not move to trash")),
+        Ok(_) => Err(crate::tf!(
+            "не вышло убрать в корзину",
+            "could not move to trash"
+        )),
         Err(_) => Err(crate::tf!("нет gio (glib2)", "no gio (glib2)")),
     }
 }
 
 /// text/uri-list: строки file://, комментарии «#» и пустые — мимо
 pub fn parse_uri_list(s: &str) -> Vec<PathBuf> {
-    s.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(yami_px::icons::uri_path).collect()
+    s.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(yami_px::icons::uri_path)
+        .collect()
 }
 
 /// список путей в text/uri-list
 pub fn uri_list(paths: &[PathBuf]) -> String {
-    paths.iter().map(|p| yami_px::icons::file_uri(p) + "\r\n").collect()
+    paths
+        .iter()
+        .map(|p| yami_px::icons::file_uri(p) + "\r\n")
+        .collect()
 }
 
 /// размер для людей: 1.5 КБ, 3.2 МБ
@@ -225,7 +279,10 @@ mod tests {
         assert_eq!(m.of("Pasted image.png", false), "image/png");
         assert_eq!(m.of("x.c", false), "application/octet-stream");
         assert_eq!(m.of("Папка", true), "inode/directory");
-        assert_eq!(m.icons("image/png")[..2], ["image-png".to_string(), "image-x-generic".to_string()]);
+        assert_eq!(
+            m.icons("image/png")[..2],
+            ["image-png".to_string(), "image-x-generic".to_string()]
+        );
     }
 
     #[test]
@@ -240,8 +297,14 @@ mod tests {
         assert_eq!(unique(&d, "new.txt"), d.join("new.txt"));
         let sub = d.join("sub");
         std::fs::create_dir(&sub).unwrap();
-        assert_eq!(copy_into(&d.join("notes.txt"), &sub).unwrap(), sub.join("notes.txt"));
-        assert_eq!(move_into(&sub.join("notes.txt"), &d).unwrap(), d.join("notes (2).txt"));
+        assert_eq!(
+            copy_into(&d.join("notes.txt"), &sub).unwrap(),
+            sub.join("notes.txt")
+        );
+        assert_eq!(
+            move_into(&sub.join("notes.txt"), &d).unwrap(),
+            d.join("notes (2).txt")
+        );
         // папку в саму себя — нельзя
         assert!(copy_into(&d, &sub).is_err());
         let _ = std::fs::remove_dir_all(&d);
@@ -250,7 +313,10 @@ mod tests {
     #[test]
     fn default_app_falls_back_to_added_associations() {
         let user = "[Added Associations]\nimage/png=org.gnome.Loupe.desktop;zen.desktop;\n[Default Applications]\ntext/plain=gedit.desktop\n".to_string();
-        assert_eq!(mimeapps_pick(&[user.clone()], "image/png"), ["org.gnome.Loupe.desktop", "zen.desktop"]);
+        assert_eq!(
+            mimeapps_pick(&[user.clone()], "image/png"),
+            ["org.gnome.Loupe.desktop", "zen.desktop"]
+        );
         let sys = "[Default Applications]\nimage/png=eog.desktop\n".to_string();
         // «по умолчанию» из любого файла — раньше добавленных
         assert_eq!(mimeapps_pick(&[user, sys], "image/png")[0], "eog.desktop");
@@ -258,7 +324,10 @@ mod tests {
 
     #[test]
     fn uri_list_roundtrip() {
-        let ps = vec![PathBuf::from("/home/u/Desktop/Новая папка"), PathBuf::from("/tmp/a b.txt")];
+        let ps = vec![
+            PathBuf::from("/home/u/Desktop/Новая папка"),
+            PathBuf::from("/tmp/a b.txt"),
+        ];
         let s = uri_list(&ps);
         assert!(s.starts_with("file:///home/u/Desktop/%D0"));
         assert_eq!(parse_uri_list(&format!("# comment\r\n{s}\r\n")), ps);

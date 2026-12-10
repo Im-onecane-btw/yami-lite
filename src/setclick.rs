@@ -57,12 +57,20 @@ impl App {
                         s.control_tiles.remove(i);
                     }
                     Some(_) => {}
-                    None if s.control_tiles.len() < crate::control::MAX_TILES => s.control_tiles.push(k.to_string()),
+                    None if s.control_tiles.len() < crate::control::MAX_TILES => {
+                        s.control_tiles.push(k.to_string())
+                    }
                     None => {}
                 }
                 self.settings_changed();
             }
-            Act::LaunchOpt(..) | Act::LaunchTab(_) | Act::LaunchNum(..) | Act::LaunchCurDel(_) | Act::LaunchSvcOn(_) | Act::LaunchSvcMove(..) | Act::LaunchDo(_) => {
+            Act::LaunchOpt(..)
+            | Act::LaunchTab(_)
+            | Act::LaunchNum(..)
+            | Act::LaunchCurDel(_)
+            | Act::LaunchSvcOn(_)
+            | Act::LaunchSvcMove(..)
+            | Act::LaunchDo(_) => {
                 let a = a.clone();
                 self.launch_set_click(&a);
             }
@@ -94,6 +102,12 @@ impl App {
                     "clock_seconds" => s.clock_seconds = !s.clock_seconds,
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
+                    "jobs_notify" => s.jobs_notify = !s.jobs_notify,
+                    "jobs_pkg" => s.jobs_pkg = !s.jobs_pkg,
+                    "jobs_build" => s.jobs_build = !s.jobs_build,
+                    "jobs_dl" => s.jobs_dl = !s.jobs_dl,
+                    "jobs_fetch" => s.jobs_fetch = !s.jobs_fetch,
+                    "jobs_timers" => s.jobs_timers = !s.jobs_timers,
                     "clock_date" => s.clock_date = !s.clock_date,
                     "dnd" => s.dnd = !s.dnd,
                     "cast_dnd" => s.cast_dnd = !s.cast_dnd,
@@ -127,6 +141,9 @@ impl App {
                     "media_art_net" => s.media_art_net = !s.media_art_net,
                     "smart_pause" => s.smart_pause = !s.smart_pause,
                     "clip_blur" => s.clip_blur = !s.clip_blur,
+                    "shot_loupe" => s.shot_loupe = !s.shot_loupe,
+                    "shot_pointer" => s.shot_pointer = !s.shot_pointer,
+                    "shot_notify" => s.shot_notify = !s.shot_notify,
                     "clip_blur_private" => s.clip_blur_private = !s.clip_blur_private,
                     k => {
                         crate::fxset::toggle(s, k);
@@ -157,7 +174,11 @@ impl App {
                 "clip_private" => self.clip_private(None),
                 "osd_test" => {
                     // первое включённое: выключенные OSD не показываются и для пробы
-                    if let Some(k) = crate::notif::OSD_KINDS.iter().map(|k| k.0).find(|k| self.st.set.osd_kinds.iter().any(|x| x == k)) {
+                    if let Some(k) = crate::notif::OSD_KINDS
+                        .iter()
+                        .map(|k| k.0)
+                        .find(|k| self.st.set.osd_kinds.iter().any(|x| x == k))
+                    {
                         self.show_osd(k);
                     }
                 }
@@ -179,10 +200,27 @@ impl App {
                     self.settings_changed();
                 }
                 "wh_key_apply" => {
-                    let k: String = self.st.wh_key_field.text.trim().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+                    let k: String = self
+                        .st
+                        .wh_key_field
+                        .text
+                        .trim()
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric())
+                        .collect();
                     self.st.set.wallhaven_key = k;
                     yami_px::ui::wipe(&mut self.st.wh_key_field.text);
                     self.st.wh_key_field.cur = 0;
+                    self.st.field_focus = None;
+                    self.settings_changed();
+                }
+                "shot_path_apply" => {
+                    let p = self.st.shot_path_field.text.trim().to_string();
+                    self.st.set.shot_path = if p.is_empty() {
+                        crate::snap::DEFAULT_PATH.into()
+                    } else {
+                        p
+                    };
                     self.st.field_focus = None;
                     self.settings_changed();
                 }
@@ -196,7 +234,8 @@ impl App {
                     self.set_wall(&p);
                 }
                 "weather_apply" => {
-                    self.st.set.weather_city = self.st.weather_field.text.trim().chars().take(80).collect();
+                    self.st.set.weather_city =
+                        self.st.weather_field.text.trim().chars().take(80).collect();
                     self.st.field_focus = None;
                     self.settings_changed();
                     self.weather_reset();
@@ -216,9 +255,17 @@ impl App {
                     s.desk_lines = s.desk_lines % 3 + 1;
                     self.settings_changed();
                 }
-                "desk_folder" => App::spawn(&["xdg-open".into(), crate::desk::desktop_dir().display().to_string()]),
+                "desk_folder" => App::spawn(&[
+                    "xdg-open".into(),
+                    crate::desk::desktop_dir().display().to_string(),
+                ]),
                 "weather_units" => {
-                    self.st.set.weather_units = if self.st.set.weather_units == "f" { "c" } else { "f" }.into();
+                    self.st.set.weather_units = if self.st.set.weather_units == "f" {
+                        "c"
+                    } else {
+                        "f"
+                    }
+                    .into();
                     self.settings_changed();
                     self.weather_reset();
                 }
@@ -254,7 +301,10 @@ impl App {
                     self.set_saved = j;
                     // настройки — слой над окнами: редактор открылся бы под ними (#8)
                     self.close_modal();
-                    App::spawn(&["xdg-open".into(), crate::config::settings_path().display().to_string()]);
+                    App::spawn(&[
+                        "xdg-open".into(),
+                        crate::config::settings_path().display().to_string(),
+                    ]);
                 }
                 _ => {}
             },
@@ -275,7 +325,11 @@ impl App {
                     None if m == "tasks" => s.bar_center.push(m),
                     None if matches!(m.as_str(), "launcher" | "workspaces") => s.bar_left.push(m),
                     None => {
-                        let at = s.bar_right.iter().position(|x| x == "settings" || x == "power").unwrap_or(s.bar_right.len());
+                        let at = s
+                            .bar_right
+                            .iter()
+                            .position(|x| x == "settings" || x == "power")
+                            .unwrap_or(s.bar_right.len());
                         s.bar_right.insert(at, m);
                     }
                 }
@@ -296,7 +350,11 @@ impl App {
             }
             Act::SBarAdd(si) => {
                 self.st.bar_ed.gear = None;
-                self.st.bar_ed.add = if self.st.bar_ed.add == Some(*si) { None } else { Some(*si) };
+                self.st.bar_ed.add = if self.st.bar_ed.add == Some(*si) {
+                    None
+                } else {
+                    Some(*si)
+                };
             }
             Act::SBarClose => {
                 self.st.bar_ed.add = None;
@@ -370,6 +428,10 @@ impl App {
             }
             Act::SField(k) => {
                 self.st.field_focus = Some(k);
+                if *k == "shot_path" && self.st.shot_path_field.text.is_empty() {
+                    let p = self.st.set.shot_path.clone();
+                    self.st.shot_path_field.set(&p);
+                }
                 if *k == "wh_dir" && self.st.wh_dir_field.text.is_empty() {
                     let p = self.st.set.wallhaven_dir.clone();
                     self.st.wh_dir_field.set(&p);

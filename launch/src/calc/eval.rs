@@ -34,7 +34,13 @@ pub struct Used {
 
 pub fn eval(src: &str) -> Result<(f64, Used), String> {
     let tokens = lex(src)?;
-    let mut p = Parser { t: tokens, i: 0, used: Used::default(), arg_depth: 0, src };
+    let mut p = Parser {
+        t: tokens,
+        i: 0,
+        used: Used::default(),
+        arg_depth: 0,
+        src,
+    };
     let v = p.expr(0)?;
     if p.i < p.t.len() {
         return Err(format!("unexpected {:?}", p.t[p.i].tok));
@@ -63,7 +69,8 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
                     j += 1;
                 }
                 let digits: String = src[i + 2..j].chars().filter(|c| *c != '_').collect();
-                let v = u64::from_str_radix(&digits, radix).map_err(|_| format!("bad number {}", &src[i..j]))?;
+                let v = u64::from_str_radix(&digits, radix)
+                    .map_err(|_| format!("bad number {}", &src[i..j]))?;
                 push(&mut out, Tok::Num(v as f64), j);
                 i = j;
             }
@@ -86,7 +93,9 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
                     }
                 }
                 let text: String = src[i..j].chars().filter(|c| *c != '_').collect();
-                let v: f64 = text.parse().map_err(|_| format!("bad number {}", &src[i..j]))?;
+                let v: f64 = text
+                    .parse()
+                    .map_err(|_| format!("bad number {}", &src[i..j]))?;
                 push(&mut out, Tok::Num(v), j);
                 i = j;
             }
@@ -147,7 +156,9 @@ struct Parser<'a> {
     src: &'a str,
 }
 
-const MULTI_ARG: &[&str] = &["min", "max", "pow", "atan2", "gcd", "lcm", "hypot", "root", "log"];
+const MULTI_ARG: &[&str] = &[
+    "min", "max", "pow", "atan2", "gcd", "lcm", "hypot", "root", "log",
+];
 
 impl Parser<'_> {
     fn peek(&self) -> Option<&Tok> {
@@ -180,7 +191,9 @@ impl Parser<'_> {
         let mut lhs = self.prefix()?;
         loop {
             lhs = self.postfix(lhs);
-            let Some((op, lbp, rbp)) = self.infix() else { break };
+            let Some((op, lbp, rbp)) = self.infix() else {
+                break;
+            };
             if lbp < min_bp {
                 break;
             }
@@ -190,7 +203,9 @@ impl Parser<'_> {
             }
             // Spotlight percent: in `a + b%` and `a - b%` the percent is of `a`.
             if (op == '+' || op == '-') && self.percent_operand() {
-                let Some(Tok::Num(b)) = self.next() else { unreachable!("checked by percent_operand") };
+                let Some(Tok::Num(b)) = self.next() else {
+                    unreachable!("checked by percent_operand")
+                };
                 self.next(); // %
                 let part = lhs * b / 100.0;
                 lhs = if op == '+' { lhs + part } else { lhs - part };
@@ -219,7 +234,10 @@ impl Parser<'_> {
     fn percent_operand(&self) -> bool {
         matches!(self.t.get(self.i).map(|t| &t.tok), Some(Tok::Num(_)))
             && matches!(self.t.get(self.i + 1).map(|t| &t.tok), Some(Tok::Op('%')))
-            && !matches!(self.t.get(self.i + 2).map(|t| &t.tok), Some(Tok::Op('*' | '/' | '^')) | Some(Tok::Num(_)) | Some(Tok::LParen))
+            && !matches!(
+                self.t.get(self.i + 2).map(|t| &t.tok),
+                Some(Tok::Op('*' | '/' | '^')) | Some(Tok::Num(_)) | Some(Tok::LParen)
+            )
     }
 
     fn postfix(&mut self, mut v: f64) -> f64 {
@@ -279,7 +297,13 @@ impl Parser<'_> {
         if self.arg_depth > 0 || v.fract() != 0.0 {
             return v;
         }
-        let (Some(num), Some(comma), Some(frac)) = (self.t.get(start), self.t.get(self.i), self.t.get(self.i + 1)) else { return v };
+        let (Some(num), Some(comma), Some(frac)) = (
+            self.t.get(start),
+            self.t.get(self.i),
+            self.t.get(self.i + 1),
+        ) else {
+            return v;
+        };
         if comma.tok != Tok::Comma || comma.start != num.end || frac.start != comma.end {
             return v;
         }
@@ -306,7 +330,13 @@ impl Parser<'_> {
             "abs" => |a| Some(a[0].abs()),
             "exp" => |a| Some(a[0].exp()),
             "ln" => |a| Some(a[0].ln()),
-            "log" | "lg" | "log10" => |a| Some(if a.len() == 2 { a[1].log(a[0]) } else { a[0].log10() }),
+            "log" | "lg" | "log10" => |a| {
+                Some(if a.len() == 2 {
+                    a[1].log(a[0])
+                } else {
+                    a[0].log10()
+                })
+            },
             "log2" => |a| Some(a[0].log2()),
             "sin" => |a| Some(a[0].sin()),
             "cos" => |a| Some(a[0].cos()),
@@ -349,7 +379,11 @@ impl Parser<'_> {
             self.arg_depth = saved;
             match self.next() {
                 Some(Tok::RParen) | None => {}
-                other => return Err(format!("expected ) after the arguments of {name}, got {other:?}")),
+                other => {
+                    return Err(format!(
+                        "expected ) after the arguments of {name}, got {other:?}"
+                    ));
+                }
             }
             args
         } else {
@@ -416,7 +450,10 @@ mod tests {
 
     #[test]
     fn functions_and_constants() {
-        assert!(close(v("sqrt(2)*(3+sin(pi/4))"), 2f64.sqrt() * (3.0 + (PI / 4.0).sin())));
+        assert!(close(
+            v("sqrt(2)*(3+sin(pi/4))"),
+            2f64.sqrt() * (3.0 + (PI / 4.0).sin())
+        ));
         assert!(close(v("sin(30°)"), 0.5));
         assert!(close(v("sin 30°"), 0.5));
         assert!(close(v("cos(pi)"), -1.0));
@@ -445,8 +482,16 @@ mod tests {
     fn decimal_comma() {
         assert_eq!(v("2,5*4"), 10.0);
         assert_eq!(v("0,1+0,2"), 0.30000000000000004);
-        assert_eq!(v("max(1,5)"), 5.0, "a separator inside multi-argument functions");
-        assert_eq!(v("sqrt(6,25)"), 2.5, "single-argument functions keep the decimal comma");
+        assert_eq!(
+            v("max(1,5)"),
+            5.0,
+            "a separator inside multi-argument functions"
+        );
+        assert_eq!(
+            v("sqrt(6,25)"),
+            2.5,
+            "single-argument functions keep the decimal comma"
+        );
     }
 
     #[test]
@@ -467,7 +512,11 @@ mod tests {
         assert!(eval("foo(2)").is_err());
         assert!(eval("2 $ 3").is_err());
         assert!(eval("pow(2)").is_err());
-        assert_eq!(v("(1+2"), 3.0, "a missing closing paren is forgiven while typing");
+        assert_eq!(
+            v("(1+2"),
+            3.0,
+            "a missing closing paren is forgiven while typing"
+        );
     }
 
     #[test]

@@ -73,7 +73,13 @@ pub struct Core {
 
 impl Core {
     pub fn new() -> Self {
-        Core { cfg: Cfg::default(), active: false, status: HashMap::new(), stack: Vec::new(), timers: Vec::new() }
+        Core {
+            cfg: Cfg::default(),
+            active: false,
+            status: HashMap::new(),
+            stack: Vec::new(),
+            timers: Vec::new(),
+        }
     }
 
     /// перестал работать (выключили, имя ушло) — стек и таймеры забыты
@@ -102,7 +108,13 @@ impl Core {
         self.resume_next(call);
     }
 
-    pub fn changed(&mut self, name: &str, st: Status, now: Instant, call: &mut impl FnMut(&str, &str) -> bool) {
+    pub fn changed(
+        &mut self,
+        name: &str,
+        st: Status,
+        now: Instant,
+        call: &mut impl FnMut(&str, &str) -> bool,
+    ) {
         let old = self.status.insert(name.to_string(), st);
         // статус приходит с каждой сменой метаданных, а свои Play/Pause уже записаны — только переходы
         if old == Some(st) {
@@ -125,7 +137,12 @@ impl Core {
 
     /// подошедшие таймеры: тот так и не заиграл — продолжить прошлого
     pub fn tick(&mut self, now: Instant, call: &mut impl FnMut(&str, &str) -> bool) {
-        let due: Vec<String> = self.timers.iter().filter(|t| t.0 <= now).map(|t| t.1.clone()).collect();
+        let due: Vec<String> = self
+            .timers
+            .iter()
+            .filter(|t| t.0 <= now)
+            .map(|t| t.1.clone())
+            .collect();
         self.timers.retain(|t| t.0 > now);
         for name in due {
             if self.status.get(&name) == Some(&Status::Playing) {
@@ -142,7 +159,12 @@ impl Core {
         }
         self.stack.retain(|n| n != cur);
         self.timers.retain(|t| t.1 != cur);
-        let mut others: Vec<String> = self.status.iter().filter(|(n, s)| n.as_str() != cur && **s == Status::Playing).map(|(n, _)| n.clone()).collect();
+        let mut others: Vec<String> = self
+            .status
+            .iter()
+            .filter(|(n, s)| n.as_str() != cur && **s == Status::Playing)
+            .map(|(n, _)| n.clone())
+            .collect();
         others.sort();
         for name in others {
             if call(&name, "Pause") {
@@ -201,10 +223,16 @@ pub fn sync(cfg: Cfg, tx: &Sender<Msg>) {
     let s = TX.get_or_init(|| {
         let (s, r) = mpsc::channel();
         let tx = tx.clone();
-        std::thread::Builder::new().name("smartpause".into()).spawn(move || run(r, tx)).ok();
+        std::thread::Builder::new()
+            .name("smartpause".into())
+            .spawn(move || run(r, tx))
+            .ok();
         Mutex::new(s)
     });
-    let _ = s.lock().unwrap_or_else(|e| e.into_inner()).send(Ev::Cfg(cfg));
+    let _ = s
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .send(Ev::Cfg(cfg));
 }
 
 fn value_str<'a>(v: &'a zbus::zvariant::Value<'a>) -> Option<&'a str> {
@@ -221,7 +249,10 @@ fn run(rx: mpsc::Receiver<Ev>, ui: Sender<Msg>) {
     let report = |r: Run| {
         let _ = ui.send(Msg::SmartPause(r));
     };
-    let conn = match zbus::blocking::connection::Builder::session().map(|b| b.method_timeout(Duration::from_secs(2))).and_then(|b| b.build()) {
+    let conn = match zbus::blocking::connection::Builder::session()
+        .map(|b| b.method_timeout(Duration::from_secs(2)))
+        .and_then(|b| b.build())
+    {
         Ok(c) => c,
         Err(_) => {
             report(Run::NoBus);
@@ -261,7 +292,10 @@ fn run(rx: mpsc::Receiver<Ev>, ui: Sender<Msg>) {
         report(Run::NoBus);
         return;
     };
-    let (Ok(owners_it), Ok(props_it)) = (MessageIterator::for_match_rule(owners_rule, &conn, Some(64)), MessageIterator::for_match_rule(props_rule, &conn, Some(64))) else {
+    let (Ok(owners_it), Ok(props_it)) = (
+        MessageIterator::for_match_rule(owners_rule, &conn, Some(64)),
+        MessageIterator::for_match_rule(props_rule, &conn, Some(64)),
+    ) else {
         report(Run::NoBus);
         return;
     };
@@ -288,12 +322,22 @@ fn run(rx: mpsc::Receiver<Ev>, ui: Sender<Msg>) {
                 for m in props_it.flatten() {
                     let h = m.header();
                     let Some(sender) = h.sender() else { continue };
-                    let Ok((iface, changed, _)) = m.body().deserialize::<(String, HashMap<String, zbus::zvariant::OwnedValue>, Vec<String>)>() else { continue };
+                    let Ok((iface, changed, _)) = m.body().deserialize::<(
+                        String,
+                        HashMap<String, zbus::zvariant::OwnedValue>,
+                        Vec<String>,
+                    )>() else {
+                        continue;
+                    };
                     if iface != PLAYER_IFACE {
                         continue;
                     }
-                    let Some(st) = changed.get("PlaybackStatus").and_then(|v| value_str(v)) else { continue };
-                    if t.send(Ev::Status(sender.to_string(), Status::parse(st))).is_err() {
+                    let Some(st) = changed.get("PlaybackStatus").and_then(|v| value_str(v)) else {
+                        continue;
+                    };
+                    if t.send(Ev::Status(sender.to_string(), Status::parse(st)))
+                        .is_err()
+                    {
                         return;
                     }
                 }
@@ -306,9 +350,18 @@ fn run(rx: mpsc::Receiver<Ev>, ui: Sender<Msg>) {
     // полное имя → уникальное имя владельца
     let mut owners: HashMap<String, String> = HashMap::new();
     let mut want = false;
-    let mut call = |name: &str, method: &str| conn.call_method(Some(name), MPRIS_PATH, Some(PLAYER_IFACE), method, &()).is_ok();
+    let mut call = |name: &str, method: &str| {
+        conn.call_method(Some(name), MPRIS_PATH, Some(PLAYER_IFACE), method, &())
+            .is_ok()
+    };
     let fetch = |name: &str| -> Status {
-        let Ok(reply) = conn.call_method(Some(name), MPRIS_PATH, Some(PROPS_IFACE), "Get", &(PLAYER_IFACE, "PlaybackStatus")) else {
+        let Ok(reply) = conn.call_method(
+            Some(name),
+            MPRIS_PATH,
+            Some(PROPS_IFACE),
+            "Get",
+            &(PLAYER_IFACE, "PlaybackStatus"),
+        ) else {
             return Status::Stopped;
         };
         match reply.body().deserialize::<zbus::zvariant::OwnedValue>() {
@@ -323,7 +376,9 @@ fn run(rx: mpsc::Receiver<Ev>, ui: Sender<Msg>) {
             if !n.starts_with(MPRIS) || IGNORED.contains(&n.as_str()) {
                 continue;
             }
-            let Ok(bn) = zbus::names::BusName::try_from(n.as_str()) else { continue };
+            let Ok(bn) = zbus::names::BusName::try_from(n.as_str()) else {
+                continue;
+            };
             if let Ok(o) = p.get_name_owner(bn) {
                 owners.insert(n.clone(), o.to_string());
                 let st = fetch(&n);
@@ -334,7 +389,10 @@ fn run(rx: mpsc::Receiver<Ev>, ui: Sender<Msg>) {
     // взять имя: наше — работаем; занято — ждём событий и пробуем снова
     let try_own = |core: &mut Core| -> Run {
         let r = conn.request_name_with_flags(OWN_NAME, RequestNameFlags::DoNotQueue.into());
-        let ok = matches!(r, Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner));
+        let ok = matches!(
+            r,
+            Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner)
+        );
         core.set_active(ok);
         if ok {
             Run::On
@@ -389,7 +447,11 @@ fn run(rx: mpsc::Receiver<Ev>, ui: Sender<Msg>) {
                 }
             }
             Ev::Status(sender, st) => {
-                let names: Vec<String> = owners.iter().filter(|(_, o)| **o == sender).map(|(n, _)| n.clone()).collect();
+                let names: Vec<String> = owners
+                    .iter()
+                    .filter(|(_, o)| **o == sender)
+                    .map(|(n, _)| n.clone())
+                    .collect();
                 for n in names {
                     core.changed(&n, st, Instant::now(), &mut call);
                 }
@@ -414,7 +476,10 @@ mod tests {
 
     fn core() -> Core {
         let mut c = Core::new();
-        c.cfg = Cfg { on: true, delay: Duration::from_millis(600) };
+        c.cfg = Cfg {
+            on: true,
+            delay: Duration::from_millis(600),
+        };
         c.set_active(true);
         c
     }
@@ -454,7 +519,12 @@ mod tests {
         c.added("sp", Status::Playing, call!(f));
         c.added("ff", Status::Playing, call!(f));
         c.changed("ff", Status::Paused, t0, call!(f));
-        c.changed("ff", Status::Playing, t0 + Duration::from_millis(200), call!(f));
+        c.changed(
+            "ff",
+            Status::Playing,
+            t0 + Duration::from_millis(200),
+            call!(f),
+        );
         c.tick(t0 + Duration::from_secs(1), call!(f));
         assert_eq!(f.log, ["Pause sp"]);
     }

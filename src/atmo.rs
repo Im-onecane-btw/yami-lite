@@ -30,8 +30,17 @@ const Q: i32 = 4;
 /// обоями. Иначе при смене стола и в обзоре они ехали бы со столом, а обои стояли — объект двоится
 pub const WALL_NS: &str = "yami-wall";
 
-pub const MODES: &[(&str, &str)] = &[("off", "выкл"), ("always", "всегда"), ("weather", "по погоде")];
-pub const LIGHT_MODES: &[(&str, &str)] = &[("off", "выкл"), ("always", "всегда — свои оттенки"), ("time", "по времени суток"), ("weather", "по погоде и времени суток")];
+pub const MODES: &[(&str, &str)] = &[
+    ("off", "выкл"),
+    ("always", "всегда"),
+    ("weather", "по погоде"),
+];
+pub const LIGHT_MODES: &[(&str, &str)] = &[
+    ("off", "выкл"),
+    ("always", "всегда — свои оттенки"),
+    ("time", "по времени суток"),
+    ("weather", "по погоде и времени суток"),
+];
 
 // ── настройки ───────────────────────────────────────────────────────────────
 
@@ -55,7 +64,15 @@ pub struct Fog {
 
 impl Default for Fog {
     fn default() -> Self {
-        Fog { mode: "weather".into(), density: 0.5, wisps: true, wisp_h: 0.3, speed: 1.0, color: "default".into(), keep_obj: true }
+        Fog {
+            mode: "weather".into(),
+            density: 0.5,
+            wisps: true,
+            wisp_h: 0.3,
+            speed: 1.0,
+            color: "default".into(),
+            keep_obj: true,
+        }
     }
 }
 
@@ -82,7 +99,18 @@ pub struct Light {
 
 impl Default for Light {
     fn default() -> Self {
-        Light { mode: "weather".into(), strength: 0.7, night: 0.4, obj: 0.6, bg_dark: 0.45, bg_blue: 0.5, bg_warm: 0.0, obj_dark: 0.2, obj_blue: 0.2, obj_warm: 0.15 }
+        Light {
+            mode: "weather".into(),
+            strength: 0.7,
+            night: 0.4,
+            obj: 0.6,
+            bg_dark: 0.45,
+            bg_blue: 0.5,
+            bg_warm: 0.0,
+            obj_dark: 0.2,
+            obj_blue: 0.2,
+            obj_warm: 0.15,
+        }
     }
 }
 
@@ -112,7 +140,14 @@ pub fn clamp(s: &mut Settings) {
     l.strength = l.strength.clamp(0.0, 1.0);
     l.night = l.night.clamp(0.0, 0.8);
     l.obj = l.obj.clamp(0.0, 1.0);
-    for v in [&mut l.bg_dark, &mut l.bg_blue, &mut l.bg_warm, &mut l.obj_dark, &mut l.obj_blue, &mut l.obj_warm] {
+    for v in [
+        &mut l.bg_dark,
+        &mut l.bg_blue,
+        &mut l.bg_warm,
+        &mut l.obj_dark,
+        &mut l.obj_blue,
+        &mut l.obj_warm,
+    ] {
         *v = v.clamp(0.0, 1.0);
     }
 }
@@ -166,7 +201,10 @@ pub fn toggle(s: &mut Settings, key: &str) -> bool {
 }
 
 /// список «когда» вида id: варианты и текущий
-pub fn mode_opts(s: &Settings, id: &str) -> Option<(&'static [(&'static str, &'static str)], String)> {
+pub fn mode_opts(
+    s: &Settings,
+    id: &str,
+) -> Option<(&'static [(&'static str, &'static str)], String)> {
     Some(match id {
         "fog" => (MODES, s.fx_fog.mode.clone()),
         "light" => (LIGHT_MODES, s.fx_light.mode.clone()),
@@ -270,13 +308,19 @@ pub fn sun_elev(lat: f64, lon: f64, unix: f64) -> f64 {
 pub fn sun_now(st: &State) -> (f32, bool) {
     match place(st) {
         Some((lat, lon)) => {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
             (sun_elev(lat, lon, now) as f32, true)
         }
         None => {
             let t = yami_px::time::local_now();
             let h = t.hour as f32 + t.min as f32 / 60.0;
-            (50.0 * ((h - 6.0) / 12.0 * std::f32::consts::PI).sin(), false)
+            (
+                50.0 * ((h - 6.0) / 12.0 * std::f32::consts::PI).sin(),
+                false,
+            )
         }
     }
 }
@@ -289,11 +333,19 @@ fn night_w(elev: f32) -> f32 {
 pub type Rgb = [f32; 3];
 
 fn rgb(c: u32) -> Rgb {
-    [((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0]
+    [
+        ((c >> 16) & 255) as f32 / 255.0,
+        ((c >> 8) & 255) as f32 / 255.0,
+        (c & 255) as f32 / 255.0,
+    ]
 }
 
 fn mix(a: Rgb, b: Rgb, k: f32) -> Rgb {
-    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+    [
+        a[0] + (b[0] - a[0]) * k,
+        a[1] + (b[1] - a[1]) * k,
+        a[2] + (b[2] - a[2]) * k,
+    ]
 }
 
 /// слой: цвет (не умноженный) и непрозрачность
@@ -304,7 +356,10 @@ struct Tint {
 }
 
 impl Tint {
-    const NONE: Tint = Tint { c: [0.0; 3], a: 0.0 };
+    const NONE: Tint = Tint {
+        c: [0.0; 3],
+        a: 0.0,
+    };
     /// self, а поверх — top: одним слоем
     fn under(self, top: Tint) -> Tint {
         let a = 1.0 - (1.0 - self.a) * (1.0 - top.a);
@@ -312,12 +367,18 @@ impl Tint {
             return Tint::NONE;
         }
         let k = |i: usize| (self.c[i] * self.a * (1.0 - top.a) + top.c[i] * top.a) / a;
-        Tint { c: [k(0), k(1), k(2)], a }
+        Tint {
+            c: [k(0), k(1), k(2)],
+            a,
+        }
     }
 
     /// слабее в k раз (0–1)
     fn scale(self, k: f32) -> Tint {
-        Tint { c: self.c, a: self.a * k }
+        Tint {
+            c: self.c,
+            a: self.a * k,
+        }
     }
 
     /// между self и b на k (по умноженным на альфу цветам)
@@ -327,27 +388,54 @@ impl Tint {
             return Tint::NONE;
         }
         let c = |i: usize| (self.c[i] * self.a * (1.0 - k) + b.c[i] * b.a * k) / a;
-        Tint { c: [c(0), c(1), c(2)], a }
+        Tint {
+            c: [c(0), c(1), c(2)],
+            a,
+        }
     }
 }
 
 /// свой оттенок: затемнение (почти чёрный с синим), поверх синева и желтизна
 fn own_tint(dark: f32, blue: f32, warm: f32) -> Tint {
-    Tint { c: rgb(0x04060c), a: dark * 0.85 }.under(Tint { c: rgb(0x2a48c8), a: blue * 0.38 }).under(Tint { c: rgb(0xffa040), a: warm * 0.32 })
+    Tint {
+        c: rgb(0x04060c),
+        a: dark * 0.85,
+    }
+    .under(Tint {
+        c: rgb(0x2a48c8),
+        a: blue * 0.38,
+    })
+    .under(Tint {
+        c: rgb(0xffa040),
+        a: warm * 0.32,
+    })
 }
 
 /// оттенок времени суток по высоте солнца: ночь — тёмно-синяя, сумерки — сиреневые, золотой час
 fn sky_tint(elev: f32, night: f32) -> Tint {
-    let keys: [(f32, u32, f32); 6] = [(-12.0, 0x0a1230, night), (-6.0, 0x1c1a48, night * 0.85), (-2.0, 0x6a4486, 0.16 + night * 0.25), (1.5, 0xff7040, 0.2), (8.0, 0xffa850, 0.11), (18.0, 0xffe0a0, 0.0)];
+    let keys: [(f32, u32, f32); 6] = [
+        (-12.0, 0x0a1230, night),
+        (-6.0, 0x1c1a48, night * 0.85),
+        (-2.0, 0x6a4486, 0.16 + night * 0.25),
+        (1.5, 0xff7040, 0.2),
+        (8.0, 0xffa850, 0.11),
+        (18.0, 0xffe0a0, 0.0),
+    ];
     if elev <= keys[0].0 {
-        return Tint { c: rgb(keys[0].1), a: keys[0].2 };
+        return Tint {
+            c: rgb(keys[0].1),
+            a: keys[0].2,
+        };
     }
     for w in keys.windows(2) {
         let (e0, c0, a0) = w[0];
         let (e1, c1, a1) = w[1];
         if elev < e1 {
             let k = (elev - e0) / (e1 - e0);
-            return Tint { c: mix(rgb(c0), rgb(c1), k), a: a0 + (a1 - a0) * k };
+            return Tint {
+                c: mix(rgb(c0), rgb(c1), k),
+                a: a0 + (a1 - a0) * k,
+            };
         }
     }
     Tint::NONE
@@ -381,7 +469,10 @@ fn light_tints(st: &State, elev: f32) -> (Tint, Tint) {
         // день и сумерки — по солнцу, ночь — свои оттенки
         let nw = night_w(elev);
         let sky = sky_tint(elev, l.night);
-        let (mut bg, mut ob) = (sky.lerp(bg_own, nw), sky.scale(1.0 - l.obj).lerp(obj_own, nw));
+        let (mut bg, mut ob) = (
+            sky.lerp(bg_own, nw),
+            sky.scale(1.0 - l.obj).lerp(obj_own, nw),
+        );
         if l.mode == "weather" {
             if let Some(c) = code(st) {
                 let w = weather_tint(c, 1.0 - nw);
@@ -435,7 +526,9 @@ fn vnoise(x: f32, y: f32) -> f32 {
 }
 
 fn fbm(x: f32, y: f32) -> f32 {
-    vnoise(x, y) * 0.62 + vnoise(x * 2.03 + 17.1, y * 2.03 + 3.7) * 0.28 + vnoise(x * 4.1 + 5.3, y * 4.1 + 11.9) * 0.10
+    vnoise(x, y) * 0.62
+        + vnoise(x * 2.03 + 17.1, y * 2.03 + 3.7) * 0.28
+        + vnoise(x * 4.1 + 5.3, y * 4.1 + 11.9) * 0.10
 }
 
 fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
@@ -482,7 +575,13 @@ impl Atmo {
 fn sample(st: &State, w: i32, h: i32) -> Out {
     let (bw, bh) = ((w + Q - 1) / Q, (h + Q - 1) / Q);
     let n = (bw * bh) as usize;
-    let mut o = Out { bw, bh, depth: vec![0; n], mask: vec![0; n], ..Default::default() };
+    let mut o = Out {
+        bw,
+        bh,
+        depth: vec![0; n],
+        mask: vec![0; n],
+        ..Default::default()
+    };
     let map = crate::cutout::ScreenMap::new(st, w, h);
     let cut = st.cut.data.as_ref();
     for y in 0..bh {
@@ -511,7 +610,15 @@ fn sample(st: &State, w: i32, h: i32) -> Out {
 /// всё, от чего зависит неподвижная картинка: сменилось — перерисовать
 fn scene_key(st: &State, elev: f32) -> String {
     let (f, l) = (&st.set.fx_fog, &st.set.fx_light);
-    format!("{:?}|{:?}|{:.2}|{}|{:x}|{:.1}", f, l, fog_k(st), code(st).unwrap_or(-1), st.t.red.0, (elev * 4.0).round() / 4.0)
+    format!(
+        "{:?}|{:?}|{:.2}|{}|{:x}|{:.1}",
+        f,
+        l,
+        fog_k(st),
+        code(st).unwrap_or(-1),
+        st.t.red.0,
+        (elev * 4.0).round() / 4.0
+    )
 }
 
 /// один кадр атмосферы в буфер bw×bh (ARGB, умноженный на альфу)
@@ -539,7 +646,11 @@ fn render(st: &State, o: &Out, h: i32, t: f32, px: &mut [u32]) {
     for y in 0..o.bh {
         let sy = (y as f32 + 0.5) * q;
         let yy = sy / h as f32;
-        let band = if wisps { smooth(band0, 1.0 - f.wisp_h * 0.25, yy) } else { 0.0 };
+        let band = if wisps {
+            smooth(band0, 1.0 - f.wisp_h * 0.25, yy)
+        } else {
+            0.0
+        };
         for x in 0..o.bw {
             let i = (y * o.bw + x) as usize;
             let sx = (x as f32 + 0.5) * q;
@@ -573,7 +684,14 @@ fn render(st: &State, o: &Out, h: i32, t: f32, px: &mut [u32]) {
                 }
             }
             let a = (out[3] * 255.0).round() as u32;
-            px[i] = if a == 0 { 0 } else { a << 24 | ((out[0] * 255.0) as u32).min(a) << 16 | ((out[1] * 255.0) as u32).min(a) << 8 | ((out[2] * 255.0) as u32).min(a) };
+            px[i] = if a == 0 {
+                0
+            } else {
+                a << 24
+                    | ((out[0] * 255.0) as u32).min(a) << 16
+                    | ((out[1] * 255.0) as u32).min(a) << 8
+                    | ((out[2] * 255.0) as u32).min(a)
+            };
         }
     }
 }
@@ -598,7 +716,17 @@ impl App {
             if self.find_on(&SKind::Atmo, &out).is_some() {
                 continue;
             }
-            let id = self.mk(SKind::Atmo, &out, Layer::Background, WALL_NS, Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
+            let id = self.mk(
+                SKind::Atmo,
+                &out,
+                Layer::Background,
+                WALL_NS,
+                Anchor::all(),
+                (0, 0),
+                (0, 0, 0, 0),
+                -1,
+                KeyboardInteractivity::None,
+            );
             if let Some(s) = self.surfs.get_mut(&id) {
                 if let Ok(r) = Region::new(&self.compositor) {
                     s.layer.wl_surface().set_input_region(Some(r.wl_region()));
@@ -617,10 +745,13 @@ impl App {
         if self.st.atmo.timer.is_none() {
             let t = self
                 .handle
-                .insert_source(Timer::from_duration(Duration::from_millis(50)), |_, _, app: &mut App| {
-                    let next = app.atmo_frame();
-                    TimeoutAction::ToDuration(next)
-                })
+                .insert_source(
+                    Timer::from_duration(Duration::from_millis(50)),
+                    |_, _, app: &mut App| {
+                        let next = app.atmo_frame();
+                        TimeoutAction::ToDuration(next)
+                    },
+                )
                 .ok();
             self.st.atmo.timer = t;
         }
@@ -632,7 +763,9 @@ impl App {
         }
         let now = Instant::now();
         let mut a = std::mem::take(&mut self.st.atmo);
-        let dt = a.at.map_or(0.0, |p| now.duration_since(p).as_secs_f32()).min(0.5);
+        let dt =
+            a.at.map_or(0.0, |p| now.duration_since(p).as_secs_f32())
+                .min(0.5);
         a.at = Some(now);
         let anim = animated(&self.st);
         let elev = sun_now(&self.st).0;
@@ -640,7 +773,9 @@ impl App {
         let mut active = false;
         let mut relight = false;
         for id in self.find(&SKind::Atmo) {
-            let Some(s) = self.surfs.get(&id) else { continue };
+            let Some(s) = self.surfs.get(&id) else {
+                continue;
+            };
             if !s.configured || s.w <= 0 || s.h <= 0 {
                 continue;
             }
@@ -649,7 +784,13 @@ impl App {
                 continue;
             }
             active |= anim;
-            let okey = (self.st.cut.job, self.st.wall_stamp, w, h, self.st.set.wall_fit.clone());
+            let okey = (
+                self.st.cut.job,
+                self.st.wall_stamp,
+                w,
+                h,
+                self.st.set.wall_fit.clone(),
+            );
             let fresh = a.outs.get(&out).is_none_or(|o| o.key != okey);
             if fresh {
                 let mut o = sample(&self.st, w, h);
@@ -660,7 +801,8 @@ impl App {
                 continue;
             }
             // та же сцена, движутся только клочья: композитору — лишь их полоса внизу
-            let band = (anim && !fresh && a.drawn.get(&id) == Some(&key)).then(|| 1.0 - self.st.set.fx_fog.wisp_h);
+            let band = (anim && !fresh && a.drawn.get(&id) == Some(&key))
+                .then(|| 1.0 - self.st.set.fx_fog.wisp_h);
             if self.atmo_draw(&mut a, id, band) {
                 // свет сменился: слой объекта тонируется сам — и его заново
                 if a.drawn.insert(id, key.clone()).is_none_or(|k| k != key) {
@@ -687,27 +829,44 @@ impl App {
     /// кадр в свободный буфер; false — оба буфера заняты
     /// band — доля высоты, ниже которой что-то сменилось (None — весь кадр)
     fn atmo_draw(&mut self, a: &mut Atmo, id: u32, band: Option<f32>) -> bool {
-        let Some(s) = self.surfs.get_mut(&id) else { return false };
-        let Some(o) = a.outs.get(&s.output) else { return false };
+        let Some(s) = self.surfs.get_mut(&id) else {
+            return false;
+        };
+        let Some(o) = a.outs.get(&s.output) else {
+            return false;
+        };
         let (bw, bh) = (o.bw, o.bh);
-        let bufs = a.bufs.entry(id).or_insert(ABufs { size: (0, 0), list: vec![] });
+        let bufs = a.bufs.entry(id).or_insert(ABufs {
+            size: (0, 0),
+            list: vec![],
+        });
         if bufs.size != (bw, bh) || s.pool.is_none() {
             bufs.list.clear();
             bufs.size = (bw, bh);
             let need = (bw * bh * 4) as usize;
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
-            let Some(pool) = s.pool.as_mut() else { return false };
+            let Some(pool) = s.pool.as_mut() else {
+                return false;
+            };
             for _ in 0..2 {
                 if let Ok((b, _)) = pool.create_buffer(bw, bh, bw * 4, wl_shm::Format::Argb8888) {
                     bufs.list.push(b);
                 }
             }
         }
-        let Some(pool) = s.pool.as_mut() else { return false };
-        let Some(i) = (0..bufs.list.len()).find(|&i| bufs.list[i].canvas(pool).is_some()) else { return false };
+        let Some(pool) = s.pool.as_mut() else {
+            return false;
+        };
+        let Some(i) = (0..bufs.list.len()).find(|&i| bufs.list[i].canvas(pool).is_some()) else {
+            return false;
+        };
         let b = &mut bufs.list[i];
-        let Some(bytes) = b.canvas(pool) else { return false };
-        let px: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(bytes.as_mut_ptr() as *mut u32, bytes.len() / 4) };
+        let Some(bytes) = b.canvas(pool) else {
+            return false;
+        };
+        let px: &mut [u32] = unsafe {
+            std::slice::from_raw_parts_mut(bytes.as_mut_ptr() as *mut u32, bytes.len() / 4)
+        };
         render(&self.st, o, s.h, a.t, px);
         let surf = s.layer.wl_surface().clone();
         let y0 = band.map_or(0, |b| ((b * bh as f32).floor() as i32 - 1).clamp(0, bh));
@@ -736,26 +895,82 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
     let t = ui.t;
     let half = (b.w - 20) / 2;
     let (lx, rx) = (b.x, b.x + half + 20);
-    let name = |l: &[(&'static str, &'static str)], v: &str| crate::i18n::tr(l.iter().find(|x| x.0 == v).map(|x| x.1).unwrap_or(l[0].1));
-    let line = |ui: &mut Ui, y: i32, msg: &str, lit: bool| ui.text_in(crate::font::PX, R::new(b.x, y, b.w, 18), msg, if lit { t.text } else { t.text_faint });
+    let name = |l: &[(&'static str, &'static str)], v: &str| {
+        crate::i18n::tr(l.iter().find(|x| x.0 == v).map(|x| x.1).unwrap_or(l[0].1))
+    };
+    let line = |ui: &mut Ui, y: i32, msg: &str, lit: bool| {
+        ui.text_in(
+            crate::font::PX,
+            R::new(b.x, y, b.w, 18),
+            msg,
+            if lit { t.text } else { t.text_faint },
+        )
+    };
     match id {
         "fog" => {
             let f = &s.fx_fog;
             let mut y = crate::settings::title(ui, b.x, b.y, b.w, "туман");
             let k = fog_k(st);
-            let msg = if k > 0.0 { format!("{}: {}", crate::i18n::tr("сейчас"), pct(k)) } else { crate::i18n::tr("сейчас тумана нет").to_string() };
+            let msg = if k > 0.0 {
+                format!("{}: {}", crate::i18n::tr("сейчас"), pct(k))
+            } else {
+                crate::i18n::tr("сейчас тумана нет").to_string()
+            };
             line(ui, y, &msg, k > 0.0);
             y += 26;
-            opt_btn(ui, R::new(lx, y, half, 26), "когда", name(MODES, &f.mode), Act::Drop("fog.mode"));
+            opt_btn(
+                ui,
+                R::new(lx, y, half, 26),
+                "когда",
+                name(MODES, &f.mode),
+                Act::Drop("fog.mode"),
+            );
             y += 38;
-            ui.slider(R::new(lx, y, half, 40), "густота", (f.density - 0.1) / 0.9, &pct(f.density), 18, Act::SSlider("fog.density", 0.1, 1.0, 18));
-            ui.slider(R::new(rx, y, half, 40), "скорость клочьев", (f.speed - 0.2) / 2.8, &format!("×{:.1}", f.speed), 28, Act::SSlider("fog.speed", 0.2, 3.0, 28));
+            ui.slider(
+                R::new(lx, y, half, 40),
+                "густота",
+                (f.density - 0.1) / 0.9,
+                &pct(f.density),
+                18,
+                Act::SSlider("fog.density", 0.1, 1.0, 18),
+            );
+            ui.slider(
+                R::new(rx, y, half, 40),
+                "скорость клочьев",
+                (f.speed - 0.2) / 2.8,
+                &format!("×{:.1}", f.speed),
+                28,
+                Act::SSlider("fog.speed", 0.2, 3.0, 28),
+            );
             y += 50;
-            ui.toggle(R::new(lx, y, half, 40), "клочья у земли", "медленно плывут понизу", f.wisps, Act::SBool("fog.wisps"));
-            ui.slider(R::new(rx, y, half, 40), "высота клочьев", (f.wisp_h - 0.1) / 0.5, &pct(f.wisp_h), 10, Act::SSlider("fog.wispH", 0.1, 0.6, 10));
+            ui.toggle(
+                R::new(lx, y, half, 40),
+                "клочья у земли",
+                "медленно плывут понизу",
+                f.wisps,
+                Act::SBool("fog.wisps"),
+            );
+            ui.slider(
+                R::new(rx, y, half, 40),
+                "высота клочьев",
+                (f.wisp_h - 0.1) / 0.5,
+                &pct(f.wisp_h),
+                10,
+                Act::SSlider("fog.wispH", 0.1, 0.6, 10),
+            );
             y += 50;
-            let sub = if st.cut.data.is_some() { "туман за объектом, сам объект не тонет" } else { "нужны найденные объекты (на «общем»); без них — гуще к верху" };
-            ui.toggle(R::new(b.x, y, b.w, 40), "объект остаётся чётким", sub, f.keep_obj, Act::SBool("fog.keepObj"));
+            let sub = if st.cut.data.is_some() {
+                "туман за объектом, сам объект не тонет"
+            } else {
+                "нужны найденные объекты (на «общем»); без них — гуще к верху"
+            };
+            ui.toggle(
+                R::new(b.x, y, b.w, 40),
+                "объект остаётся чётким",
+                sub,
+                f.keep_obj,
+                Act::SBool("fog.keepObj"),
+            );
             y += 50;
             crate::fxset::color_row(ui, st, R::new(b.x, y, b.w, b.h), id)
         }
@@ -764,30 +979,117 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             let mut y = crate::settings::title(ui, b.x, b.y, b.w, "свет");
             let (elev, known) = sun_now(st);
             let msg = if !known {
-                crate::i18n::tr("места нет (город погоды или координаты ночного света) — время суток по часам").to_string()
+                crate::i18n::tr(
+                    "места нет (город погоды или координаты ночного света) — время суток по часам",
+                )
+                .to_string()
             } else if elev >= 0.0 {
-                crate::tf!("солнце: {}° над горизонтом", "sun: {}° above the horizon", elev.round() as i32)
+                crate::tf!(
+                    "солнце: {}° над горизонтом",
+                    "sun: {}° above the horizon",
+                    elev.round() as i32
+                )
             } else {
-                crate::tf!("солнце: {}° под горизонтом", "sun: {}° below the horizon", (-elev).round() as i32)
+                crate::tf!(
+                    "солнце: {}° под горизонтом",
+                    "sun: {}° below the horizon",
+                    (-elev).round() as i32
+                )
             };
             line(ui, y, &msg, known);
             y += 26;
-            opt_btn(ui, R::new(lx, y, half, 26), "когда", name(LIGHT_MODES, &l.mode), Act::Drop("light.mode"));
+            opt_btn(
+                ui,
+                R::new(lx, y, half, 26),
+                "когда",
+                name(LIGHT_MODES, &l.mode),
+                Act::Drop("light.mode"),
+            );
             y += 38;
             let always = l.mode == "always";
-            ui.slider(R::new(lx, y, half, 40), "сила оттенков", l.strength, &pct(l.strength), 20, Act::SSlider("light.strength", 0.0, 1.0, 20));
+            ui.slider(
+                R::new(lx, y, half, 40),
+                "сила оттенков",
+                l.strength,
+                &pct(l.strength),
+                20,
+                Act::SSlider("light.strength", 0.0, 1.0, 20),
+            );
             if !always {
-                ui.slider(R::new(rx, y, half, 40), "днём объект меняется меньше", l.obj, &pct(l.obj), 20, Act::SSlider("light.obj", 0.0, 1.0, 20));
+                ui.slider(
+                    R::new(rx, y, half, 40),
+                    "днём объект меняется меньше",
+                    l.obj,
+                    &pct(l.obj),
+                    20,
+                    Act::SSlider("light.obj", 0.0, 1.0, 20),
+                );
             }
             y += 50;
-            y = crate::settings::title(ui, b.x, y + 6, b.w, if always { "свои оттенки" } else { "ночь — свои оттенки" });
-            ui.text_in(crate::font::PX, R::new(lx, y, half, 18), crate::i18n::tr("фон"), t.text_dim);
-            ui.text_in(crate::font::PX, R::new(rx, y, half, 18), crate::i18n::tr("объект"), t.text_dim);
+            y = crate::settings::title(
+                ui,
+                b.x,
+                y + 6,
+                b.w,
+                if always {
+                    "свои оттенки"
+                } else {
+                    "ночь — свои оттенки"
+                },
+            );
+            ui.text_in(
+                crate::font::PX,
+                R::new(lx, y, half, 18),
+                crate::i18n::tr("фон"),
+                t.text_dim,
+            );
+            ui.text_in(
+                crate::font::PX,
+                R::new(rx, y, half, 18),
+                crate::i18n::tr("объект"),
+                t.text_dim,
+            );
             y += 24;
-            let rows: [(&str, f32, f32, &'static str, &'static str); 3] = [("затемнение", l.bg_dark, l.obj_dark, "light.bgDark", "light.objDark"), ("синева", l.bg_blue, l.obj_blue, "light.bgBlue", "light.objBlue"), ("желтизна", l.bg_warm, l.obj_warm, "light.bgWarm", "light.objWarm")];
+            let rows: [(&str, f32, f32, &'static str, &'static str); 3] = [
+                (
+                    "затемнение",
+                    l.bg_dark,
+                    l.obj_dark,
+                    "light.bgDark",
+                    "light.objDark",
+                ),
+                (
+                    "синева",
+                    l.bg_blue,
+                    l.obj_blue,
+                    "light.bgBlue",
+                    "light.objBlue",
+                ),
+                (
+                    "желтизна",
+                    l.bg_warm,
+                    l.obj_warm,
+                    "light.bgWarm",
+                    "light.objWarm",
+                ),
+            ];
             for (label, bv, ov, bk, okk) in rows {
-                ui.slider(R::new(lx, y, half, 40), label, bv, &pct(bv), 20, Act::SSlider(bk, 0.0, 1.0, 20));
-                ui.slider(R::new(rx, y, half, 40), label, ov, &pct(ov), 20, Act::SSlider(okk, 0.0, 1.0, 20));
+                ui.slider(
+                    R::new(lx, y, half, 40),
+                    label,
+                    bv,
+                    &pct(bv),
+                    20,
+                    Act::SSlider(bk, 0.0, 1.0, 20),
+                );
+                ui.slider(
+                    R::new(rx, y, half, 40),
+                    label,
+                    ov,
+                    &pct(ov),
+                    20,
+                    Act::SSlider(okk, 0.0, 1.0, 20),
+                );
                 y += 50;
             }
             let msg = if always {
@@ -795,7 +1097,13 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             } else {
                 "днём — солнце тёплый, дождь холодный и темнее, снег бледно-голубой; закат и сумерки — по солнцу; ночью — свои оттенки"
             };
-            ui.wrap(crate::font::PX, R::new(b.x, y, b.w, 40), crate::i18n::tr(msg), t.text_faint, 2);
+            ui.wrap(
+                crate::font::PX,
+                R::new(b.x, y, b.w, 40),
+                crate::i18n::tr(msg),
+                t.text_faint,
+                2,
+            );
             y + 36
         }
     }

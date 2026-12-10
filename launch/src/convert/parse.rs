@@ -32,7 +32,19 @@ pub struct Parsed {
     pub pairs: Vec<(Thing, Vec<Thing>)>,
 }
 
-const FILLERS: &[&str] = &["сколько", "будет", "это", "how", "much", "many", "is", "what", "convert", "конвертируй", "конвертировать"];
+const FILLERS: &[&str] = &[
+    "сколько",
+    "будет",
+    "это",
+    "how",
+    "much",
+    "many",
+    "is",
+    "what",
+    "convert",
+    "конвертируй",
+    "конвертировать",
+];
 const CONNECTORS: &[&str] = &["в", "во", "на", "к", "to", "in", "into", "as"];
 
 pub struct Lookup<'a> {
@@ -71,7 +83,10 @@ impl Lookup<'_> {
             }
             if w.starts_with("градус")
                 && next == "по"
-                && let Some(u) = t.get(i + 2).and_then(|s| units::lookup(s)).filter(|u| u.cat == units::Cat::Temperature)
+                && let Some(u) = t
+                    .get(i + 2)
+                    .and_then(|s| units::lookup(s))
+                    .filter(|u| u.cat == units::Cat::Temperature)
             {
                 return Some((vec![Thing::Unit(u)], 3));
             }
@@ -84,7 +99,11 @@ impl Lookup<'_> {
 /// Splits into words: lowercase, numbers apart from letters and symbols ("100usd",
 /// "$100", "30°c" → "30 °c"), arrows as connectors, commas between targets as words.
 fn tokens(q: &str) -> Vec<String> {
-    let q = q.to_lowercase().replace("->", " в ").replace('→', " в ").replace('=', " в ");
+    let q = q
+        .to_lowercase()
+        .replace("->", " в ")
+        .replace('→', " в ")
+        .replace('=', " в ");
     let symbol = |c: char| "$€£¥₽₴₸₩₹₺₾֏฿₪₿Ξ".contains(c);
     let mut spaced = String::new();
     let mut prev: Option<char> = None;
@@ -96,7 +115,8 @@ fn tokens(q: &str) -> Vec<String> {
                 || symbol(c)
                 || symbol(p);
             // "2,5" stays one number; "rub," splits the comma off.
-            let comma_split = (c == ',' && !p.is_ascii_digit()) || (p == ',' && !c.is_ascii_digit());
+            let comma_split =
+                (c == ',' && !p.is_ascii_digit()) || (p == ',' && !c.is_ascii_digit());
             if boundary || comma_split {
                 spaced.push(' ');
             }
@@ -120,7 +140,11 @@ fn number(w: &str) -> Option<f64> {
     if !w.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
         return None;
     }
-    w.replace('_', "").replace(',', ".").parse().ok().filter(|v: &f64| v.is_finite())
+    w.replace('_', "")
+        .replace(',', ".")
+        .parse()
+        .ok()
+        .filter(|v: &f64| v.is_finite())
 }
 
 fn multiplier(w: &str) -> Option<f64> {
@@ -157,7 +181,10 @@ pub fn parse(q: &str, look: &Lookup) -> Option<Parsed> {
     let mut amount = number(t.get(i)?)?;
     i += 1;
     // Digit groups: "1 000 000".
-    while amount.fract() == 0.0 && t.get(i).is_some_and(|w| w.len() == 3 && w.bytes().all(|b| b.is_ascii_digit())) {
+    while amount.fract() == 0.0
+        && t.get(i)
+            .is_some_and(|w| w.len() == 3 && w.bytes().all(|b| b.is_ascii_digit()))
+    {
         amount = amount * 1000.0 + number(&t[i])?;
         i += 1;
     }
@@ -180,8 +207,13 @@ pub fn parse(q: &str, look: &Lookup) -> Option<Parsed> {
 
     // A second, smaller part of the same quantity: "6'2", "6 ft 2 in", "1 м 80 см",
     // "5 lb 3 oz". After feet a bare number is inches.
-    if let Some(big) = from.iter().find_map(|f| if let Thing::Unit(u) = f { Some(*u) } else { None })
-        && let Some(n) = t.get(i).and_then(|w| number(w))
+    if let Some(big) = from.iter().find_map(|f| {
+        if let Thing::Unit(u) = f {
+            Some(*u)
+        } else {
+            None
+        }
+    }) && let Some(n) = t.get(i).and_then(|w| number(w))
     {
         let small = look.read(&t, i + 1).and_then(|(things, k)| {
             things.into_iter().find_map(|x| match x {
@@ -227,7 +259,11 @@ pub fn parse(q: &str, look: &Lookup) -> Option<Parsed> {
     } else {
         from.into_iter()
             .filter_map(|f| {
-                let to: Vec<Thing> = targets.iter().copied().filter(|t| f.compatible(*t)).collect();
+                let to: Vec<Thing> = targets
+                    .iter()
+                    .copied()
+                    .filter(|t| f.compatible(*t))
+                    .collect();
                 (!to.is_empty()).then_some((f, to))
             })
             .collect()
@@ -240,7 +276,10 @@ mod tests {
     use super::*;
 
     fn look() -> Lookup<'static> {
-        Lookup { known_code: &|c| c == "SEK", yen: "JPY" }
+        Lookup {
+            known_code: &|c| c == "SEK",
+            yen: "JPY",
+        }
     }
 
     /// "100 USD -> RUB, EUR" style summary of a parse, for compact assertions.
@@ -250,7 +289,17 @@ mod tests {
             Thing::Cur(c) => (*c).to_owned(),
             Thing::Unit(u) => u.id.to_owned(),
         };
-        let pairs: Vec<String> = r.pairs.iter().map(|(f, to)| format!("{} -> {}", name(f), to.iter().map(name).collect::<Vec<_>>().join(","))).collect();
+        let pairs: Vec<String> = r
+            .pairs
+            .iter()
+            .map(|(f, to)| {
+                format!(
+                    "{} -> {}",
+                    name(f),
+                    to.iter().map(name).collect::<Vec<_>>().join(",")
+                )
+            })
+            .collect();
         Some(format!("{} {}", r.amount, pairs.join(" | ")))
     }
 
@@ -262,14 +311,26 @@ mod tests {
         assert_eq!(p("100 usd в eur").as_deref(), Some("100 USD -> EUR"));
         assert_eq!(p("100$ eur").as_deref(), Some("100 USD -> EUR"));
         assert_eq!(p("$100").as_deref(), Some("100 USD -> "));
-        assert_eq!(p("сколько будет 100 долларов в рублях").as_deref(), Some("100 USD -> RUB"));
-        assert_eq!(p("100 usd в rub, eur, kzt").as_deref(), Some("100 USD -> RUB,EUR,KZT"));
-        assert_eq!(p("100 usd в rub и eur").as_deref(), Some("100 USD -> RUB,EUR"));
+        assert_eq!(
+            p("сколько будет 100 долларов в рублях").as_deref(),
+            Some("100 USD -> RUB")
+        );
+        assert_eq!(
+            p("100 usd в rub, eur, kzt").as_deref(),
+            Some("100 USD -> RUB,EUR,KZT")
+        );
+        assert_eq!(
+            p("100 usd в rub и eur").as_deref(),
+            Some("100 USD -> RUB,EUR")
+        );
         assert_eq!(p("1к usd").as_deref(), Some("1000 USD -> "));
         assert_eq!(p("2,5 млн рублей").as_deref(), Some("2500000 RUB -> "));
         assert_eq!(p("1 000 рублей").as_deref(), Some("1000 RUB -> "));
         assert_eq!(p("100usd->rub").as_deref(), Some("100 USD -> RUB"));
-        assert_eq!(p("50 канадских долларов в рублях").as_deref(), Some("50 CAD -> RUB"));
+        assert_eq!(
+            p("50 канадских долларов в рублях").as_deref(),
+            Some("50 CAD -> RUB")
+        );
         assert_eq!(p("10 sek в eur").as_deref(), Some("10 SEK -> EUR"));
         assert_eq!(p("0.5 btc в usd").as_deref(), Some("0.5 BTC -> USD"));
         assert_eq!(p("¥500").as_deref(), Some("500 JPY -> "));
@@ -285,11 +346,22 @@ mod tests {
         assert_eq!(p("10 км").as_deref(), Some("10 km -> "));
         assert_eq!(p("30°C").as_deref(), Some("30 c -> "));
         assert_eq!(p("30 градусов").as_deref(), Some("30 c -> "));
-        assert_eq!(p("100 градусов по фаренгейту").as_deref(), Some("100 f -> "));
+        assert_eq!(
+            p("100 градусов по фаренгейту").as_deref(),
+            Some("100 f -> ")
+        );
         assert_eq!(p("6 ft").as_deref(), Some("6 ft -> "));
-        assert_eq!(p("10 in").as_deref(), Some("10 in -> "), "in right after the number is inches");
+        assert_eq!(
+            p("10 in").as_deref(),
+            Some("10 in -> "),
+            "in right after the number is inches"
+        );
         assert_eq!(p("12 fl oz в мл").as_deref(), Some("12 floz -> ml"));
-        assert_eq!(p("300 k").as_deref(), Some("300 k -> "), "k alone is kelvin");
+        assert_eq!(
+            p("300 k").as_deref(),
+            Some("300 k -> "),
+            "k alone is kelvin"
+        );
     }
 
     #[test]
@@ -303,15 +375,30 @@ mod tests {
         assert_eq!(ft("5'"), Some(5.0));
         assert_eq!(ft("1 м 80 см"), Some(1.8));
         assert_eq!(ft("5 lb 8 oz"), Some(5.5));
-        assert_eq!(p("6 фунтов 8 унций").as_deref(), Some("6.5 lb -> "), "the mass reading wins over money");
-        assert_eq!(p("6'2 в метры").as_deref(), Some("6.166666666666667 ft -> m"));
-        assert_eq!(p("5 km 3"), None, "a bare number only means inches after feet");
+        assert_eq!(
+            p("6 фунтов 8 унций").as_deref(),
+            Some("6.5 lb -> "),
+            "the mass reading wins over money"
+        );
+        assert_eq!(
+            p("6'2 в метры").as_deref(),
+            Some("6.166666666666667 ft -> m")
+        );
+        assert_eq!(
+            p("5 km 3"),
+            None,
+            "a bare number only means inches after feet"
+        );
         assert_eq!(p("100 usd 2"), None);
     }
 
     #[test]
     fn ambiguity() {
-        assert_eq!(p("100 фунтов").as_deref(), Some("100 GBP ->  | lb -> "), "both readings");
+        assert_eq!(
+            p("100 фунтов").as_deref(),
+            Some("100 GBP ->  | lb -> "),
+            "both readings"
+        );
         assert_eq!(p("100 фунтов в кг").as_deref(), Some("100 lb -> kg"));
         assert_eq!(p("100 usd в фунты").as_deref(), Some("100 USD -> GBP"));
         assert_eq!(p("100 usd в км"), None, "nothing compatible");
@@ -319,7 +406,17 @@ mod tests {
 
     #[test]
     fn not_conversions() {
-        for q in ["zen", "100", "firefox 2", "2+2", "привет in english", "100 usd в", "100 usd мир", "usd в rub", "5 км в кг"] {
+        for q in [
+            "zen",
+            "100",
+            "firefox 2",
+            "2+2",
+            "привет in english",
+            "100 usd в",
+            "100 usd мир",
+            "usd в rub",
+            "5 км в кг",
+        ] {
             assert_eq!(p(q), None, "{q}");
         }
     }

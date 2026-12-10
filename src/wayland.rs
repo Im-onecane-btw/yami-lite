@@ -6,8 +6,9 @@ use crate::app::*;
 
 use smithay_client_toolkit::{
     compositor::CompositorHandler,
-    delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat,
-    delegate_session_lock, delegate_shm, delegate_xdg_shell, delegate_xdg_window,
+    delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer,
+    delegate_registry, delegate_seat, delegate_session_lock, delegate_shm, delegate_xdg_shell,
+    delegate_xdg_window,
     output::{OutputHandler, OutputState},
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
@@ -16,7 +17,9 @@ use smithay_client_toolkit::{
         pointer::{PointerEvent, PointerHandler},
         Capability, SeatHandler, SeatState,
     },
-    session_lock::{SessionLock, SessionLockHandler, SessionLockSurface, SessionLockSurfaceConfigure},
+    session_lock::{
+        SessionLock, SessionLockHandler, SessionLockSurface, SessionLockSurfaceConfigure,
+    },
     shell::wlr_layer::{LayerShellHandler, LayerSurface, LayerSurfaceConfigure},
     shell::xdg::window::{Window, WindowConfigure, WindowHandler},
     shm::{Shm, ShmHandler},
@@ -25,18 +28,49 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface},
     Connection, Dispatch, QueueHandle,
 };
-use wayland_protocols::ext::background_effect::v1::client::{ext_background_effect_manager_v1, ext_background_effect_surface_v1};
-use wayland_protocols::ext::idle_notify::v1::client::{ext_idle_notification_v1, ext_idle_notifier_v1};
-use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1 as frac_mgr, wp_fractional_scale_v1 as frac};
-use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{zwp_keyboard_shortcuts_inhibit_manager_v1 as ksi_mgr, zwp_keyboard_shortcuts_inhibitor_v1 as ksi};
+use wayland_protocols::ext::background_effect::v1::client::{
+    ext_background_effect_manager_v1, ext_background_effect_surface_v1,
+};
+use wayland_protocols::ext::idle_notify::v1::client::{
+    ext_idle_notification_v1, ext_idle_notifier_v1,
+};
+use wayland_protocols::wp::fractional_scale::v1::client::{
+    wp_fractional_scale_manager_v1 as frac_mgr, wp_fractional_scale_v1 as frac,
+};
+use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
+    zwp_keyboard_shortcuts_inhibit_manager_v1 as ksi_mgr,
+    zwp_keyboard_shortcuts_inhibitor_v1 as ksi,
+};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 // ── обработчики Wayland ─────────────────────────────────────────────────────
 impl CompositorHandler for App {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &wl_surface::WlSurface, _: u32) {
-        let Some(sid) = self.surf_of(surface) else { return };
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+    fn frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        surface: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+        let Some(sid) = self.surf_of(surface) else {
+            return;
+        };
         if sid >= LOCK_BASE {
             self.mark(sid);
             return;
@@ -54,8 +88,22 @@ impl CompositorHandler for App {
             }
         }
     }
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for App {
@@ -75,12 +123,23 @@ impl OutputHandler for App {
 
 impl LayerShellHandler for App {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
-        let id = self.surfs.iter().find(|(_, s)| s.layer.is_layer(layer)).map(|(i, _)| *i);
+        let id = self
+            .surfs
+            .iter()
+            .find(|(_, s)| s.layer.is_layer(layer))
+            .map(|(i, _)| *i);
         if let Some(id) = id {
             self.destroy(id);
         }
     }
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface, c: LayerSurfaceConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        c: LayerSurfaceConfigure,
+        _: u32,
+    ) {
         if let Some(s) = self.surfs.values_mut().find(|s| s.layer.is_layer(layer)) {
             let (w, h) = c.new_size;
             if w > 0 {
@@ -100,14 +159,29 @@ impl LayerShellHandler for App {
 
 impl WindowHandler for App {
     fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, window: &Window) {
-        if self.surfs.values().any(|s| s.layer.is_window(window) && s.kind == SKind::Settings) {
+        if self
+            .surfs
+            .values()
+            .any(|s| s.layer.is_window(window) && s.kind == SKind::Settings)
+        {
             self.close_settings();
         }
-        if self.surfs.values().any(|s| s.layer.is_window(window) && s.kind == SKind::Info) {
+        if self
+            .surfs
+            .values()
+            .any(|s| s.layer.is_window(window) && s.kind == SKind::Info)
+        {
             self.desk_info_close();
         }
     }
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, window: &Window, c: WindowConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        window: &Window,
+        c: WindowConfigure,
+        _: u32,
+    ) {
         if let Some(s) = self.surfs.values_mut().find(|s| s.layer.is_window(window)) {
             // размер решает niri; не сказал — какой был (сначала — минимальный)
             if let Some(w) = c.new_size.0 {
@@ -134,8 +208,19 @@ impl SessionLockHandler for App {
         self.drop_lock_surfs();
         self.st.locked = false;
     }
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: SessionLockSurface, c: SessionLockSurfaceConfigure, _: u32) {
-        if let Some(l) = self.lock_surfs.iter_mut().find(|l| l.s.wl_surface() == surface.wl_surface()) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        surface: SessionLockSurface,
+        c: SessionLockSurfaceConfigure,
+        _: u32,
+    ) {
+        if let Some(l) = self
+            .lock_surfs
+            .iter_mut()
+            .find(|l| l.s.wl_surface() == surface.wl_surface())
+        {
             l.w = c.new_size.0 as i32;
             l.h = c.new_size.1 as i32;
             l.dirty = true;
@@ -150,12 +235,24 @@ impl SeatHandler for App {
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {
         self.setup_idle();
     }
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Keyboard && self.keyboard.is_none() {
             let h = self.handle.clone();
             self.keyboard = self
                 .seat
-                .get_keyboard_with_repeat(qh, &seat, None, h, Box::new(|app: &mut App, _, e| app.on_key(&e)))
+                .get_keyboard_with_repeat(
+                    qh,
+                    &seat,
+                    None,
+                    h,
+                    Box::new(|app: &mut App, _, e| app.on_key(&e)),
+                )
                 .ok();
         }
         if cap == Capability::Pointer && self.pointer.is_none() {
@@ -170,7 +267,13 @@ impl SeatHandler for App {
             }
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Keyboard {
             if let Some(k) = self.keyboard.take() {
                 k.release();
@@ -187,10 +290,26 @@ impl SeatHandler for App {
 }
 
 impl KeyboardHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, surface: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        surface: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
         self.kb_surf = self.surf_of(surface);
     }
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, surface: &wl_surface::WlSurface, _: u32) {
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        surface: &wl_surface::WlSurface,
+        _: u32,
+    ) {
         let sid = self.surf_of(surface);
         if self.kb_surf == sid {
             self.kb_surf = None;
@@ -207,22 +326,65 @@ impl KeyboardHandler for App {
             }
         }
     }
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, serial: u32, e: KeyEvent) {
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        serial: u32,
+        e: KeyEvent,
+    ) {
         // буфер обмена (Ctrl+C на столе) ставится по серийному номеру последнего ввода
         self.press_serial = serial;
         self.on_key(&e);
     }
-    fn repeat_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, e: KeyEvent) {
+    fn repeat_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        e: KeyEvent,
+    ) {
+        // пробел на оверлее скриншота — переключатель лупы: зажатый не должен щёлкать им туда-сюда
+        if e.keysym == Keysym::space
+            && self.kb_surf.and_then(|s| self.surf_kind(s)) == Some(SKind::Snap)
+        {
+            return;
+        }
         self.on_key(&e);
     }
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: RawModifiers, _: u32) {
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        m: Modifiers,
+        _: RawModifiers,
+        _: u32,
+    ) {
         self.mods = m;
     }
 }
 
 impl PointerHandler for App {
-    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
         for e in events {
             self.on_pointer(e);
         }
@@ -243,7 +405,14 @@ impl ProvidesRegistryState for App {
 }
 
 impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, (u32, i32, i32)> for App {
-    fn event(app: &mut Self, _: &wayland_client::protocol::wl_callback::WlCallback, e: wayland_client::protocol::wl_callback::Event, d: &(u32, i32, i32), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        app: &mut Self,
+        _: &wayland_client::protocol::wl_callback::WlCallback,
+        e: wayland_client::protocol::wl_callback::Event,
+        d: &(u32, i32, i32),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wayland_client::protocol::wl_callback::Event::Done { .. } = e {
             if let Some(s) = app.surfs.get_mut(&d.0) {
                 s.applied = (d.1, d.2);
@@ -253,20 +422,53 @@ impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, (u32, i32, i32)
 }
 
 impl Dispatch<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1, ()> for App {
-    fn event(_: &mut Self, _: &ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1, _: ext_background_effect_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1,
+        _: ext_background_effect_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1, ()> for App {
-    fn event(_: &mut Self, _: &ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1, _: ext_background_effect_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
+        _: ext_background_effect_surface_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<frac_mgr::WpFractionalScaleManagerV1, ()> for App {
-    fn event(_: &mut Self, _: &frac_mgr::WpFractionalScaleManagerV1, _: frac_mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &frac_mgr::WpFractionalScaleManagerV1,
+        _: frac_mgr::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 /// масштаб вывода под поверхностью: id поверхности (LOCK_BASE+i — экран блокировки)
 impl Dispatch<frac::WpFractionalScaleV1, u32> for App {
-    fn event(app: &mut Self, _: &frac::WpFractionalScaleV1, e: frac::Event, id: &u32, _: &Connection, _: &QueueHandle<Self>) {
-        let frac::Event::PreferredScale { scale } = e else { return };
+    fn event(
+        app: &mut Self,
+        _: &frac::WpFractionalScaleV1,
+        e: frac::Event,
+        id: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let frac::Event::PreferredScale { scale } = e else {
+            return;
+        };
         let v = scale as f64 / 120.0;
         if *id >= LOCK_BASE {
             if let Some(l) = app.lock_surfs.get_mut((*id - LOCK_BASE) as usize) {
@@ -285,23 +487,70 @@ impl Dispatch<frac::WpFractionalScaleV1, u32> for App {
 }
 
 impl Dispatch<ksi_mgr::ZwpKeyboardShortcutsInhibitManagerV1, ()> for App {
-    fn event(_: &mut Self, _: &ksi_mgr::ZwpKeyboardShortcutsInhibitManagerV1, _: ksi_mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &ksi_mgr::ZwpKeyboardShortcutsInhibitManagerV1,
+        _: ksi_mgr::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 impl Dispatch<ksi::ZwpKeyboardShortcutsInhibitorV1, ()> for App {
-    fn event(_: &mut Self, _: &ksi::ZwpKeyboardShortcutsInhibitorV1, _: ksi::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &ksi::ZwpKeyboardShortcutsInhibitorV1,
+        _: ksi::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<wp_viewporter::WpViewporter, ()> for App {
-    fn event(_: &mut Self, _: &wp_viewporter::WpViewporter, _: wp_viewporter::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wp_viewporter::WpViewporter,
+        _: wp_viewporter::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 impl Dispatch<wp_viewport::WpViewport, ()> for App {
-    fn event(_: &mut Self, _: &wp_viewport::WpViewport, _: wp_viewport::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wp_viewport::WpViewport,
+        _: wp_viewport::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 impl Dispatch<ext_idle_notifier_v1::ExtIdleNotifierV1, ()> for App {
-    fn event(_: &mut Self, _: &ext_idle_notifier_v1::ExtIdleNotifierV1, _: ext_idle_notifier_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &ext_idle_notifier_v1::ExtIdleNotifierV1,
+        _: ext_idle_notifier_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, u8> for App {
-    fn event(app: &mut Self, _: &ext_idle_notification_v1::ExtIdleNotificationV1, e: ext_idle_notification_v1::Event, kind: &u8, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        app: &mut Self,
+        _: &ext_idle_notification_v1::ExtIdleNotificationV1,
+        e: ext_idle_notification_v1::Event,
+        kind: &u8,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match e {
             ext_idle_notification_v1::Event::Idled => {
                 if *kind == 0 {
@@ -310,7 +559,9 @@ impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, u8> for App {
                     app.st.wm.act(crate::wm::Do::MonitorsOff);
                 }
             }
-            ext_idle_notification_v1::Event::Resumed if *kind != 0 => app.st.wm.act(crate::wm::Do::MonitorsOn),
+            ext_idle_notification_v1::Event::Resumed if *kind != 0 => {
+                app.st.wm.act(crate::wm::Do::MonitorsOn)
+            }
             _ => {}
         }
     }

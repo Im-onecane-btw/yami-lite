@@ -18,7 +18,11 @@ pub fn from_config(config: &Config) -> Result<Option<Box<dyn Provider>>, String>
     if s.enabled == Some(false) {
         return Ok(None);
     }
-    let shell = s.shell.filter(|v| !v.is_empty()).or_else(|| std::env::var("SHELL").ok().filter(|v| !v.is_empty())).unwrap_or_else(|| "sh".into());
+    let shell = s
+        .shell
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var("SHELL").ok().filter(|v| !v.is_empty()))
+        .unwrap_or_else(|| "sh".into());
     Ok(Some(Box::new(Shell { shell })))
 }
 
@@ -36,9 +40,17 @@ impl Provider for Shell {
         let mut spawn = Spawn::new(vec![self.shell.clone(), "-c".into(), cmd.into()]);
         spawn.confirm = exec::is_power_action(&spawn.argv);
         // "fish", not "/usr/bin/fish".
-        let name = std::path::Path::new(&self.shell).file_name().map_or(self.shell.clone(), |n| n.to_string_lossy().into_owned());
+        let name = std::path::Path::new(&self.shell)
+            .file_name()
+            .map_or(self.shell.clone(), |n| n.to_string_lossy().into_owned());
         let run = format!("Выполнить в {name}");
-        let mut item = Item::new("shell:run", cmd, format!("{run} · Ctrl+Enter — в терминале"), Icon::Builtin("run"), Action::Spawn(spawn));
+        let mut item = Item::new(
+            "shell:run",
+            cmd,
+            format!("{run} · Ctrl+Enter — в терминале"),
+            Icon::Builtin("run"),
+            Action::Spawn(spawn),
+        );
         item.emphasis = Some(run);
         item.keywords = cmd.into();
         vec![item]

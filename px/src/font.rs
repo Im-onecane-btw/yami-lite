@@ -19,14 +19,26 @@ pub struct Face {
     pub px: u16,
 }
 
-pub const PX: Face = Face { kind: Kind::Px, px: 16 };
-pub const PX24: Face = Face { kind: Kind::Px, px: 24 };
+pub const PX: Face = Face {
+    kind: Kind::Px,
+    px: 16,
+};
+pub const PX24: Face = Face {
+    kind: Kind::Px,
+    px: 24,
+};
 
 pub fn px(size: u16) -> Face {
-    Face { kind: Kind::Px, px: size }
+    Face {
+        kind: Kind::Px,
+        px: size,
+    }
 }
 pub fn jp(size: u16) -> Face {
-    Face { kind: Kind::Jp, px: size }
+    Face {
+        kind: Kind::Jp,
+        px: size,
+    }
 }
 
 pub struct Glyph {
@@ -51,7 +63,21 @@ struct Src {
 /// пиксельный ли шрифт (по имени): такие рисуются без сглаживания и без подгонки кегля
 pub fn is_pixel_family(f: &str) -> bool {
     let f = f.to_lowercase();
-    ["pixel", "tiny5", "monocraft", "terminess", "dotgothic", "silkscreen", "press start", "unifont", "bitmap", "tamzen", "cozette"].iter().any(|p| f.contains(p))
+    [
+        "pixel",
+        "tiny5",
+        "monocraft",
+        "terminess",
+        "dotgothic",
+        "silkscreen",
+        "press start",
+        "unifont",
+        "bitmap",
+        "tamzen",
+        "cozette",
+    ]
+    .iter()
+    .any(|p| f.contains(p))
 }
 
 /// высота прописной H в долях кегля
@@ -73,10 +99,17 @@ pub struct Fonts {
 /// найденное fc-match за время жизни процесса: смена шрифта (ползунок «пиксельности» ходит
 /// туда-обратно) не запускает его заново по семь раз в нити Wayland. Промахи не запоминаются:
 /// только что поставленный шрифт найдётся со второй попытки
-static FOUND: std::sync::Mutex<Vec<(String, Option<String>, (String, u32))>> = std::sync::Mutex::new(Vec::new());
+static FOUND: std::sync::Mutex<Vec<(String, Option<String>, (String, u32))>> =
+    std::sync::Mutex::new(Vec::new());
 
 fn fc_find(pattern: &str, want: Option<&str>) -> Option<(String, u32)> {
-    if let Some(hit) = FOUND.lock().ok()?.iter().find(|(p, w, _)| (p.as_str(), w.as_deref()) == (pattern, want)).map(|x| x.2.clone()) {
+    if let Some(hit) = FOUND
+        .lock()
+        .ok()?
+        .iter()
+        .find(|(p, w, _)| (p.as_str(), w.as_deref()) == (pattern, want))
+        .map(|x| x.2.clone())
+    {
         return Some(hit);
     }
     let r = fc_match(pattern, want)?;
@@ -87,7 +120,10 @@ fn fc_find(pattern: &str, want: Option<&str>) -> Option<(String, u32)> {
 }
 
 fn fc_match(pattern: &str, want: Option<&str>) -> Option<(String, u32)> {
-    let out = Command::new("fc-match").args(["-f", "%{family}|%{file}|%{index}", pattern]).output().ok()?;
+    let out = Command::new("fc-match")
+        .args(["-f", "%{family}|%{file}|%{index}", pattern])
+        .output()
+        .ok()?;
     let s = String::from_utf8_lossy(&out.stdout).to_string();
     let mut it = s.split('|');
     let fam = it.next()?.to_lowercase();
@@ -130,7 +166,14 @@ fn load(file: &str, idx: u32) -> Option<FontRef<'static>> {
         return None;
     }
     let data: &'static [u8] = unsafe {
-        let p = libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_PRIVATE, f.as_raw_fd(), 0);
+        let p = libc::mmap(
+            std::ptr::null_mut(),
+            len,
+            libc::PROT_READ,
+            libc::MAP_PRIVATE,
+            f.as_raw_fd(),
+            0,
+        );
         if p == libc::MAP_FAILED {
             return None;
         }
@@ -150,20 +193,41 @@ impl Fonts {
     pub fn with(family: &str) -> Fonts {
         let family = family.trim();
         let mut srcs: Vec<Src> = vec![];
-        let add = |pat: &str, want: Option<&str>, pixel: bool, srcs: &mut Vec<Src>| -> Option<usize> {
-            // Tiny5 и DotGothic16 вшиты в бинарник: fontconfig для них не нужен
-            if let Some(font) = embedded(pat) {
-                srcs.push(Src { font, pixel, k: 1.0 });
-                return Some(srcs.len() - 1);
-            }
-            let (f, i) = fc_find(pat, want)?;
-            let font = load(&f, i)?;
-            srcs.push(Src { font, pixel, k: 1.0 });
-            Some(srcs.len() - 1)
-        };
+        let add =
+            |pat: &str, want: Option<&str>, pixel: bool, srcs: &mut Vec<Src>| -> Option<usize> {
+                // Tiny5 и DotGothic16 вшиты в бинарник: fontconfig для них не нужен
+                if let Some(font) = embedded(pat) {
+                    srcs.push(Src {
+                        font,
+                        pixel,
+                        k: 1.0,
+                    });
+                    return Some(srcs.len() - 1);
+                }
+                let (f, i) = fc_find(pat, want)?;
+                let font = load(&f, i)?;
+                srcs.push(Src {
+                    font,
+                    pixel,
+                    k: 1.0,
+                });
+                Some(srcs.len() - 1)
+            };
         // общее семейство (sans, serif) — что fontconfig даст; имя найденного может быть любым
-        let generic = matches!(family.to_lowercase().as_str(), "sans" | "sans-serif" | "serif" | "monospace");
-        let custom = if family.is_empty() || family.eq_ignore_ascii_case("tiny5") { None } else { add(family, (!generic).then_some(family), !generic && is_pixel_family(family), &mut srcs) };
+        let generic = matches!(
+            family.to_lowercase().as_str(),
+            "sans" | "sans-serif" | "serif" | "monospace"
+        );
+        let custom = if family.is_empty() || family.eq_ignore_ascii_case("tiny5") {
+            None
+        } else {
+            add(
+                family,
+                (!generic).then_some(family),
+                !generic && is_pixel_family(family),
+                &mut srcs,
+            )
+        };
         let tiny = add("Tiny5", Some("tiny5"), true, &mut srcs);
         if let (Some(c), Some(t)) = (custom, tiny) {
             if !srcs[c].pixel {
@@ -173,8 +237,14 @@ impl Fonts {
             }
         }
         let dot = add("DotGothic16", Some("dotgothic"), true, &mut srcs);
-        let mono = add("Monocraft", Some("monocraft"), true, &mut srcs)
-            .or_else(|| add("Terminess Nerd Font Mono", Some("terminess"), true, &mut srcs));
+        let mono = add("Monocraft", Some("monocraft"), true, &mut srcs).or_else(|| {
+            add(
+                "Terminess Nerd Font Mono",
+                Some("terminess"),
+                true,
+                &mut srcs,
+            )
+        });
         let sans = add("sans-serif:lang=ru", None, false, &mut srcs);
         let cjk = add("sans-serif:lang=ja", None, false, &mut srcs);
         let emoji = add("emoji", None, false, &mut srcs);
@@ -210,15 +280,36 @@ impl Fonts {
     /// пользователя нет. Нет Tiny5 — как Fonts::new()
     pub fn bundled(dir: &std::path::Path) -> Fonts {
         let file = |n: &str| load(&dir.join(n).to_string_lossy(), 0);
-        let Some(tiny) = file("Tiny5.ttf") else { return Fonts::new() };
-        let mut srcs = vec![Src { font: tiny, pixel: true, k: 1.0 }];
+        let Some(tiny) = file("Tiny5.ttf") else {
+            return Fonts::new();
+        };
+        let mut srcs = vec![Src {
+            font: tiny,
+            pixel: true,
+            k: 1.0,
+        }];
         if let Some(d) = file("DotGothic16-Regular.ttf") {
-            srcs.push(Src { font: d, pixel: true, k: 1.0 });
+            srcs.push(Src {
+                font: d,
+                pixel: true,
+                k: 1.0,
+            });
         }
         let chain_px: Vec<usize> = (0..srcs.len()).collect();
         let chain_jp: Vec<usize> = chain_px.iter().rev().copied().collect();
-        let ellipsis = if srcs[0].font.glyph_id('…').0 == 0 { ".." } else { "…" };
-        Fonts { srcs, chain_px, chain_jp, cache: HashMap::new(), adv_cache: HashMap::new(), ellipsis }
+        let ellipsis = if srcs[0].font.glyph_id('…').0 == 0 {
+            ".."
+        } else {
+            "…"
+        };
+        Fonts {
+            srcs,
+            chain_px,
+            chain_jp,
+            cache: HashMap::new(),
+            adv_cache: HashMap::new(),
+            ellipsis,
+        }
     }
 
     fn chain(&self, k: Kind) -> &[usize] {
@@ -244,14 +335,20 @@ impl Fonts {
 
     pub fn ascent(&self, face: Face) -> i32 {
         match self.primary(face) {
-            Some(src) => src.font.as_scaled(Self::scale(&src.font, self.em(face) * src.k)).ascent().round() as i32,
+            Some(src) => src
+                .font
+                .as_scaled(Self::scale(&src.font, self.em(face) * src.k))
+                .ascent()
+                .round() as i32,
             None => face.px as i32,
         }
     }
     pub fn line(&self, face: Face) -> i32 {
         match self.primary(face) {
             Some(src) => {
-                let s = src.font.as_scaled(Self::scale(&src.font, self.em(face) * src.k));
+                let s = src
+                    .font
+                    .as_scaled(Self::scale(&src.font, self.em(face) * src.k));
                 (s.ascent() - s.descent()).round() as i32
             }
             None => face.px as i32 + 4,
@@ -280,7 +377,10 @@ impl Fonts {
         let a = match self.pick(face, ch) {
             Some((i, g)) => {
                 let src = &self.srcs[i];
-                src.font.as_scaled(Self::scale(&src.font, self.em(face) * src.k)).h_advance(g).round() as i32
+                src.font
+                    .as_scaled(Self::scale(&src.font, self.em(face) * src.k))
+                    .h_advance(g)
+                    .round() as i32
             }
             None => (face.px / 2) as i32,
         };
@@ -303,13 +403,29 @@ impl Fonts {
     fn raster(&mut self, face: Face, ch: char) -> Option<Glyph> {
         let adv = self.advance(face, ch);
         if adv == 0 && matches!(ch as u32, 0xFE00..=0xFE0F | 0x200D | 0x200B | 0x1F3FB..=0x1F3FF) {
-            return Some(Glyph { w: 0, h: 0, left: 0, top: 0, adv: 0, cov: vec![], rgba: vec![] });
+            return Some(Glyph {
+                w: 0,
+                h: 0,
+                left: 0,
+                top: 0,
+                adv: 0,
+                cov: vec![],
+                rgba: vec![],
+            });
         }
         let (i, gid) = match self.pick(face, ch) {
             Some(x) => x,
             None => {
                 // нет нигде — пустой квадратик нужной ширины
-                return Some(Glyph { w: 0, h: 0, left: 0, top: 0, adv, cov: vec![], rgba: vec![] });
+                return Some(Glyph {
+                    w: 0,
+                    h: 0,
+                    left: 0,
+                    top: 0,
+                    adv,
+                    cov: vec![],
+                    rgba: vec![],
+                });
             }
         };
         let src = &self.srcs[i];
@@ -317,7 +433,17 @@ impl Fonts {
         let glyph = gid.with_scale_and_position(scale, ab_glyph::point(0.0, 0.0));
         let Some(og) = src.font.outline_glyph(glyph) else {
             // контура нет: цветные эмодзи (Noto Color Emoji) хранят картинку PNG
-            return Some(Self::color_glyph(&src.font, gid, self.em(face), adv).unwrap_or(Glyph { w: 0, h: 0, left: 0, top: 0, adv, cov: vec![], rgba: vec![] }));
+            return Some(
+                Self::color_glyph(&src.font, gid, self.em(face), adv).unwrap_or(Glyph {
+                    w: 0,
+                    h: 0,
+                    left: 0,
+                    top: 0,
+                    adv,
+                    cov: vec![],
+                    rgba: vec![],
+                }),
+            );
         };
         let b = og.px_bounds();
         let w = b.width().ceil() as i32;
@@ -328,13 +454,25 @@ impl Fonts {
             let idx = (y as i32 * w + x as i32) as usize;
             if idx < cov.len() {
                 cov[idx] = if pixel {
-                    if c >= 0.5 { 255 } else { 0 }
+                    if c >= 0.5 {
+                        255
+                    } else {
+                        0
+                    }
                 } else {
                     (c.clamp(0.0, 1.0) * 255.0) as u8
                 };
             }
         });
-        Some(Glyph { w, h, left: b.min.x.round() as i32, top: b.min.y.round() as i32, adv, cov, rgba: vec![] })
+        Some(Glyph {
+            w,
+            h,
+            left: b.min.x.round() as i32,
+            top: b.min.y.round() as i32,
+            adv,
+            cov,
+            rgba: vec![],
+        })
     }
 
     /// эмодзи картинкой: PNG из шрифта, уменьшенный до кегля, на базовой линии как прописная
@@ -343,7 +481,9 @@ impl Fonts {
         if !matches!(img.format, ab_glyph::GlyphImageFormat::Png) {
             return None;
         }
-        let src = image::load_from_memory_with_format(img.data, image::ImageFormat::Png).ok()?.to_rgba8();
+        let src = image::load_from_memory_with_format(img.data, image::ImageFormat::Png)
+            .ok()?
+            .to_rgba8();
         let side = (em * 0.95).round().max(1.0) as u32;
         let k = side as f32 / src.height().max(1) as f32;
         let w = ((src.width() as f32 * k).round() as u32).max(1);
@@ -358,11 +498,22 @@ impl Fonts {
             .collect();
         // низ картинки — чуть ниже базовой линии, как у эмодзи в обычном тексте
         let top = -((side as f32 * 0.84).round() as i32);
-        Some(Glyph { w: w as i32, h: side as i32, left: 0, top, adv: adv.max(w as i32 + 1), cov: vec![], rgba })
+        Some(Glyph {
+            w: w as i32,
+            h: side as i32,
+            left: 0,
+            top,
+            adv: adv.max(w as i32 + 1),
+            cov: vec![],
+            rgba,
+        })
     }
 
     pub fn width(&mut self, face: Face, s: &str) -> i32 {
-        s.chars().filter(|c| *c != '\n').map(|c| self.advance(face, c)).sum()
+        s.chars()
+            .filter(|c| *c != '\n')
+            .map(|c| self.advance(face, c))
+            .sum()
     }
 
     /// где в строке нарисованное: отступ первой точки от пера и ширина до последней. У Tiny5

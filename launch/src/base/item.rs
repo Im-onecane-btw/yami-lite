@@ -27,7 +27,12 @@ pub struct Spawn {
 
 impl Spawn {
     pub fn new(argv: Vec<String>) -> Self {
-        Self { argv, cwd: None, terminal: false, confirm: false }
+        Self {
+            argv,
+            cwd: None,
+            terminal: false,
+            confirm: false,
+        }
     }
 }
 
@@ -67,8 +72,26 @@ pub struct Item {
 }
 
 impl Item {
-    pub fn new(id: impl Into<String>, title: impl Into<String>, subtitle: impl Into<String>, icon: Icon, action: Action) -> Self {
-        Self { id: id.into(), title: title.into(), subtitle: subtitle.into(), icon, keywords: String::new(), action, dedup: None, secondary: None, emphasis: None, busy: false, wrap: false }
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        subtitle: impl Into<String>,
+        icon: Icon,
+        action: Action,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            subtitle: subtitle.into(),
+            icon,
+            keywords: String::new(),
+            action,
+            dedup: None,
+            secondary: None,
+            emphasis: None,
+            busy: false,
+            wrap: false,
+        }
     }
 }
 

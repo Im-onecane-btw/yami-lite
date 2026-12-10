@@ -2,14 +2,12 @@
 // поверхности, у которой фокус).
 
 use crate::app::*;
-use crate::ui::{Act, Cur, Field, Zone};
 use crate::audio;
+use crate::ui::{Act, Cur, Field, Zone};
 
-use smithay_client_toolkit::{
-    seat::{
-        keyboard::{KeyEvent, Keysym, Modifiers},
-        pointer::{PointerEvent, PointerEventKind},
-    },
+use smithay_client_toolkit::seat::{
+    keyboard::{KeyEvent, Keysym, Modifiers},
+    pointer::{PointerEvent, PointerEventKind},
 };
 use std::time::Instant;
 use wayland_client::protocol::wl_surface;
@@ -19,7 +17,9 @@ impl App {
     // ── ввод ────────────────────────────────────────────────────────────────
     pub(crate) fn zone_at(&self, sid: u32, x: f64, y: f64) -> Option<Zone> {
         let zones = if sid >= LOCK_BASE {
-            self.lock_surfs.get((sid - LOCK_BASE) as usize).map(|l| &l.zones)
+            self.lock_surfs
+                .get((sid - LOCK_BASE) as usize)
+                .map(|l| &l.zones)
         } else {
             self.surfs.get(&sid).map(|s| &s.zones)
         }?;
@@ -47,7 +47,10 @@ impl App {
         if let Some((i, _)) = self.surfs.iter().find(|(_, x)| x.layer.wl_surface() == s) {
             return Some(*i);
         }
-        self.lock_surfs.iter().position(|l| l.s.wl_surface() == s).map(|i| LOCK_BASE + i as u32)
+        self.lock_surfs
+            .iter()
+            .position(|l| l.s.wl_surface() == s)
+            .map(|i| LOCK_BASE + i as u32)
     }
 
     pub(crate) fn mark(&mut self, sid: u32) {
@@ -65,7 +68,14 @@ impl App {
     }
 
     pub(crate) fn on_pointer(&mut self, e: &PointerEvent) {
-        let Some(sid) = self.surf_of(&e.surface) else { return };
+        let Some(sid) = self.surf_of(&e.surface) else {
+            return;
+        };
+        // оверлей скриншота — первым: у него своя протяжка, рисование и кнопки (snap.rs)
+        if self.surf_kind(sid) == Some(SKind::Snap) {
+            self.snap_on_pointer(sid, e);
+            return;
+        }
         let (x, y) = e.position;
         match e.kind {
             PointerEventKind::Enter { serial } => {
@@ -79,12 +89,17 @@ impl App {
                 }
                 self.enter_serial = serial;
                 // вернулись на раскрытый островок, бар или меню трея из островка — не сворачивать
-                if self.surfs.get(&sid).is_some_and(|s| s.anchor_side == "island" || s.kind == SKind::Bar || s.kind == SKind::Menu) {
+                if self.surfs.get(&sid).is_some_and(|s| {
+                    s.anchor_side == "island" || s.kind == SKind::Bar || s.kind == SKind::Menu
+                }) {
                     self.st.island.leave = None;
                 }
                 self.cursor_now = None;
                 self.ptr = Some((sid, x, y));
-                let c = self.zone_at(sid, x, y).map(|z| z.cur).unwrap_or(Cur::Default);
+                let c = self
+                    .zone_at(sid, x, y)
+                    .map(|z| z.cur)
+                    .unwrap_or(Cur::Default);
                 self.set_cursor(c);
                 self.mark(sid);
                 if let Some(SKind::Notifs) = self.surf_kind(sid) {
@@ -104,8 +119,15 @@ impl App {
                     _ => {}
                 }
                 // курсор ушёл с раскрытого островка: свернуть чуть погодя (island_tick)
-                let from_menu = self.surf_kind(sid) == Some(SKind::Menu) && self.st.popup_is("island");
-                if (from_menu || self.surfs.get(&sid).is_some_and(|s| s.anchor_side == "island" && !s.closing)) && self.press.is_none() {
+                let from_menu =
+                    self.surf_kind(sid) == Some(SKind::Menu) && self.st.popup_is("island");
+                if (from_menu
+                    || self
+                        .surfs
+                        .get(&sid)
+                        .is_some_and(|s| s.anchor_side == "island" && !s.closing))
+                    && self.press.is_none()
+                {
                     self.st.island.leave = Some(std::time::Instant::now());
                 }
                 if self.ptr.map(|p| p.0) == Some(sid) {
@@ -118,7 +140,13 @@ impl App {
                 }
             }
             PointerEventKind::Motion { .. } => {
-                let before = self.ptr.and_then(|p| if p.0 == sid { self.zone_at(sid, p.1, p.2) } else { None });
+                let before = self.ptr.and_then(|p| {
+                    if p.0 == sid {
+                        self.zone_at(sid, p.1, p.2)
+                    } else {
+                        None
+                    }
+                });
                 self.ptr = Some((sid, x, y));
                 if self.press.is_some() {
                     self.on_drag(x, y);
@@ -144,7 +172,11 @@ impl App {
                 self.press_serial = serial;
                 let z = self.zone_at(sid, x, y);
                 // заголовок окна настроек: окно двигает niri, как за его рамку
-                if let (Some(Act::MDrag), Some(win), Some(seat)) = (z.as_ref().map(|z| &z.act), self.surfs.get(&sid).and_then(|s| s.layer.window()), self.seat.seats().next()) {
+                if let (Some(Act::MDrag), Some(win), Some(seat)) = (
+                    z.as_ref().map(|z| &z.act),
+                    self.surfs.get(&sid).and_then(|s| s.layer.window()),
+                    self.seat.seats().next(),
+                ) {
                     if button == 0x110 {
                         win.move_(&seat, serial);
                         return;
@@ -154,7 +186,19 @@ impl App {
                 if let Some(z) = z {
                     // тащим от того места, где поверхность реально стоит
                     let start = (sx, sy);
-                    self.press = Some(Press { sid, act: z.act.clone(), button, x, y, zone: z.r, ax: x + sx as f64, ay: y + sy as f64, moved: false, start, origin: (sx, sy) });
+                    self.press = Some(Press {
+                        sid,
+                        act: z.act.clone(),
+                        button,
+                        x,
+                        y,
+                        zone: z.r,
+                        ax: x + sx as f64,
+                        ay: y + sy as f64,
+                        moved: false,
+                        start,
+                        origin: (sx, sy),
+                    });
                     if matches!(z.act, Act::DeskItem(_) | Act::DeskBg) {
                         self.desk_press(&z.act, button, x as i32, y as i32);
                     }
@@ -168,12 +212,16 @@ impl App {
                 } else {
                     // клик мимо панели — по затемнению или ловцу: закрыть
                     match self.surf_kind(sid) {
-                        Some(SKind::Dim) if self.st.modal == Some(Modal::Walls) => self.walls_back(),
+                        Some(SKind::Dim) if self.st.modal == Some(Modal::Walls) => {
+                            self.walls_back()
+                        }
                         Some(SKind::Dim) => self.close_modal(),
                         Some(SKind::Catcher) => {
                             self.close_popup();
                             self.close_menu();
-                            if self.st.walls_anchored || matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard)) {
+                            if self.st.walls_anchored
+                                || matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard))
+                            {
                                 self.close_modal();
                             }
                         }
@@ -199,7 +247,13 @@ impl App {
                 }
             }
             PointerEventKind::Axis { vertical, .. } => {
-                let d = if vertical.discrete != 0 { vertical.discrete as f64 } else if vertical.value120 != 0 { vertical.value120 as f64 / 120.0 } else { vertical.absolute / 15.0 };
+                let d = if vertical.discrete != 0 {
+                    vertical.discrete as f64
+                } else if vertical.value120 != 0 {
+                    vertical.value120 as f64 / 120.0
+                } else {
+                    vertical.absolute / 15.0
+                };
                 if d.abs() < 0.01 {
                     return;
                 }
@@ -207,8 +261,13 @@ impl App {
                     let d = if d > 0.0 { 1 } else { -1 };
                     // окно настроек: колесо листает вкладку, если есть куда (ползунки и числа под
                     // курсором не меняются сами, пока листаешь); листать нечего — как раньше
-                    let settings = self.surfs.get(&sid).is_some_and(|s| s.kind == SKind::Settings);
-                    if matches!(z.act, Act::DropPick(_) | Act::DropScroll) || (settings && matches!(z.act, Act::SFont(_) | Act::SFontScroll)) {
+                    let settings = self
+                        .surfs
+                        .get(&sid)
+                        .is_some_and(|s| s.kind == SKind::Settings);
+                    if matches!(z.act, Act::DropPick(_) | Act::DropScroll)
+                        || (settings && matches!(z.act, Act::SFont(_) | Act::SFontScroll))
+                    {
                         self.on_wheel(z.act, d);
                     } else if settings && matches!(z.act, Act::SSideScroll | Act::STab(_)) {
                         self.settings_side_scroll(d);
@@ -326,17 +385,35 @@ impl App {
             }
             Act::WDrag(id) => {
                 if p.moved {
-                    let (nx, ny) = ((start.0 as f64 + dx).round() as i32, (start.1 as f64 + dy).round() as i32);
-                    let out = self.surfs.get(&sid).map(|s| s.output.clone()).unwrap_or_default();
+                    let (nx, ny) = (
+                        (start.0 as f64 + dx).round() as i32,
+                        (start.1 as f64 + dy).round() as i32,
+                    );
+                    let out = self
+                        .surfs
+                        .get(&sid)
+                        .map(|s| s.output.clone())
+                        .unwrap_or_default();
                     let (ow, oh) = self.output_size(&out);
                     let (ww, wh) = self.surfs.get(&sid).map(|s| (s.w, s.h)).unwrap_or((0, 0));
                     // Shift — без магнитов, по 2 px как раньше
                     let (nx, ny, cross) = if self.mods.shift {
-                        let (x, y) = crate::widgets::keep_visible(nx / 2 * 2, ny / 2 * 2, ww, wh, ow, oh);
+                        let (x, y) =
+                            crate::widgets::keep_visible(nx / 2 * 2, ny / 2 * 2, ww, wh, ow, oh);
                         (x, y, (false, false))
                     } else {
                         let bars = [self.bar_bottom(&out), oh - self.bar_reserve_bottom(&out)];
-                        let others: Vec<crate::gfx::R> = self.surfs.iter().filter(|(k, s)| **k != sid && matches!(s.kind, SKind::Widget(_)) && !s.closing && s.output == out).map(|(_, s)| crate::gfx::R::new(s.margin.0, s.margin.1, s.w, s.h)).collect();
+                        let others: Vec<crate::gfx::R> = self
+                            .surfs
+                            .iter()
+                            .filter(|(k, s)| {
+                                **k != sid
+                                    && matches!(s.kind, SKind::Widget(_))
+                                    && !s.closing
+                                    && s.output == out
+                            })
+                            .map(|(_, s)| crate::gfx::R::new(s.margin.0, s.margin.1, s.w, s.h))
+                            .collect();
                         crate::widgets::snap(nx, ny, ww, wh, ow, oh, &bars, &others)
                     };
                     if self.st.snap_cross != cross {
@@ -361,7 +438,17 @@ impl App {
             }
             Act::WResize(id) => {
                 if p.moved {
-                    self.wallclock_resize(id, dx, dy);
+                    if self
+                        .st
+                        .set
+                        .widgets
+                        .iter()
+                        .any(|w| w.id == id && w.kind == "clock")
+                    {
+                        self.widget_resize(id, dx, dy);
+                    } else {
+                        self.wallclock_resize(id, dx, dy);
+                    }
                 }
                 return;
             }
@@ -372,7 +459,9 @@ impl App {
 
     /// сдвинуть поверхность; положение считается применённым, когда композитор ответит на sync
     pub fn move_surface(&mut self, sid: u32, x: i32, y: i32) {
-        let Some(s) = self.surfs.get_mut(&sid) else { return };
+        let Some(s) = self.surfs.get_mut(&sid) else {
+            return;
+        };
         if s.margin == (x, y) {
             return;
         }
@@ -395,7 +484,10 @@ impl App {
         if matches!(p.act, Act::SModDrag(..) | Act::SModNew(_)) {
             self.bar_drop();
         }
-        if matches!(p.act, Act::IslTile(_) | Act::IslSize(_) | Act::IslNew(_) | Act::IslMod(_)) {
+        if matches!(
+            p.act,
+            Act::IslTile(_) | Act::IslSize(_) | Act::IslNew(_) | Act::IslMod(_)
+        ) {
             self.island_drop();
         }
         if p.act == Act::WatchTime {
@@ -470,6 +562,10 @@ impl App {
                 }
             }
             Some(SKind::Desk) => self.desk_key(e),
+            Some(SKind::Snap) => {
+                self.snap_key(e);
+                return;
+            }
             Some(SKind::Info) => {
                 if matches!(e.keysym, Keysym::Escape | Keysym::Return) {
                     self.desk_info_close();

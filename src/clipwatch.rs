@@ -18,8 +18,14 @@ use std::time::Duration;
 use wayland_client::backend::ObjectId;
 use wayland_client::protocol::{wl_registry, wl_seat::WlSeat};
 use wayland_client::{event_created_child, Connection, Dispatch, EventQueue, Proxy, QueueHandle};
-use wayland_protocols::ext::data_control::v1::client::{ext_data_control_device_v1 as ext_device, ext_data_control_manager_v1 as ext_manager, ext_data_control_offer_v1 as ext_offer, ext_data_control_source_v1 as ext_source};
-use wayland_protocols_wlr::data_control::v1::client::{zwlr_data_control_device_v1 as wlr_device, zwlr_data_control_manager_v1 as wlr_manager, zwlr_data_control_offer_v1 as wlr_offer, zwlr_data_control_source_v1 as wlr_source};
+use wayland_protocols::ext::data_control::v1::client::{
+    ext_data_control_device_v1 as ext_device, ext_data_control_manager_v1 as ext_manager,
+    ext_data_control_offer_v1 as ext_offer, ext_data_control_source_v1 as ext_source,
+};
+use wayland_protocols_wlr::data_control::v1::client::{
+    zwlr_data_control_device_v1 as wlr_device, zwlr_data_control_manager_v1 as wlr_manager,
+    zwlr_data_control_offer_v1 as wlr_offer, zwlr_data_control_source_v1 as wlr_source,
+};
 
 /// метка своего выбора: такой не записывается заново
 pub const OWNED: &str = "application/x-yami-clipboard-owned";
@@ -30,7 +36,13 @@ const SECRET: &str = "x-kde-passwordManagerHint";
 const MAX_SIZE: usize = 64 * 1024 * 1024;
 /// передача без движения дольше этого — брошена
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
-const TEXT_MIMES: &[&str] = &["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
+const TEXT_MIMES: &[&str] = &[
+    "text/plain;charset=utf-8",
+    "UTF8_STRING",
+    "text/plain",
+    "TEXT",
+    "STRING",
+];
 
 pub enum Event {
     /// скопировали: уже прочитано, разобрано, с хэшем (картинка — на диске)
@@ -42,7 +54,10 @@ pub enum Event {
 }
 
 enum Command {
-    Set { payload: Payload, only_if_empty: bool },
+    Set {
+        payload: Payload,
+        only_if_empty: bool,
+    },
 }
 
 /// общее у главной нити и нити Wayland
@@ -68,13 +83,19 @@ pub struct Handle {
 impl Handle {
     /// шелл становится владельцем буфера и отдаёт каждый mime из payload
     pub fn set(&self, payload: Payload) {
-        self.send(Command::Set { payload, only_if_empty: false });
+        self.send(Command::Set {
+            payload,
+            only_if_empty: false,
+        });
     }
 
     /// то же, но только если выбор всё ещё пуст, когда до него дойдёт нить: свежая копия
     /// программы не будет перезаписана
     pub fn restore(&self, payload: Payload) {
-        self.send(Command::Set { payload, only_if_empty: true });
+        self.send(Command::Set {
+            payload,
+            only_if_empty: true,
+        });
     }
 
     fn send(&self, cmd: Command) {
@@ -93,7 +114,10 @@ pub fn pick_mime(mimes: &[String]) -> Option<&str> {
     if has("image/png") {
         return Some("image/png");
     }
-    if let Some(m) = mimes.iter().find(|m| m.starts_with("image/") && !m.contains("svg")) {
+    if let Some(m) = mimes
+        .iter()
+        .find(|m| m.starts_with("image/") && !m.contains("svg"))
+    {
         return Some(m);
     }
     if has("text/uri-list") {
@@ -107,13 +131,30 @@ pub fn spawn(tx: Sender<Msg>, shared: Shared, blobs: PathBuf) -> Result<Handle, 
     let mut queue = conn.new_event_queue();
     let qh = queue.handle();
     conn.display().get_registry(&qh, ());
-    let mut state = State { tx: tx.clone(), shared, blobs, seat: None, manager: None, device: None, mimes: HashMap::new(), source: None };
-    queue.roundtrip(&mut state).map_err(|e| format!("wayland: {e}"))?;
+    let mut state = State {
+        tx: tx.clone(),
+        shared,
+        blobs,
+        seat: None,
+        manager: None,
+        device: None,
+        mimes: HashMap::new(),
+        source: None,
+    };
+    queue
+        .roundtrip(&mut state)
+        .map_err(|e| format!("wayland: {e}"))?;
     let seat = state.seat.clone().ok_or("no wl_seat")?;
-    state.device = Some(match state.manager.as_ref().ok_or("the compositor has neither ext-data-control-v1 nor zwlr-data-control-v1")? {
-        Manager::Ext(m) => Device::Ext(m.get_data_device(&seat, &qh, ())),
-        Manager::Wlr(m) => Device::Wlr(m.get_data_device(&seat, &qh, ())),
-    });
+    state.device = Some(
+        match state
+            .manager
+            .as_ref()
+            .ok_or("the compositor has neither ext-data-control-v1 nor zwlr-data-control-v1")?
+        {
+            Manager::Ext(m) => Device::Ext(m.get_data_device(&seat, &qh, ())),
+            Manager::Wlr(m) => Device::Wlr(m.get_data_device(&seat, &qh, ())),
+        },
+    );
     let (ctx, crx) = mpsc::channel();
     // SAFETY: eventfd без условий
     let wake = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
@@ -132,16 +173,40 @@ pub fn spawn(tx: Sender<Msg>, shared: Shared, blobs: PathBuf) -> Result<Handle, 
             let _ = tx.send(Msg::Clip(Event::Died));
         })
         .map_err(|e| e.to_string())?;
-    Ok(Handle { commands: ctx, wake })
+    Ok(Handle {
+        commands: ctx,
+        wake,
+    })
 }
 
-fn run(conn: Connection, mut queue: EventQueue<State>, mut state: State, commands: mpsc::Receiver<Command>, wake: OwnedFd) -> Result<(), String> {
+fn run(
+    conn: Connection,
+    mut queue: EventQueue<State>,
+    mut state: State,
+    commands: mpsc::Receiver<Command>,
+    wake: OwnedFd,
+) -> Result<(), String> {
     let qh = queue.handle();
     loop {
-        queue.dispatch_pending(&mut state).map_err(|e| e.to_string())?;
+        queue
+            .dispatch_pending(&mut state)
+            .map_err(|e| e.to_string())?;
         conn.flush().map_err(|e| e.to_string())?;
-        let Some(guard) = queue.prepare_read() else { continue };
-        let mut fds = [libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: wake.as_raw_fd(), events: libc::POLLIN, revents: 0 }];
+        let Some(guard) = queue.prepare_read() else {
+            continue;
+        };
+        let mut fds = [
+            libc::pollfd {
+                fd: guard.connection_fd().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wake.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
         // SAFETY: два pollfd на стеке
         let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, -1) };
         if n < 0 {
@@ -161,10 +226,15 @@ fn run(conn: Connection, mut queue: EventQueue<State>, mut state: State, command
             // SAFETY: eventfd, 8 байт
             unsafe { libc::read(wake.as_raw_fd(), buf.as_mut_ptr().cast(), 8) };
             // сначала события этого круга: empty должен быть свежим
-            queue.dispatch_pending(&mut state).map_err(|e| e.to_string())?;
+            queue
+                .dispatch_pending(&mut state)
+                .map_err(|e| e.to_string())?;
             while let Ok(cmd) = commands.try_recv() {
                 match cmd {
-                    Command::Set { only_if_empty: true, .. } if !state.shared.is_empty() => {}
+                    Command::Set {
+                        only_if_empty: true,
+                        ..
+                    } if !state.shared.is_empty() => {}
                     Command::Set { payload, .. } => state.set_selection(&qh, payload),
                 }
             }
@@ -241,11 +311,20 @@ impl State {
 
     /// отдать свой выбор в fd, не держа нить Wayland
     fn send(&self, id: ObjectId, mime: &str, fd: OwnedFd) {
-        let Some((source, payload)) = &self.source else { return };
+        let Some((source, payload)) = &self.source else {
+            return;
+        };
         if source.id() != id {
             return;
         }
-        let Some(data) = payload.iter().find(|(m, _)| m == mime).or(payload.first()).map(|(_, d)| d.clone()) else { return };
+        let Some(data) = payload
+            .iter()
+            .find(|(m, _)| m == mime)
+            .or(payload.first())
+            .map(|(_, d)| d.clone())
+        else {
+            return;
+        };
         std::thread::spawn(move || {
             if let Err(e) = write_all(fd, &data) {
                 eprintln!("clipboard: serving: {e}");
@@ -264,10 +343,14 @@ impl State {
     /// новый выбор: лучший mime читается во вспомогательной нити
     fn selection(&mut self, id: ObjectId, receive: impl FnOnce(&str, std::os::fd::BorrowedFd)) {
         let mimes = self.mimes.remove(&id).unwrap_or_default();
-        if self.shared.private.load(Ordering::SeqCst) || mimes.iter().any(|m| m == OWNED || m == OWNED_VORTEX) {
+        if self.shared.private.load(Ordering::SeqCst)
+            || mimes.iter().any(|m| m == OWNED || m == OWNED_VORTEX)
+        {
             return;
         }
-        let Some(mime) = pick_mime(&mimes).map(str::to_owned) else { return };
+        let Some(mime) = pick_mime(&mimes).map(str::to_owned) else {
+            return;
+        };
         let secret = mimes.iter().any(|m| m == SECRET);
         let at = clipstore::now();
         let (read, write) = match pipe() {
@@ -278,12 +361,16 @@ impl State {
         drop(write);
         let tx = self.tx.clone();
         let blobs = self.blobs.clone();
-        std::thread::spawn(move || match read_all(read).and_then(|data| clipstore::prepare(&blobs, &mime, &data, secret, at)) {
-            Ok(Some(p)) => {
-                let _ = tx.send(Msg::Clip(Event::Captured(p)));
+        std::thread::spawn(move || {
+            match read_all(read)
+                .and_then(|data| clipstore::prepare(&blobs, &mime, &data, secret, at))
+            {
+                Ok(Some(p)) => {
+                    let _ = tx.send(Msg::Clip(Event::Captured(p)));
+                }
+                Ok(None) => {}
+                Err(e) => eprintln!("clipboard: reading ({mime}): {e}"),
             }
-            Ok(None) => {}
-            Err(e) => eprintln!("clipboard: reading ({mime}): {e}"),
         });
     }
 }
@@ -301,10 +388,19 @@ fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
 /// дождаться готовности fd; без движения IO_TIMEOUT — ошибка
 fn wait(fd: &impl AsRawFd, events: libc::c_short) -> std::io::Result<()> {
     loop {
-        let mut pfd = libc::pollfd { fd: fd.as_raw_fd(), events, revents: 0 };
+        let mut pfd = libc::pollfd {
+            fd: fd.as_raw_fd(),
+            events,
+            revents: 0,
+        };
         // SAFETY: один pollfd на стеке
         match unsafe { libc::poll(&mut pfd, 1, IO_TIMEOUT.as_millis() as _) } {
-            0 => return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "peer stopped responding")),
+            0 => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "peer stopped responding",
+                ))
+            }
             n if n < 0 => {
                 let err = std::io::Error::last_os_error();
                 if err.kind() != std::io::ErrorKind::Interrupted {
@@ -360,19 +456,47 @@ fn write_all(fd: OwnedFd, mut data: &[u8]) -> std::io::Result<()> {
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for State {
-    fn event(state: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        let wl_registry::Event::Global { name, interface, version } = event else { return };
+    fn event(
+        state: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        let wl_registry::Event::Global {
+            name,
+            interface,
+            version,
+        } = event
+        else {
+            return;
+        };
         match interface.as_str() {
-            "wl_seat" if state.seat.is_none() => state.seat = Some(registry.bind(name, version.min(7), qh, ())),
-            "ext_data_control_manager_v1" => state.manager = Some(Manager::Ext(registry.bind(name, 1, qh, ()))),
-            "zwlr_data_control_manager_v1" if state.manager.is_none() => state.manager = Some(Manager::Wlr(registry.bind(name, version.min(2), qh, ()))),
+            "wl_seat" if state.seat.is_none() => {
+                state.seat = Some(registry.bind(name, version.min(7), qh, ()))
+            }
+            "ext_data_control_manager_v1" => {
+                state.manager = Some(Manager::Ext(registry.bind(name, 1, qh, ())))
+            }
+            "zwlr_data_control_manager_v1" if state.manager.is_none() => {
+                state.manager = Some(Manager::Wlr(registry.bind(name, version.min(2), qh, ())))
+            }
             _ => {}
         }
     }
 }
 
 impl Dispatch<WlSeat, ()> for State {
-    fn event(_: &mut Self, _: &WlSeat, _: <WlSeat as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &WlSeat,
+        _: <WlSeat as Proxy>::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 /// протоколы ext и wlr одинаковы, кроме имён: один макрос на оба
@@ -431,5 +555,23 @@ macro_rules! data_control_impl {
     };
 }
 
-data_control_impl!(ext_manager, ext_device, ext_offer, ext_source, ext_manager::ExtDataControlManagerV1, ext_device::ExtDataControlDeviceV1, ext_offer::ExtDataControlOfferV1, ext_source::ExtDataControlSourceV1);
-data_control_impl!(wlr_manager, wlr_device, wlr_offer, wlr_source, wlr_manager::ZwlrDataControlManagerV1, wlr_device::ZwlrDataControlDeviceV1, wlr_offer::ZwlrDataControlOfferV1, wlr_source::ZwlrDataControlSourceV1);
+data_control_impl!(
+    ext_manager,
+    ext_device,
+    ext_offer,
+    ext_source,
+    ext_manager::ExtDataControlManagerV1,
+    ext_device::ExtDataControlDeviceV1,
+    ext_offer::ExtDataControlOfferV1,
+    ext_source::ExtDataControlSourceV1
+);
+data_control_impl!(
+    wlr_manager,
+    wlr_device,
+    wlr_offer,
+    wlr_source,
+    wlr_manager::ZwlrDataControlManagerV1,
+    wlr_device::ZwlrDataControlDeviceV1,
+    wlr_offer::ZwlrDataControlOfferV1,
+    wlr_source::ZwlrDataControlSourceV1
+);

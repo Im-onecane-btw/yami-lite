@@ -69,10 +69,18 @@ impl Default for Precip {
 
 impl Precip {
     pub fn rain() -> Precip {
-        Precip { density: 0.6, ..Default::default() }
+        Precip {
+            density: 0.6,
+            ..Default::default()
+        }
     }
     pub fn storm() -> Precip {
-        Precip { density: 0.8, speed: 1.2, wind: 1.4, ..Default::default() }
+        Precip {
+            density: 0.8,
+            speed: 1.2,
+            wind: 1.4,
+            ..Default::default()
+        }
     }
 
     /// значения в допустимых пределах (руками правленый файл)
@@ -135,7 +143,13 @@ macro_rules! keys {
     };
 }
 
-pub const KEYS: [Keys; 5] = [keys!("snow"), keys!("rain"), keys!("storm"), keys!("leaves"), keys!("sakura")];
+pub const KEYS: [Keys; 5] = [
+    keys!("snow"),
+    keys!("rain"),
+    keys!("storm"),
+    keys!("leaves"),
+    keys!("sakura"),
+];
 
 pub fn keys(id: &str) -> &'static Keys {
     KEYS.iter().find(|k| k.id == id).unwrap_or(&KEYS[0])
@@ -168,8 +182,12 @@ pub fn set_f32(s: &mut Settings, key: &str, v: f32) -> bool {
     if crate::atmo::set_f32(s, key, v) {
         return true;
     }
-    let Some((id, f)) = key.split_once('.') else { return false };
-    let Some(p) = get_mut(s, id) else { return false };
+    let Some((id, f)) = key.split_once('.') else {
+        return false;
+    };
+    let Some(p) = get_mut(s, id) else {
+        return false;
+    };
     let r = |v: f32, k: f32| (v * k).round() / k;
     match f {
         "density" => p.density = r(v, 100.0),
@@ -209,8 +227,12 @@ pub fn toggle(s: &mut Settings, key: &str) -> bool {
     if crate::atmo::toggle(s, key) {
         return true;
     }
-    let Some((id, f)) = key.split_once('.') else { return false };
-    let Some(p) = get_mut(s, id) else { return false };
+    let Some((id, f)) = key.split_once('.') else {
+        return false;
+    };
+    let Some(p) = get_mut(s, id) else {
+        return false;
+    };
     let b = match f {
         "behind" => &mut p.behind,
         "over" => &mut p.over,
@@ -233,13 +255,21 @@ pub fn color_opts(id: &str) -> Vec<(String, String)> {
         "fog" => "свой — белёсый",
         _ => "свой — белый",
     };
-    vec![("default".into(), crate::i18n::tr(own).into()), ("accent".into(), crate::i18n::tr("цвет акцента").into()), ("custom".into(), crate::i18n::tr("свой hex…").into())]
+    vec![
+        ("default".into(), crate::i18n::tr(own).into()),
+        ("accent".into(), crate::i18n::tr("цвет акцента").into()),
+        ("custom".into(), crate::i18n::tr("свой hex…").into()),
+    ]
 }
 
 /// выбор из списка цвета: «свой hex» оставляет прежний hex (или белый) — дальше его правят в поле
 pub fn set_color(s: &mut Settings, key: &str, v: &str) -> bool {
-    let Some(id) = key.strip_suffix(".color") else { return false };
-    let Some(c) = color_mut(s, id) else { return false };
+    let Some(id) = key.strip_suffix(".color") else {
+        return false;
+    };
+    let Some(c) = color_mut(s, id) else {
+        return false;
+    };
     *c = match v {
         "custom" if c.starts_with('#') => c.clone(),
         "custom" => "#ffffff".into(),
@@ -254,7 +284,9 @@ pub fn apply_hex(s: &mut Settings, id: &str, text: &str) -> bool {
     if !h.starts_with('#') {
         h.insert(0, '#');
     }
-    let Some(c) = color_mut(s, id) else { return false };
+    let Some(c) = color_mut(s, id) else {
+        return false;
+    };
     if crate::theme::parse_hex(&h).is_none() {
         return false;
     }
@@ -288,17 +320,47 @@ pub fn color_row(ui: &mut Ui, st: &State, b: R, id: &str) -> i32 {
     let half = (b.w - 20) / 2;
     let c = color(&st.set, id);
     let opts = color_opts(id);
-    let cur = if c.starts_with('#') { "custom" } else { c.as_str() };
-    let cname = opts.iter().find(|o| o.0 == cur).map(|o| o.1.clone()).unwrap_or_default();
-    opt_btn(ui, R::new(b.x, b.y, half, 26), "цвет", &cname, Act::Drop(color_key(id)));
+    let cur = if c.starts_with('#') {
+        "custom"
+    } else {
+        c.as_str()
+    };
+    let cname = opts
+        .iter()
+        .find(|o| o.0 == cur)
+        .map(|o| o.1.clone())
+        .unwrap_or_default();
+    opt_btn(
+        ui,
+        R::new(b.x, b.y, half, 26),
+        "цвет",
+        &cname,
+        Act::Drop(color_key(id)),
+    );
     let mut y = b.y + 34;
     if c.starts_with('#') {
         let focused = st.field_focus == Some("fx_hex");
         if let Some(v) = crate::theme::parse_hex(c) {
-            ui.cv.fill(R::new(b.x, y + 2, 24, 24), crate::gfx::C(0xff00_0000 | v));
+            ui.cv
+                .fill(R::new(b.x, y + 2, 24, 24), crate::gfx::C(0xff00_0000 | v));
         }
-        ui.field(R::new(b.x + 34, y, half - 34, 28), &st.fx_hex, c, focused, false, Act::SField("fx_hex"));
-        ui.button(R::new(b.x + half + 20, y + 1, 120, 26), "применить", "check", crate::ui::Tone::Plain, false, true, Act::SCycle("fx_hex_apply"));
+        ui.field(
+            R::new(b.x + 34, y, half - 34, 28),
+            &st.fx_hex,
+            c,
+            focused,
+            false,
+            Act::SField("fx_hex"),
+        );
+        ui.button(
+            R::new(b.x + half + 20, y + 1, 120, 26),
+            "применить",
+            "check",
+            crate::ui::Tone::Plain,
+            false,
+            true,
+            Act::SCycle("fx_hex_apply"),
+        );
         y += 38;
     }
     y
@@ -312,12 +374,21 @@ pub fn migrate(s: &mut Settings) {
     let p = &mut s.fx_snow;
     p.density = s.snow_density;
     p.speed = s.snow_speed;
-    p.color = if s.snow_color == "accent" { "accent".into() } else { "default".into() };
+    p.color = if s.snow_color == "accent" {
+        "accent".into()
+    } else {
+        "default".into()
+    };
     p.over = s.snow_over;
     p.ground = s.snow_pile;
     p.behind = s.snow_behind;
     p.caps = s.snow_caps_obj;
-    for p in [&mut s.fx_rain, &mut s.fx_storm, &mut s.fx_leaves, &mut s.fx_sakura] {
+    for p in [
+        &mut s.fx_rain,
+        &mut s.fx_storm,
+        &mut s.fx_leaves,
+        &mut s.fx_sakura,
+    ] {
         p.behind = s.snow_behind;
         p.over = s.snow_over;
     }
@@ -349,18 +420,68 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
     let mut y = crate::settings::title(ui, b.x, b.y, b.w, title(id));
     // идёт ли сейчас (по режиму «что идёт» на «общем»)
     let now = crate::snow::kind(st).map(|(kd, storm)| crate::snow::kind_id(kd, storm)) == Some(id);
-    let msg = if now { crate::i18n::tr("идёт сейчас").to_string() } else { crate::tf!("сейчас не идёт — режим выбирается на «общем»", "not falling now; the mode is picked on «general»") };
-    ui.text_in(crate::font::PX, R::new(b.x, y, b.w, 18), &msg, if now { t.text } else { t.text_faint });
+    let msg = if now {
+        crate::i18n::tr("идёт сейчас").to_string()
+    } else {
+        crate::tf!(
+            "сейчас не идёт — режим выбирается на «общем»",
+            "not falling now; the mode is picked on «general»"
+        )
+    };
+    ui.text_in(
+        crate::font::PX,
+        R::new(b.x, y, b.w, 18),
+        &msg,
+        if now { t.text } else { t.text_faint },
+    );
     y += 26;
-    ui.slider(R::new(lx, y, half, 40), "плотность", (p.density - 0.1) / 0.9, &format!("{}%", (p.density * 100.0).round()), 18, Act::SSlider(k.density, 0.1, 1.0, 18));
-    ui.slider(R::new(rx, y, half, 40), "скорость", (p.speed - 0.3) / 1.7, &format!("×{:.1}", p.speed), 17, Act::SSlider(k.speed, 0.3, 2.0, 17));
+    ui.slider(
+        R::new(lx, y, half, 40),
+        "плотность",
+        (p.density - 0.1) / 0.9,
+        &format!("{}%", (p.density * 100.0).round()),
+        18,
+        Act::SSlider(k.density, 0.1, 1.0, 18),
+    );
+    ui.slider(
+        R::new(rx, y, half, 40),
+        "скорость",
+        (p.speed - 0.3) / 1.7,
+        &format!("×{:.1}", p.speed),
+        17,
+        Act::SSlider(k.speed, 0.3, 2.0, 17),
+    );
     y += 50;
-    ui.slider(R::new(lx, y, half, 40), "ветер", p.wind / 2.0, &format!("×{:.1}", p.wind), 20, Act::SSlider(k.wind, 0.0, 2.0, 20));
-    ui.slider(R::new(rx, y, half, 40), "размер", (p.size - 0.5) / 1.5, &format!("×{:.1}", p.size), 15, Act::SSlider(k.size, 0.5, 2.0, 15));
+    ui.slider(
+        R::new(lx, y, half, 40),
+        "ветер",
+        p.wind / 2.0,
+        &format!("×{:.1}", p.wind),
+        20,
+        Act::SSlider(k.wind, 0.0, 2.0, 20),
+    );
+    ui.slider(
+        R::new(rx, y, half, 40),
+        "размер",
+        (p.size - 0.5) / 1.5,
+        &format!("×{:.1}", p.size),
+        15,
+        Act::SSlider(k.size, 0.5, 2.0, 15),
+    );
     y += 50;
     if id == "snow" {
-        let name = crate::snow::SKINS.iter().find(|x| x.0 == s.snow_skin).map(|x| x.1).unwrap_or(crate::snow::SKINS[0].1);
-        opt_btn(ui, R::new(rx, y, half, 26), "вид снега", crate::i18n::tr(name), Act::Drop("snow_skin"));
+        let name = crate::snow::SKINS
+            .iter()
+            .find(|x| x.0 == s.snow_skin)
+            .map(|x| x.1)
+            .unwrap_or(crate::snow::SKINS[0].1);
+        opt_btn(
+            ui,
+            R::new(rx, y, half, 26),
+            "вид снега",
+            crate::i18n::tr(name),
+            Act::Drop("snow_skin"),
+        );
     }
     y = color_row(ui, st, R::new(b.x, y, b.w, b.h), id);
     y += 8;
@@ -368,41 +489,134 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
         "snow" => "дальний снег — за всем ближе горизонта, средний — за найденным объектом",
         _ => "дальние — за всем ближе горизонта, средние — за найденным объектом",
     };
-    let sub = if st.cut.data.is_some() { sub } else { "нужны найденные объекты (на «общем»)" };
-    ui.toggle(R::new(b.x, y, b.w, 40), "за объектами обоев", sub, p.behind, Act::SBool(k.behind));
+    let sub = if st.cut.data.is_some() {
+        sub
+    } else {
+        "нужны найденные объекты (на «общем»)"
+    };
+    ui.toggle(
+        R::new(b.x, y, b.w, 40),
+        "за объектами обоев",
+        sub,
+        p.behind,
+        Act::SBool(k.behind),
+    );
     y += 50;
-    ui.toggle(R::new(b.x, y, b.w, 40), "над значками стола", "поверх значков и виджетов, но под окнами", p.over, Act::SBool(k.over));
+    ui.toggle(
+        R::new(b.x, y, b.w, 40),
+        "над значками стола",
+        "поверх значков и виджетов, но под окнами",
+        p.over,
+        Act::SBool(k.over),
+    );
     y += 50;
     y = crate::settings::title(ui, b.x, y + 6, b.w, "земля");
     match id {
         "snow" => {
-            ui.toggle(R::new(b.x, y, b.w, 40), "сугробы", "снег копится внизу и на баре; выкл — проходит насквозь", p.ground, Act::SBool(k.ground));
+            ui.toggle(
+                R::new(b.x, y, b.w, 40),
+                "сугробы",
+                "снег копится внизу и на баре; выкл — проходит насквозь",
+                p.ground,
+                Act::SBool(k.ground),
+            );
             y += 50;
-            ui.toggle(R::new(b.x, y, b.w, 40), "шапки", "на виджетах и на верхнем контуре объекта обоев", p.caps, Act::SBool(k.caps));
+            ui.toggle(
+                R::new(b.x, y, b.w, 40),
+                "шапки",
+                "на виджетах и на верхнем контуре объекта обоев",
+                p.caps,
+                Act::SBool(k.caps),
+            );
             y += 50;
-            ui.slider(R::new(lx, y, half, 40), "высота сугробов и шапок", (p.height - 0.5) / 1.5, &format!("×{:.1}", p.height), 15, Act::SSlider(k.height, 0.5, 2.0, 15));
+            ui.slider(
+                R::new(lx, y, half, 40),
+                "высота сугробов и шапок",
+                (p.height - 0.5) / 1.5,
+                &format!("×{:.1}", p.height),
+                15,
+                Act::SSlider(k.height, 0.5, 2.0, 15),
+            );
             y += 40;
         }
         "rain" | "storm" => {
-            ui.toggle(R::new(lx, y, half, 40), "брызги", "о верх объекта, виджетов и бара", p.splash, Act::SBool(k.splash));
-            ui.toggle(R::new(rx, y, half, 40), "капли по бокам", "стекают по краю объекта", p.runs, Act::SBool(k.runs));
+            ui.toggle(
+                R::new(lx, y, half, 40),
+                "брызги",
+                "о верх объекта, виджетов и бара",
+                p.splash,
+                Act::SBool(k.splash),
+            );
+            ui.toggle(
+                R::new(rx, y, half, 40),
+                "капли по бокам",
+                "стекают по краю объекта",
+                p.runs,
+                Act::SBool(k.runs),
+            );
             y += 50;
-            ui.toggle(R::new(b.x, y, b.w, 40), "лужи", "вода копится внизу и на баре, рябит и высыхает", p.ground, Act::SBool(k.ground));
+            ui.toggle(
+                R::new(b.x, y, b.w, 40),
+                "лужи",
+                "вода копится внизу и на баре, рябит и высыхает",
+                p.ground,
+                Act::SBool(k.ground),
+            );
             y += 50;
-            ui.slider(R::new(lx, y, half, 40), "глубина луж", (p.height - 0.5) / 1.5, &format!("×{:.1}", p.height), 15, Act::SSlider(k.height, 0.5, 2.0, 15));
+            ui.slider(
+                R::new(lx, y, half, 40),
+                "глубина луж",
+                (p.height - 0.5) / 1.5,
+                &format!("×{:.1}", p.height),
+                15,
+                Act::SSlider(k.height, 0.5, 2.0, 15),
+            );
             y += 40;
             if id == "storm" {
                 y = crate::settings::title(ui, b.x, y + 16, b.w, "молнии");
-                ui.slider(R::new(lx, y, half, 40), "как часто", (p.flash_rate - 0.3) / 2.7, &format!("×{:.1}", p.flash_rate), 27, Act::SSlider(k.flash_rate, 0.3, 3.0, 27));
-                ui.slider(R::new(rx, y, half, 40), "яркость", (p.flash_bright - 0.2) / 0.8, &format!("{}%", (p.flash_bright * 100.0).round()), 16, Act::SSlider(k.flash_bright, 0.2, 1.0, 16));
+                ui.slider(
+                    R::new(lx, y, half, 40),
+                    "как часто",
+                    (p.flash_rate - 0.3) / 2.7,
+                    &format!("×{:.1}", p.flash_rate),
+                    27,
+                    Act::SSlider(k.flash_rate, 0.3, 3.0, 27),
+                );
+                ui.slider(
+                    R::new(rx, y, half, 40),
+                    "яркость",
+                    (p.flash_bright - 0.2) / 0.8,
+                    &format!("{}%", (p.flash_bright * 100.0).round()),
+                    16,
+                    Act::SSlider(k.flash_bright, 0.2, 1.0, 16),
+                );
                 y += 40;
             }
         }
         _ => {
-            ui.toggle(R::new(lx, y, half, 40), "ложатся вниз", "на низ экрана и бар", p.ground, Act::SBool(k.ground));
-            ui.toggle(R::new(rx, y, half, 40), "цепляются", "за объект обоев и виджеты", p.caps, Act::SBool(k.caps));
+            ui.toggle(
+                R::new(lx, y, half, 40),
+                "ложатся вниз",
+                "на низ экрана и бар",
+                p.ground,
+                Act::SBool(k.ground),
+            );
+            ui.toggle(
+                R::new(rx, y, half, 40),
+                "цепляются",
+                "за объект обоев и виджеты",
+                p.caps,
+                Act::SBool(k.caps),
+            );
             y += 50;
-            ui.slider(R::new(lx, y, half, 40), "сколько лежат", (p.lie - 5.0) / 115.0, &crate::tf!("{} с", "{} s", p.lie as i32), 23, Act::SSlider(k.lie, 5.0, 120.0, 23));
+            ui.slider(
+                R::new(lx, y, half, 40),
+                "сколько лежат",
+                (p.lie - 5.0) / 115.0,
+                &crate::tf!("{} с", "{} s", p.lie as i32),
+                23,
+                Act::SSlider(k.lie, 5.0, 120.0, 23),
+            );
             y += 40;
         }
     }
@@ -421,7 +635,18 @@ mod tests {
         s.sanitize();
         assert_eq!(s.fx_v, 2);
         let p = &s.fx_snow;
-        assert_eq!((p.density, p.speed, p.color.as_str(), p.over, p.ground, p.behind, p.caps), (0.8, 1.5, "accent", true, false, false, false));
+        assert_eq!(
+            (
+                p.density,
+                p.speed,
+                p.color.as_str(),
+                p.over,
+                p.ground,
+                p.behind,
+                p.caps
+            ),
+            (0.8, 1.5, "accent", true, false, false, false)
+        );
         // и остальным погодам — прежние «за объектами» и слой
         assert!(s.fx_rain.over && !s.fx_rain.behind);
         // уже перенесённое не трогается, старые поля в файл не пишутся

@@ -4,10 +4,10 @@
 use crate::config::{self, Settings};
 use crate::gfx::R;
 use crate::icons::{self, Icons};
-use crate::wm::{self, Wm};
 use crate::sys::Sys;
 use crate::theme::Theme;
 use crate::ui::{Act, Field, Zone};
+use crate::wm::{self, Wm};
 use crate::{audio, dbus, font::Fonts, media, menu, net, notif};
 
 use calloop::{
@@ -20,10 +20,7 @@ use smithay_client_toolkit::{
     compositor::{CompositorState, Region},
     output::OutputState,
     registry::RegistryState,
-    seat::{
-        keyboard::Modifiers,
-        pointer::cursor_shape::CursorShapeManager, SeatState,
-    },
+    seat::{keyboard::Modifiers, pointer::cursor_shape::CursorShapeManager, SeatState},
     session_lock::{SessionLock, SessionLockState, SessionLockSurface},
     shell::{
         wlr_layer::{Anchor, KeyboardInteractivity, Layer, LayerShell},
@@ -38,10 +35,18 @@ use wayland_client::{
     protocol::{wl_keyboard, wl_output, wl_pointer},
     Connection, QueueHandle,
 };
-use wayland_protocols::ext::background_effect::v1::client::{ext_background_effect_manager_v1, ext_background_effect_surface_v1};
-use wayland_protocols::ext::idle_notify::v1::client::{ext_idle_notification_v1, ext_idle_notifier_v1};
-use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1};
-use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1 as frac_mgr, wp_fractional_scale_v1 as frac};
+use wayland_protocols::ext::background_effect::v1::client::{
+    ext_background_effect_manager_v1, ext_background_effect_surface_v1,
+};
+use wayland_protocols::ext::idle_notify::v1::client::{
+    ext_idle_notification_v1, ext_idle_notifier_v1,
+};
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{
+    Shape, WpCursorShapeDeviceV1,
+};
+use wayland_protocols::wp::fractional_scale::v1::client::{
+    wp_fractional_scale_manager_v1 as frac_mgr, wp_fractional_scale_v1 as frac,
+};
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 pub const BAR_H: i32 = 32;
@@ -100,6 +105,8 @@ pub enum SKind {
     OvMedia,
     /// снегопад на столе: одна поверхность на монитор (snow.rs)
     Snow,
+    /// оверлей скриншота: замороженный экран, одна поверхность на монитор (snap.rs)
+    Snap,
 }
 
 pub struct Surf {
@@ -191,10 +198,26 @@ pub enum Msg {
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
     Wall(u64, Option<crate::gfx::Img>, Vec<u32>),
     /// вырезка объектов (cutout.rs): номер задания, маска и глубина с превью и устройством; ход скачивания моделей
-    Cut(u64, Result<(crate::cutout::Cut, Option<(crate::gfx::Img, crate::gfx::Img)>, String), String>),
+    Cut(
+        u64,
+        Result<
+            (
+                crate::cutout::Cut,
+                Option<(crate::gfx::Img, crate::gfx::Img)>,
+                String,
+            ),
+            String,
+        >,
+    ),
     CutDl(Option<u64>, Result<(), String>),
     /// папка выбора обоев прочитана (walls.rs): номер открытия, папка, картинки, сколько сверх MAX
-    WallsListed(u64, std::path::PathBuf, Vec<std::path::PathBuf>, Vec<std::path::PathBuf>, usize),
+    WallsListed(
+        u64,
+        std::path::PathBuf,
+        Vec<std::path::PathBuf>,
+        Vec<std::path::PathBuf>,
+        usize,
+    ),
     /// миниатюра для выбора обоев (walls.rs): номер открытия, клетка, картинка
     WallThumb(u64, usize, Option<crate::gfx::Img>),
     /// ответ Open-Meteo (weather.rs)
@@ -216,7 +239,12 @@ pub enum Msg {
     /// посчитан размер для «свойств»
     DeskInfo(String),
     /// прочитан чужой буфер: пути, куда вставить, вырезаны ли, клетка
-    DeskPasted(Vec<std::path::PathBuf>, std::path::PathBuf, bool, Option<(i32, i32)>),
+    DeskPasted(
+        Vec<std::path::PathBuf>,
+        std::path::PathBuf,
+        bool,
+        Option<(i32, i32)>,
+    ),
     /// система собирается спать: запереть экран (sleep.rs)
     PrepareSleep,
     /// значки папок перекрашены (recolor.rs): кеш значков — заново
@@ -227,7 +255,25 @@ pub enum Msg {
     Clip(crate::clipwatch::Event),
     /// превью для карточек буфера: номер открытия, ключ, картинка; файл: путь, что о нём, миниатюра
     ClipThumb(u64, String, Option<crate::gfx::Img>),
-    ClipFile(u64, String, crate::clipboard::FileInfo, Option<crate::gfx::Img>),
+    ClipFile(
+        u64,
+        String,
+        crate::clipboard::FileInfo,
+        Option<crate::gfx::Img>,
+    ),
+    /// скриншот (snapcap.rs): мониторы через grim, окна niri; готово (путь, в буфере, ошибка,
+    /// миниатюра для уведомления); распознан текст или QR
+    SnapGrabbed(HashMap<String, crate::gfx::Img>),
+    SnapNiri(crate::snapniri::Info),
+    SnapDone {
+        path: Option<std::path::PathBuf>,
+        copied: bool,
+        err: Option<String>,
+        thumb: Option<crate::gfx::Img>,
+    },
+    SnapText(bool, Option<String>),
+    /// задачи (jobs.rs): что сейчас идёт — процессы и загрузки
+    Jobs(Vec<crate::jobs::Job>),
 }
 
 pub struct Res {
@@ -297,6 +343,8 @@ pub struct State {
     /// поля ключа Wallhaven и его папки во вкладке «обои»
     pub wh_key_field: Field,
     pub wh_dir_field: Field,
+    /// шаблон пути скриншотов во вкладке «скриншоты»
+    pub shot_path_field: Field,
     /// подсказка индикатора приватности: что и над какой зоной
     pub tip: Option<(&'static str, R)>,
     pub audio: audio::AudioState,
@@ -388,6 +436,12 @@ pub struct State {
     pub launch: crate::launcher::Launcher,
     /// буфер обмена: история и окно (clipboard.rs)
     pub clip: crate::clipboard::Clip,
+    /// скриншот: открытый оверлей (snap.rs), ждём снимка, `snap screen` — без оверлея; файлы
+    /// снимков по уведомлениям (кнопки «открыть», «в папке»)
+    pub snap: Option<crate::snap::Snap>,
+    pub snap_wait: bool,
+    pub snap_instant: bool,
+    pub shot_files: HashMap<u32, std::path::PathBuf>,
     /// вкладка настроек лаунчера (launchset.rs)
     pub lset: crate::launchset::SetState,
     /// координаты для ночного света
@@ -403,6 +457,8 @@ pub struct State {
     /// какой список открыт: font_shell или font_widgets
     pub font_open: Option<&'static str>,
     pub font_search: Field,
+    /// поиск по настройкам (сайдбар окна настроек)
+    pub set_search: Field,
     pub font_scroll: usize,
     pub game_field: Field,
     pub dock_hover: bool,
@@ -433,6 +489,8 @@ pub struct State {
     pub halo: crate::halo::Halo,
     pub atmo: crate::atmo::Atmo,
     pub wallobj: crate::wallobj::WallObj,
+    /// задачи: задачи, законченные, вспышка (jobs.rs)
+    pub jobs: crate::jobs::Jobs,
 }
 
 pub struct Press {
@@ -534,6 +592,10 @@ pub struct App {
     /// угол в начале текущего перетаскивания
     pub modal_at: Option<(u32, (i32, i32))>,
     pub mdrag: Option<(i32, i32)>,
+    /// скриншот (snapcap.rs): wlr-screencopy, снимок в процессе, нажатая кнопка панели оверлея
+    pub(crate) screencopy: Option<wayland_protocols_wlr::screencopy::v1::client::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1>,
+    pub(crate) snap_pending: Option<crate::snapcap::Pending>,
+    pub(crate) snap_press: Option<(u32, &'static str)>,
 }
 
 pub(crate) const LOCK_BASE: u32 = u32::MAX - 64;
@@ -542,7 +604,9 @@ impl State {
     /// «не беспокоить» на деле: включено руками, игра в фокусе или идёт показ экрана — после игры и
     /// демонстрации уведомления снова приходят сами
     pub fn quiet(&self) -> bool {
-        self.set.dnd || (self.set.game_dnd && (self.game.game || self.game.fullscreen)) || (self.set.cast_dnd && self.wm.casting)
+        self.set.dnd
+            || (self.set.game_dnd && (self.game.game || self.game.fullscreen))
+            || (self.set.cast_dnd && self.wm.casting)
     }
 
     /// тихо само (игра, окно на весь экран, демонстрация), а не «не беспокоить» руками: в истории
@@ -556,7 +620,16 @@ impl State {
     pub fn new(set: Settings, wm: Wm) -> State {
         yami_px::gfx::set_reveal(yami_px::gfx::Reveal::from_id(&set.reveal), set.reveal_grain);
         State {
-            t: Theme::new(set.accent_rgb(), set.tint, set.glass, set.lift, set.inner, set.light).with_accent2(set.accent2_rgb()).apply(),
+            t: Theme::new(
+                set.accent_rgb(),
+                set.tint,
+                set.glass,
+                set.lift,
+                set.inner,
+                set.light,
+            )
+            .with_accent2(set.accent2_rgb())
+            .apply(),
             wm,
             sys: Sys::new(),
             apps: icons::load_apps(),
@@ -591,6 +664,7 @@ impl State {
             wall_cands: vec![],
             wh_key_field: Field::default(),
             wh_dir_field: Field::default(),
+            shot_path_field: Field::default(),
             tip: None,
             audio: audio::AudioState::default(),
             media: media::MediaState::default(),
@@ -651,6 +725,10 @@ impl State {
             reply: Default::default(),
             launch: Default::default(),
             clip: Default::default(),
+            snap: None,
+            snap_wait: false,
+            snap_instant: false,
+            shot_files: HashMap::new(),
             lset: Default::default(),
             geo_field: Field::default(),
             weather: crate::weather::cached(),
@@ -660,6 +738,7 @@ impl State {
             launcher_field: Field::default(),
             font_open: None,
             font_search: Field::default(),
+            set_search: Field::default(),
             font_scroll: 0,
             game_field: Field::default(),
             dock_hover: false,
@@ -680,17 +759,20 @@ impl State {
             halo: Default::default(),
             atmo: Default::default(),
             wallobj: Default::default(),
+            jobs: Default::default(),
             set,
         }
     }
 }
 
-
 pub fn run() {
     crate::proc::note_inherited();
     // из TTY или по ssh: понятная строка вместо паники
     let Ok(conn) = Connection::connect_to_env() else {
-        eprintln!("yami-lite: no Wayland display (start it inside {}, or set WAYLAND_DISPLAY)", wm::NAME);
+        eprintln!(
+            "yami-lite: no Wayland display (start it inside {}, or set WAYLAND_DISPLAY)",
+            wm::NAME
+        );
         std::process::exit(1);
     };
     let (globals, mut queue) = registry_queue_init::<App>(&conn).expect("wayland registry");
@@ -713,20 +795,44 @@ pub fn run() {
     let shm = Shm::bind(&globals, &qh).expect("wl_shm");
     let cursor_mgr = CursorShapeManager::bind(&globals, &qh).ok();
     // перетаскивание и буфер файлов — только у рабочего стола
-    let dd_mgr = if crate::features::DESKTOP { smithay_client_toolkit::data_device_manager::DataDeviceManagerState::bind(&globals, &qh).ok() } else { None };
+    let dd_mgr = if crate::features::DESKTOP {
+        smithay_client_toolkit::data_device_manager::DataDeviceManagerState::bind(&globals, &qh)
+            .ok()
+    } else {
+        None
+    };
     let viewporter: Option<wp_viewporter::WpViewporter> = globals.bind(&qh, 1..=1, ()).ok();
-    let fx_mgr: Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
+    let fx_mgr: Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1> =
+        globals.bind(&qh, 1..=1, ()).ok();
     let idle: Option<ext_idle_notifier_v1::ExtIdleNotifierV1> = globals.bind(&qh, 1..=1, ()).ok();
     let frac_mgr: Option<frac_mgr::WpFractionalScaleManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
 
-    let set = Settings::load();
+    let mut set = Settings::load();
+    // настройки отдельного ysnap — один раз в свои (запишутся с первым кадром)
+    let imported = crate::features::SNAP && crate::snap::import_ysnap(&mut set);
     crate::i18n::set(&set.lang);
     let iset = icons::system_theme();
     let mut icons = Icons::new(&iset);
-    icons.set_style(Theme::new(set.accent_rgb(), set.tint, set.glass, set.lift, set.inner, set.light).icon_ramp(), set.icon_pixel, set.icon_tint);
+    icons.set_style(
+        Theme::new(
+            set.accent_rgb(),
+            set.tint,
+            set.glass,
+            set.lift,
+            set.inner,
+            set.light,
+        )
+        .icon_ramp(),
+        set.icon_pixel,
+        set.icon_tint,
+    );
     let set_saved = set.to_json();
     let set_font = set.font_shell.clone();
-    let set_wfont = if set.font_widgets.is_empty() { set.font_shell.clone() } else { set.font_widgets.clone() };
+    let set_wfont = if set.font_widgets.is_empty() {
+        set.font_shell.clone()
+    } else {
+        set.font_widgets.clone()
+    };
 
     let wm = Wm::new();
 
@@ -772,11 +878,20 @@ pub fn run() {
         press: None,
         kb_surf: None,
         mods: Modifiers::default(),
-        res: Res { fonts: Fonts::with(&set_font), wfonts: Fonts::with(&set_wfont), wfont: set_wfont, icons, font: set_font, iset },
+        res: Res {
+            fonts: Fonts::with(&set_font),
+            wfonts: Fonts::with(&set_wfont),
+            wfont: set_wfont,
+            icons,
+            font: set_font,
+            iset,
+        },
         st,
         set_saved,
         set_seen: Settings::default(),
-        set_mtime: std::fs::metadata(config::settings_path()).and_then(|m| m.modified()).ok(),
+        set_mtime: std::fs::metadata(config::settings_path())
+            .and_then(|m| m.modified())
+            .ok(),
         last_sample: Instant::now(),
         last_min: 99,
         palette_written: String::new(),
@@ -793,8 +908,18 @@ pub fn run() {
         cursor_applied: None,
         modal_at: None,
         mdrag: None,
+        screencopy: if crate::features::SNAP {
+            globals.bind(&qh, 1..=3, ()).ok()
+        } else {
+            None
+        },
+        snap_pending: None,
+        snap_press: None,
     };
 
+    if imported {
+        app.set_saved.clear();
+    }
     // нити: niri, IPC, D-Bus (уведомления, трей), звук, музыка
     {
         let tx = tx.clone();
@@ -808,6 +933,8 @@ pub fn run() {
     dbus::spawn(tx.clone(), app.st.set.agent_notif, app.st.set.agent_tray);
     audio::spawn(tx.clone());
     media::spawn(tx.clone());
+    // задачи: нить спит, пока модуля нет ни в баре, ни в островке
+    crate::jobs::spawn(tx.clone(), app.st.jobs.want.clone());
     // умная пауза: включена в настройках — нить сразу, не только после правки настроек
     app.smart_pause_sync();
     net::spawn_bt(tx.clone());
@@ -824,16 +951,21 @@ pub fn run() {
     app.side_sync();
 
     handle
-        .insert_source(Timer::from_duration(Duration::from_millis(300)), |_, _, app: &mut App| {
-            app.tick();
-            TimeoutAction::ToDuration(app.tick_interval())
-        })
+        .insert_source(
+            Timer::from_duration(Duration::from_millis(300)),
+            |_, _, app: &mut App| {
+                app.tick();
+                TimeoutAction::ToDuration(app.tick_interval())
+            },
+        )
         .expect("timer");
 
     // мониторы, сиденье: первые события — сразу, до цикла
     let _ = queue.roundtrip(&mut app);
     let _ = queue.roundtrip(&mut app);
-    WaylandSource::new(conn.clone(), queue).insert(handle.clone()).expect("wayland source");
+    WaylandSource::new(conn.clone(), queue)
+        .insert(handle.clone())
+        .expect("wayland source");
     app.flush();
     loop {
         if ev.dispatch(Some(Duration::from_secs(5)), &mut app).is_err() {
@@ -850,7 +982,10 @@ pub fn run() {
         use std::os::unix::process::CommandExt;
         let args: Vec<String> = std::env::args().skip(1).collect();
         drop(app);
-        let e = std::process::Command::new(yami_px::paths::self_exe()).args(args).env("YAMI_RESTARTED", "1").exec();
+        let e = std::process::Command::new(yami_px::paths::self_exe())
+            .args(args)
+            .env("YAMI_RESTARTED", "1")
+            .exec();
         eprintln!("restart: {e}");
         std::process::exit(1);
     }
@@ -859,10 +994,15 @@ pub fn run() {
 impl App {
     // ── поверхности ─────────────────────────────────────────────────────────
     pub fn output_obj(&self, name: &str) -> Option<wl_output::WlOutput> {
-        self.outputs.outputs().find(|o| self.outputs.info(o).and_then(|i| i.name.clone()).as_deref() == Some(name))
+        self.outputs
+            .outputs()
+            .find(|o| self.outputs.info(o).and_then(|i| i.name.clone()).as_deref() == Some(name))
     }
     pub fn output_names(&self) -> Vec<String> {
-        self.outputs.outputs().filter_map(|o| self.outputs.info(&o).and_then(|i| i.name.clone())).collect()
+        self.outputs
+            .outputs()
+            .filter_map(|o| self.outputs.info(&o).and_then(|i| i.name.clone()))
+            .collect()
     }
     pub fn output_size(&self, name: &str) -> (i32, i32) {
         self.outputs
@@ -882,45 +1022,108 @@ impl App {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn mk(&mut self, kind: SKind, output: &str, layer: Layer, ns: &str, anchor: Anchor, size: (i32, i32), margin: (i32, i32, i32, i32), excl: i32, kb: KeyboardInteractivity) -> u32 {
+    pub fn mk(
+        &mut self,
+        kind: SKind,
+        output: &str,
+        layer: Layer,
+        ns: &str,
+        anchor: Anchor,
+        size: (i32, i32),
+        margin: (i32, i32, i32, i32),
+        excl: i32,
+        kb: KeyboardInteractivity,
+    ) -> u32 {
         let surface = self.compositor.create_surface(&self.qh);
         let out = self.output_obj(output);
-        let ls = self.layer_shell.create_layer_surface(&self.qh, surface, layer, Some(ns), out.as_ref());
+        let ls =
+            self.layer_shell
+                .create_layer_surface(&self.qh, surface, layer, Some(ns), out.as_ref());
         ls.set_anchor(anchor);
         ls.set_size(size.0.max(0) as u32, size.1.max(0) as u32);
         ls.set_margin(margin.0, margin.1, margin.2, margin.3);
         ls.set_exclusive_zone(excl);
         ls.set_keyboard_interactivity(kb);
         // viewport у всех: Dim/Catcher растягивают буфер 1×1, остальные — буфер в физических пикселях
-        let viewport = self.viewporter.as_ref().map(|v| v.get_viewport(ls.wl_surface(), &self.qh, ()));
+        let viewport = self
+            .viewporter
+            .as_ref()
+            .map(|v| v.get_viewport(ls.wl_surface(), &self.qh, ()));
         let id = self.next_id;
         self.next_id += 1;
-        let frac = self.frac_mgr.as_ref().map(|m| m.get_fractional_scale(ls.wl_surface(), &self.qh, id));
+        let frac = self
+            .frac_mgr
+            .as_ref()
+            .map(|m| m.get_fractional_scale(ls.wl_surface(), &self.qh, id));
         ls.commit();
-        self.add_surf(id, kind, crate::shellsurf::Shell::Layer(ls), output, size, margin, viewport, frac);
+        self.add_surf(
+            id,
+            kind,
+            crate::shellsurf::Shell::Layer(ls),
+            output,
+            size,
+            margin,
+            viewport,
+            frac,
+        );
         id
     }
 
     /// окно xdg-shell (настройки): ставит его niri, размер приходит в configure. Без xdg-shell — None
-    pub fn mk_window(&mut self, kind: SKind, app_id: &str, title: &str, min: (i32, i32)) -> Option<u32> {
+    pub fn mk_window(
+        &mut self,
+        kind: SKind,
+        app_id: &str,
+        title: &str,
+        min: (i32, i32),
+    ) -> Option<u32> {
         let xdg = self.xdg.as_ref()?;
         let surface = self.compositor.create_surface(&self.qh);
-        let win = xdg.create_window(surface, smithay_client_toolkit::shell::xdg::window::WindowDecorations::RequestServer, &self.qh);
+        let win = xdg.create_window(
+            surface,
+            smithay_client_toolkit::shell::xdg::window::WindowDecorations::RequestServer,
+            &self.qh,
+        );
         win.set_app_id(app_id);
         win.set_title(crate::i18n::tr(title));
         win.set_min_size(Some((min.0 as u32, min.1 as u32)));
-        let viewport = self.viewporter.as_ref().map(|v| v.get_viewport(win.wl_surface(), &self.qh, ()));
+        let viewport = self
+            .viewporter
+            .as_ref()
+            .map(|v| v.get_viewport(win.wl_surface(), &self.qh, ()));
         let id = self.next_id;
         self.next_id += 1;
-        let frac = self.frac_mgr.as_ref().map(|m| m.get_fractional_scale(win.wl_surface(), &self.qh, id));
+        let frac = self
+            .frac_mgr
+            .as_ref()
+            .map(|m| m.get_fractional_scale(win.wl_surface(), &self.qh, id));
         win.commit();
         let out = self.focus_out();
-        self.add_surf(id, kind, crate::shellsurf::Shell::Window(win), &out, min, (0, 0, 0, 0), viewport, frac);
+        self.add_surf(
+            id,
+            kind,
+            crate::shellsurf::Shell::Window(win),
+            &out,
+            min,
+            (0, 0, 0, 0),
+            viewport,
+            frac,
+        );
         Some(id)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn add_surf(&mut self, id: u32, kind: SKind, layer: crate::shellsurf::Shell, output: &str, size: (i32, i32), margin: (i32, i32, i32, i32), viewport: Option<wp_viewport::WpViewport>, frac: Option<frac::WpFractionalScaleV1>) {
+    fn add_surf(
+        &mut self,
+        id: u32,
+        kind: SKind,
+        layer: crate::shellsurf::Shell,
+        output: &str,
+        size: (i32, i32),
+        margin: (i32, i32, i32, i32),
+        viewport: Option<wp_viewport::WpViewport>,
+        frac: Option<frac::WpFractionalScaleV1>,
+    ) {
         self.surfs.insert(
             id,
             Surf {
@@ -956,10 +1159,17 @@ impl App {
     }
 
     pub fn find(&self, k: &SKind) -> Vec<u32> {
-        self.surfs.iter().filter(|(_, s)| &s.kind == k && !s.closing).map(|(i, _)| *i).collect()
+        self.surfs
+            .iter()
+            .filter(|(_, s)| &s.kind == k && !s.closing)
+            .map(|(i, _)| *i)
+            .collect()
     }
     pub fn find_on(&self, k: &SKind, out: &str) -> Option<u32> {
-        self.surfs.iter().find(|(_, s)| &s.kind == k && s.output == out && !s.closing).map(|(i, _)| *i)
+        self.surfs
+            .iter()
+            .find(|(_, s)| &s.kind == k && s.output == out && !s.closing)
+            .map(|(i, _)| *i)
     }
     pub fn dirty(&mut self, k: &SKind) {
         for s in self.surfs.values_mut() {
@@ -1018,7 +1228,8 @@ impl App {
     pub fn close(&mut self, id: u32) {
         let anim = self.st.set.anim() && self.st.set.anim_close;
         if let Some(s) = self.surfs.get_mut(&id) {
-            let still = s.anchor_side.starts_with("launcher") && !crate::launcher::view(&self.st).anim;
+            let still =
+                s.anchor_side.starts_with("launcher") && !crate::launcher::view(&self.st).anim;
             if !anim || still || !s.configured || s.layer.window().is_some() {
                 self.destroy(id);
                 return;
@@ -1027,7 +1238,8 @@ impl App {
                 s.closing = true;
                 s.born = Instant::now();
                 s.dirty = true;
-                s.layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+                s.layer
+                    .set_keyboard_interactivity(KeyboardInteractivity::None);
                 // клики сквозь закрывающееся
                 let r = Region::new(&self.compositor).ok();
                 if let Some(r) = r {
@@ -1056,7 +1268,12 @@ impl App {
     pub fn ensure_output_surfaces(&mut self) {
         let names = self.output_names();
         // мониторы, которых больше нет
-        let gone: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.layer.window().is_none() && !names.contains(&s.output)).map(|(i, _)| *i).collect();
+        let gone: Vec<u32> = self
+            .surfs
+            .iter()
+            .filter(|(_, s)| s.layer.window().is_none() && !names.contains(&s.output))
+            .map(|(i, _)| *i)
+            .collect();
         for id in gone {
             self.destroy(id);
         }
@@ -1067,11 +1284,37 @@ impl App {
                     self.destroy(id);
                 }
                 // кайма по краям — над обоями: тоже после них (sync_edge ниже)
-                let edges: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.output == n && matches!(s.kind, SKind::Edge | SKind::Snow | SKind::Atmo | SKind::WallClock | SKind::Halo | SKind::WallObj)).map(|(i, _)| *i).collect();
+                let edges: Vec<u32> = self
+                    .surfs
+                    .iter()
+                    .filter(|(_, s)| {
+                        s.output == n
+                            && matches!(
+                                s.kind,
+                                SKind::Edge
+                                    | SKind::Snow
+                                    | SKind::Atmo
+                                    | SKind::WallClock
+                                    | SKind::Halo
+                                    | SKind::WallObj
+                            )
+                    })
+                    .map(|(i, _)| *i)
+                    .collect();
                 for id in edges {
                     self.destroy(id);
                 }
-                let id = self.mk(SKind::Wall, &n, Layer::Background, "yami-wall", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
+                let id = self.mk(
+                    SKind::Wall,
+                    &n,
+                    Layer::Background,
+                    "yami-wall",
+                    Anchor::all(),
+                    (0, 0),
+                    (0, 0, 0, 0),
+                    -1,
+                    KeyboardInteractivity::None,
+                );
                 // мышь сквозь обои: щёлкать на них нечего, а вход и выход курсора перерисовывали
                 // бы всю картинку
                 if let Some(s) = self.surfs.get_mut(&id) {

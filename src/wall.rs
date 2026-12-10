@@ -14,7 +14,11 @@ use image::RgbaImage;
 use std::path::{Path, PathBuf};
 
 pub const FITS: &[(&str, &str)] = &[("fill", "заполнить"), ("fit", "вписать")];
-pub const TONES: &[(&str, &str)] = &[("", "как есть"), ("tint", "оттенок акцента"), ("palette", "тона палитры")];
+pub const TONES: &[(&str, &str)] = &[
+    ("", "как есть"),
+    ("tint", "оттенок акцента"),
+    ("palette", "тона палитры"),
+];
 const BAYER4: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 /// размер клетки в пикселях экрана для wallPixel 1..8
@@ -26,12 +30,17 @@ pub fn cell(p: i32) -> u32 {
 pub const IMAGES: &[&str] = &["png", "jpg", "jpeg", "webp"];
 
 pub fn decodable(p: &Path) -> bool {
-    p.extension().is_some_and(|e| IMAGES.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
+    p.extension()
+        .is_some_and(|e| IMAGES.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
 }
 
 /// «как обложка»: наибольший кусок из середины картинки sw×sh с пропорциями tw×th — x, y, ширина, высота
 pub fn cover_rect(sw: u32, sh: u32, tw: u32, th: u32) -> (u32, u32, u32, u32) {
-    let (cw, ch) = if sw as u64 * th as u64 > sh as u64 * tw as u64 { ((sh as u64 * tw as u64 / th as u64) as u32, sh) } else { (sw, (sw as u64 * th as u64 / tw as u64) as u32) };
+    let (cw, ch) = if sw as u64 * th as u64 > sh as u64 * tw as u64 {
+        ((sh as u64 * tw as u64 / th as u64) as u32, sh)
+    } else {
+        (sw, (sw as u64 * th as u64 / tw as u64) as u32)
+    };
     let (cw, ch) = (cw.clamp(1, sw.max(1)), ch.clamp(1, sh.max(1)));
     ((sw - cw.min(sw)) / 2, (sh - ch.min(sh)) / 2, cw, ch)
 }
@@ -62,14 +71,22 @@ pub fn generate(bg: C, accent: C, dot: C, light: bool) -> RgbaImage {
     let (levels, peak) = (7.0f32, if light { 0.3 } else { 0.2 });
     let diag = ((w * w + h * h) as f32).sqrt();
     let (r1, r2) = (diag * 0.75, diag * 0.45);
-    let ch = |c: C| [((c.0 >> 16) & 255) as f32, ((c.0 >> 8) & 255) as f32, (c.0 & 255) as f32];
+    let ch = |c: C| {
+        [
+            ((c.0 >> 16) & 255) as f32,
+            ((c.0 >> 8) & 255) as f32,
+            (c.0 & 255) as f32,
+        ]
+    };
     let (b, a, d) = (ch(bg), ch(accent), ch(dot));
     RgbaImage::from_fn(w, h, |x, y| {
         let (xf, yf) = (x as f32, y as f32);
         let ga = (1.0 - ((w as f32 - xf).powi(2) + (h as f32 - yf).powi(2)).sqrt() / r1).max(0.0);
         let gb = (1.0 - (xf * xf + yf * yf).sqrt() / r2).max(0.0);
         let g = ga * ga + gb * gb * 0.4;
-        let q = (g * levels + BAYER4[((y & 3) * 4 + (x & 3)) as usize] as f32 / 16.0).floor() / levels * peak;
+        let q = (g * levels + BAYER4[((y & 3) * 4 + (x & 3)) as usize] as f32 / 16.0).floor()
+            / levels
+            * peak;
         let mut c = [0.0f32; 3];
         for i in 0..3 {
             c[i] = b[i] + (a[i] - b[i]) * q;
@@ -77,14 +94,21 @@ pub fn generate(bg: C, accent: C, dot: C, light: bool) -> RgbaImage {
                 c[i] += (d[i] - c[i]) * 0.6;
             }
         }
-        image::Rgba([c[0].round() as u8, c[1].round() as u8, c[2].round() as u8, 255])
+        image::Rgba([
+            c[0].round() as u8,
+            c[1].round() as u8,
+            c[2].round() as u8,
+            255,
+        ])
     })
 }
 
 fn name_of(list: &[(&str, &'static str)], id: &str) -> &'static str {
-    list.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or(list[0].1)
+    list.iter()
+        .find(|x| x.0 == id)
+        .map(|x| x.1)
+        .unwrap_or(list[0].1)
 }
-
 
 /// всё, от чего зависит готовая картинка; одинаковый ключ — пересчитывать нечего
 pub struct Job {
@@ -125,14 +149,31 @@ impl Job {
     }
 
     pub fn key(&self) -> String {
-        let m = std::fs::metadata(&self.path).and_then(|m| m.modified()).ok();
+        let m = std::fs::metadata(&self.path)
+            .and_then(|m| m.modified())
+            .ok();
         // цвета темы — в ключе, только когда они меняют картинку: свои обои «как есть», без
         // затемнения и полей от темы не зависят. Иначе новый акцент из этих же обоев запускал бы их
         // подготовку заново, и смена обоев обрывалась на середине
         let themed = !self.own || !self.tone.is_empty() || self.dim > 0.0 || self.fit;
-        let theme = if themed { format!("{:x?}|{:x}|{}", self.ramp, self.border, self.light) } else { String::new() };
+        let theme = if themed {
+            format!("{:x?}|{:x}|{}", self.ramp, self.border, self.light)
+        } else {
+            String::new()
+        };
         // и «палитра из обоев»: включили её на той же картинке — акцент надо вычислить заново
-        format!("{:?}|{m:?}|{}|{}x{}|{}|{}|{}|{}|{}|{theme}", self.path, self.own, self.w, self.h, self.cell, self.fit, self.tone, self.dim, self.accent)
+        format!(
+            "{:?}|{m:?}|{}|{}x{}|{}|{}|{}|{}|{}|{theme}",
+            self.path,
+            self.own,
+            self.w,
+            self.h,
+            self.cell,
+            self.fit,
+            self.tone,
+            self.dim,
+            self.accent
+        )
     }
 }
 
@@ -145,7 +186,9 @@ pub fn prepare(j: &Job) -> (Option<Img>, Vec<u32>) {
         dim(&mut i, bg, j.dim);
         return (Some(crate::icons::from_rgba(&i)), vec![]);
     }
-    let Ok(src) = image::open(&j.path) else { return (None, vec![]) };
+    let Ok(src) = image::open(&j.path) else {
+        return (None, vec![]);
+    };
     let src = src.to_rgba8();
     // цвета нужны и без «палитры из обоев»: вкладка цвета показывает их образцами
     let accent = candidates(&image::imageops::thumbnail(&src, 64, 64));
@@ -154,12 +197,19 @@ pub fn prepare(j: &Job) -> (Option<Img>, Vec<u32>) {
     let filt = image::imageops::FilterType::Triangle;
     let mut out = if j.fit {
         let k = (tw as f32 / sw as f32).min(th as f32 / sh as f32);
-        let (rw, rh) = (((sw as f32 * k).round() as u32).clamp(1, tw), ((sh as f32 * k).round() as u32).clamp(1, th));
+        let (rw, rh) = (
+            ((sw as f32 * k).round() as u32).clamp(1, tw),
+            ((sh as f32 * k).round() as u32).clamp(1, th),
+        );
         let mut pic = image::imageops::resize(&src, rw, rh, filt);
         drop(src);
         tone(&mut pic, j);
         let (r, g, b) = bg.rgbf();
-        let mut o = RgbaImage::from_pixel(tw, th, image::Rgba([(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255]));
+        let mut o = RgbaImage::from_pixel(
+            tw,
+            th,
+            image::Rgba([(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255]),
+        );
         image::imageops::overlay(&mut o, &pic, ((tw - rw) / 2) as i64, ((th - rh) / 2) as i64);
         o
     } else {
@@ -193,11 +243,12 @@ fn tone(i: &mut RgbaImage, j: &Job) {
     let n = i.width() * i.height();
     let at = |q: f32| {
         let (mut acc, lim) = (0, (n as f32 * q) as u32);
-        hist.iter().position(|c| {
-            acc += c;
-            acc > lim
-        })
-        .unwrap_or(0) as f32
+        hist.iter()
+            .position(|c| {
+                acc += c;
+                acc > lim
+            })
+            .unwrap_or(0) as f32
             / 255.0
     };
     let (lo, hi) = (at(0.02), at(0.98));
@@ -217,7 +268,12 @@ fn tone(i: &mut RgbaImage, j: &Job) {
             r[3].lerp(r[5], (l - 0.6) / 0.4)
         };
         let (cr, cg, cb) = c.rgbf();
-        p.0 = [(cr * 255.0) as u8, (cg * 255.0) as u8, (cb * 255.0) as u8, 255];
+        p.0 = [
+            (cr * 255.0) as u8,
+            (cg * 255.0) as u8,
+            (cb * 255.0) as u8,
+            255,
+        ];
     }
 }
 
@@ -244,7 +300,11 @@ fn hue_bins(i: &RgbaImage, min_v: f32, min_s: f32, top_v: f32) -> ([(f32, [f32; 
     let mut bins = [(0f32, [0f32; 3]); 24];
     let mut coloured = 0;
     for p in i.pixels() {
-        let [r, g, b] = [p.0[0] as f32 / 255.0, p.0[1] as f32 / 255.0, p.0[2] as f32 / 255.0];
+        let [r, g, b] = [
+            p.0[0] as f32 / 255.0,
+            p.0[1] as f32 / 255.0,
+            p.0[2] as f32 / 255.0,
+        ];
         let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
         let s = if mx > 0.0 { (mx - mn) / mx } else { 0.0 };
         if mx < min_v || s < min_s {
@@ -268,7 +328,12 @@ fn hue_bins(i: &RgbaImage, min_v: f32, min_s: f32, top_v: f32) -> ([(f32, [f32; 
 /// последним вариантом
 fn candidates(i: &RgbaImage) -> Vec<u32> {
     let n = (i.width() * i.height()).max(1) as usize;
-    let top_v = i.pixels().map(|p| p.0[0].max(p.0[1]).max(p.0[2])).max().unwrap_or(0) as f32 / 255.0;
+    let top_v = i
+        .pixels()
+        .map(|p| p.0[0].max(p.0[1]).max(p.0[2]))
+        .max()
+        .unwrap_or(0) as f32
+        / 255.0;
     // обычный проход: тёмное и серое не голосует
     let (mut bins, mut coloured) = hue_bins(i, 0.15, 0.2, 1.0);
     // цветных почти нет — тёмные обои: голосует всё, что не чёрное и заметно окрашено
@@ -279,7 +344,14 @@ fn candidates(i: &RgbaImage) -> Vec<u32> {
         return vec![GREY];
     }
     // соседние корзины вместе: тон на границе не делится пополам
-    let mut order: Vec<(usize, f32)> = (0..24).map(|k| (k, bins[(k + 23) % 24].0 * 0.5 + bins[k].0 + bins[(k + 1) % 24].0 * 0.5)).collect();
+    let mut order: Vec<(usize, f32)> = (0..24)
+        .map(|k| {
+            (
+                k,
+                bins[(k + 23) % 24].0 * 0.5 + bins[k].0 + bins[(k + 1) % 24].0 * 0.5,
+            )
+        })
+        .collect();
     order.sort_by(|a, b| b.1.total_cmp(&a.1));
     let top = order[0].1;
     // картинка в основном серая — серый тоже вариант, последним
@@ -292,7 +364,11 @@ fn candidates(i: &RgbaImage) -> Vec<u32> {
             break;
         }
         // соседка уже взятой — тот же тон, не новый кандидат
-        if bins[k].0 <= 0.0 || taken.iter().any(|&t| (k + 24 - t) % 24 <= 1 || (t + 24 - k) % 24 <= 1) {
+        if bins[k].0 <= 0.0
+            || taken
+                .iter()
+                .any(|&t| (k + 24 - t) % 24 <= 1 || (t + 24 - k) % 24 <= 1)
+        {
             continue;
         }
         taken.push(k);
@@ -314,20 +390,35 @@ fn candidates(i: &RgbaImage) -> Vec<u32> {
 /// None, тема возьмёт противоположный
 pub fn second(cands: &[u32], pick: usize) -> Option<u32> {
     let h = |c: u32| {
-        let [r, g, b] = [((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0];
+        let [r, g, b] = [
+            ((c >> 16) & 255) as f32 / 255.0,
+            ((c >> 8) & 255) as f32 / 255.0,
+            (c & 255) as f32 / 255.0,
+        ];
         let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
         hue(r, g, b, mx, mn)
     };
     let base = h(*cands.get(pick)?);
-    cands.iter().enumerate().filter(|(i, _)| *i != pick).map(|(_, c)| *c).find(|c| {
-        let d = (h(*c) - base).abs();
-        d.min(360.0 - d) >= 60.0
-    })
+    cands
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != pick)
+        .map(|(_, c)| *c)
+        .find(|c| {
+            let d = (h(*c) - base).abs();
+            d.min(360.0 - d) >= 60.0
+        })
 }
 
 fn hue(r: f32, g: f32, b: f32, mx: f32, mn: f32) -> f32 {
     let d = (mx - mn).max(1e-6);
-    let h = if mx == r { (g - b) / d } else if mx == g { 2.0 + (b - r) / d } else { 4.0 + (r - g) / d };
+    let h = if mx == r {
+        (g - b) / d
+    } else if mx == g {
+        2.0 + (b - r) / d
+    } else {
+        4.0 + (r - g) / d
+    };
     (h * 60.0).rem_euclid(360.0)
 }
 
@@ -351,7 +442,11 @@ const PARK: i32 = 640;
 /// уменьшение в целое число раз средним по квадрату k×k
 fn shrink(img: &Img, max: i32) -> Img {
     if img.w <= 0 || img.h <= 0 || img.px.len() < (img.w * img.h) as usize {
-        return Img { w: 1, h: 1, px: vec![0xff00_0000] };
+        return Img {
+            w: 1,
+            h: 1,
+            px: vec![0xff00_0000],
+        };
     }
     let k = ((img.w.max(img.h) + max - 1) / max).max(1);
     // по узкой стороне квадрат не шире самой картинки (полоса 4000×3 не выйдет за буфер)
@@ -397,7 +492,14 @@ pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) {
 }
 
 /// узоры смены обоев: ключ, подпись
-pub const FADES: &[(&str, &str)] = &[("dither", "дизеринг"), ("noise", "шум"), ("scan", "развёртка"), ("wipe", "диагональ"), ("blocks", "крупные блоки"), ("none", "сразу")];
+pub const FADES: &[(&str, &str)] = &[
+    ("dither", "дизеринг"),
+    ("noise", "шум"),
+    ("scan", "развёртка"),
+    ("wipe", "диагональ"),
+    ("blocks", "крупные блоки"),
+    ("none", "сразу"),
+];
 
 /// шагов смены: клетки открываются ступенями, около 30 в секунду — длинная смена не дробится
 /// на редкие кадры, короткая не меньше 12 ступеней
@@ -440,7 +542,10 @@ fn threshold(style: &str, cx: i32, cy: i32, cols: i32, rows: i32) -> i32 {
     let b = BAYER[(cy & 3) as usize][(cx & 3) as usize];
     match style {
         "noise" => (hash(cx, cy) & 255) as i32,
-        "scan" => [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15][(cy & 15) as usize] * 16 + (cx * 7 / cols.max(1)).min(15),
+        "scan" => {
+            [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15][(cy & 15) as usize] * 16
+                + (cx * 7 / cols.max(1)).min(15)
+        }
         "wipe" => ((cx + cy) * 220 / (cols + rows).max(1)) + b * 2,
         _ => b * 16 + (hash(cx, cy) & 15) as i32,
     }
@@ -450,14 +555,18 @@ fn threshold(style: &str, cx: i32, cy: i32, cols: i32, rows: i32) -> i32 {
 /// картинка. Тот же кадр берёт карточка панели управления
 pub fn shown(st: &State) -> Option<std::rc::Rc<Img>> {
     let new = st.wall.clone()?;
-    let (Some(k), Some(old)) = (fade_k(st), st.wall_prev.as_ref()) else { return Some(new) };
+    let (Some(k), Some(old)) = (fade_k(st), st.wall_prev.as_ref()) else {
+        return Some(new);
+    };
     if old.w != new.w || old.h != new.h || st.set.wall_fade == "none" {
         st.wall_step.set(fade_steps(st));
         return Some(new);
     }
     let steps = fade_steps(st);
     // по времени, но не больше шага за кадр: медленный кадр растягивает смену, а не выбрасывает ступени
-    let step = ((k * steps as f32) as i32).min(st.wall_step.get() + 1).max(1);
+    let step = ((k * steps as f32) as i32)
+        .min(st.wall_step.get() + 1)
+        .max(1);
     if step >= steps {
         st.wall_step.set(steps);
         return Some(new);
@@ -490,7 +599,11 @@ pub fn shown(st: &State) -> Option<std::rc::Rc<Img>> {
             px.extend_from_slice(if v { &new.px[a..e] } else { &old.px[a..e] });
         }
     }
-    let img = std::rc::Rc::new(Img { w: new.w, h: new.h, px });
+    let img = std::rc::Rc::new(Img {
+        w: new.w,
+        h: new.h,
+        px,
+    });
     *st.wall_mix.borrow_mut() = Some((step, img.clone()));
     Some(img)
 }
@@ -520,8 +633,20 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     ui.cv.fill(inner, t.bg);
     if let Some(img) = &st.wall {
         let k = (inner.w as f32 / img.w as f32).max(inner.h as f32 / img.h as f32);
-        let (dw, dh) = ((img.w as f32 * k).ceil() as i32, (img.h as f32 * k).ceil() as i32);
-        ui.cv.image_scaled(img, R::new(inner.x + (inner.w - dw) / 2, inner.y + (inner.h - dh) / 2, dw, dh), 1.0);
+        let (dw, dh) = (
+            (img.w as f32 * k).ceil() as i32,
+            (img.h as f32 * k).ceil() as i32,
+        );
+        ui.cv.image_scaled(
+            img,
+            R::new(
+                inner.x + (inner.w - dw) / 2,
+                inner.y + (inner.h - dh) / 2,
+                dw,
+                dh,
+            ),
+            1.0,
+        );
     }
     ui.cv.pop_clip();
     // щелчок по превью — выбрать картинку
@@ -538,51 +663,159 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     match source(st) {
         Some(p) => {
             // имя файла — как есть, без перевода
-            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             let f = &mut *ui.f;
             ui.cv.push_clip(R::new(rx, ry, rw, 20));
             ui.cv.text(f, PX, rx, ry, &name, t.text);
             ui.cv.pop_clip();
             ry += 20;
-            let what = if p.is_file() { "своя картинка" } else { "файл не найден" };
-            ui.text_in(PX, R::new(rx, ry, rw, 18), what, if p.is_file() { t.text_faint } else { t.warn });
+            let what = if p.is_file() {
+                "своя картинка"
+            } else {
+                "файл не найден"
+            };
+            ui.text_in(
+                PX,
+                R::new(rx, ry, rw, 18),
+                what,
+                if p.is_file() { t.text_faint } else { t.warn },
+            );
         }
         None => {
             ui.text_in(PX, R::new(rx, ry, rw, 20), "пиксельные из палитры", t.text);
             ry += 20;
-            ui.text_in(PX, R::new(rx, ry, rw, 18), "рисуются заново при смене цвета", t.text_faint);
+            ui.text_in(
+                PX,
+                R::new(rx, ry, rw, 18),
+                "рисуются заново при смене цвета",
+                t.text_faint,
+            );
         }
     }
     ry += 30;
-    ui.button(R::new(rx, ry, rw, 28), "выбрать папку…", "folder", Tone::Primary, false, true, Act::SWall("dir"));
+    ui.button(
+        R::new(rx, ry, rw, 28),
+        "выбрать папку…",
+        "folder",
+        Tone::Primary,
+        false,
+        true,
+        Act::SWall("dir"),
+    );
     ry += 34;
-    ui.button(R::new(rx, ry, rw, 28), "пиксельные из палитры", "image", Tone::Plain, false, own(s).is_some(), Act::SWall("reset"));
+    ui.button(
+        R::new(rx, ry, rw, 28),
+        "пиксельные из палитры",
+        "image",
+        Tone::Plain,
+        false,
+        own(s).is_some(),
+        Act::SWall("reset"),
+    );
     ry += 34;
-    let folder = if s.wall_dir.trim().is_empty() { crate::i18n::tr("папка обоев: ~/Pictures/Wallpapers или папка картинки").to_string() } else { crate::tf!("папка обоев: {}", "wallpaper folder: {}", s.wall_dir) };
-    ui.cv.text_in(ui.f, PX, R::new(rx, ry, rw, 18), &folder, t.text_faint);
+    let folder = if s.wall_dir.trim().is_empty() {
+        crate::i18n::tr("папка обоев: ~/Pictures/Wallpapers или папка картинки").to_string()
+    } else {
+        crate::tf!("папка обоев: {}", "wallpaper folder: {}", s.wall_dir)
+    };
+    ui.cv
+        .text_in(ui.f, PX, R::new(rx, ry, rw, 18), &folder, t.text_faint);
     y = pv.bottom() + 10;
     let focused = st.field_focus == Some("wall");
-    ui.field(R::new(b.x, y, b.w - 130, 30), &st.wall_field, "или путь к файлу", focused, false, Act::SField("wall"));
-    ui.button(R::new(b.right() - 120, y + 2, 120, 26), "применить", "check", Tone::Primary, false, true, Act::SCycle("wall_apply"));
+    ui.field(
+        R::new(b.x, y, b.w - 130, 30),
+        &st.wall_field,
+        "или путь к файлу",
+        focused,
+        false,
+        Act::SField("wall"),
+    );
+    ui.button(
+        R::new(b.right() - 120, y + 2, 120, 26),
+        "применить",
+        "check",
+        Tone::Primary,
+        false,
+        true,
+        Act::SCycle("wall_apply"),
+    );
     y += 44;
     y = title(ui, b.x, y, b.w, "как показывать");
-    opt_btn(ui, R::new(b.x, y, half, 26), "подгонка", name_of(FITS, &s.wall_fit), Act::Drop("wall_fit"));
-    opt_btn(ui, R::new(b.x + half + 20, y, half, 26), "окраска", name_of(TONES, &s.wall_tone), Act::Drop("wall_tone"));
+    opt_btn(
+        ui,
+        R::new(b.x, y, half, 26),
+        "подгонка",
+        name_of(FITS, &s.wall_fit),
+        Act::Drop("wall_fit"),
+    );
+    opt_btn(
+        ui,
+        R::new(b.x + half + 20, y, half, 26),
+        "окраска",
+        name_of(TONES, &s.wall_tone),
+        Act::Drop("wall_tone"),
+    );
     y += 38;
     let c = cell(s.wall_pixel);
-    let ct = if c == 1 { crate::i18n::tr("как есть").to_string() } else { format!("{c} px") };
-    ui.slider(R::new(b.x, y, half, 40), "пиксельные клетки", (s.wall_pixel as f32 - 1.0) / 7.0, &ct, 7, Act::SSlider("wall_pixel", 1.0, 8.0, 7));
-    ui.slider(R::new(b.x + half + 20, y, half, 40), "затемнение", s.wall_dim / 0.8, &format!("{:.0}%", s.wall_dim * 100.0), 16, Act::SSlider("wall_dim", 0.0, 0.8, 16));
+    let ct = if c == 1 {
+        crate::i18n::tr("как есть").to_string()
+    } else {
+        format!("{c} px")
+    };
+    ui.slider(
+        R::new(b.x, y, half, 40),
+        "пиксельные клетки",
+        (s.wall_pixel as f32 - 1.0) / 7.0,
+        &ct,
+        7,
+        Act::SSlider("wall_pixel", 1.0, 8.0, 7),
+    );
+    ui.slider(
+        R::new(b.x + half + 20, y, half, 40),
+        "затемнение",
+        s.wall_dim / 0.8,
+        &format!("{:.0}%", s.wall_dim * 100.0),
+        16,
+        Act::SSlider("wall_dim", 0.0, 0.8, 16),
+    );
     y += 54;
     y = title(ui, b.x, y, b.w, "цвета");
-    ui.toggle(R::new(b.x, y, half, 40), "палитра из обоев", "акцент из картинки", s.wall_accent, Act::SWall("accent"));
+    ui.toggle(
+        R::new(b.x, y, half, 40),
+        "палитра из обоев",
+        "акцент из картинки",
+        s.wall_accent,
+        Act::SWall("accent"),
+    );
     y += 50;
     y = title(ui, b.x, y, b.w, "смена обоев");
-    opt_btn(ui, R::new(b.x, y, half, 26), "узор", name_of(FADES, &s.wall_fade), Act::Drop("wall_fade"));
-    num_btn(ui, R::new(b.x + half + 20, y, half, 26), "клетка", s.num("wall_fade_cell"), "wall_fade_cell");
+    opt_btn(
+        ui,
+        R::new(b.x, y, half, 26),
+        "узор",
+        name_of(FADES, &s.wall_fade),
+        Act::Drop("wall_fade"),
+    );
+    num_btn(
+        ui,
+        R::new(b.x + half + 20, y, half, 26),
+        "клетка",
+        s.num("wall_fade_cell"),
+        "wall_fade_cell",
+    );
     y += 34;
     if s.wall_fade != "none" {
-        ui.slider(R::new(b.x, y, b.w, 40), "длительность", (s.wall_fade_time - 0.3) / 3.7, &crate::tf!("{:.1} с", "{:.1} s", s.wall_fade_time), 37, Act::SSlider("wall_fade_time", 0.3, 4.0, 37));
+        ui.slider(
+            R::new(b.x, y, b.w, 40),
+            "длительность",
+            (s.wall_fade_time - 0.3) / 3.7,
+            &crate::tf!("{:.1} с", "{:.1} s", s.wall_fade_time),
+            37,
+            Act::SSlider("wall_fade_time", 0.3, 4.0, 37),
+        );
         y += 48;
     }
     // Wallhaven: модуль бара; ключ — для NSFW и большего числа запросов
@@ -591,14 +824,52 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     }
     y = title(ui, b.x, y, b.w, "Wallhaven");
     let kf = st.field_focus == Some("wh_key");
-    let kh = if s.wallhaven_key.is_empty() { "ключ API (wallhaven.cc → настройки аккаунта)" } else { "ключ сохранён" };
-    ui.field(R::new(b.x, y, b.w - 130, 28), &st.wh_key_field, kh, kf, !kf, Act::SField("wh_key"));
-    ui.button(R::new(b.right() - 120, y + 1, 120, 26), "сохранить", "check", Tone::Primary, false, true, Act::SCycle("wh_key_apply"));
+    let kh = if s.wallhaven_key.is_empty() {
+        "ключ API (wallhaven.cc → настройки аккаунта)"
+    } else {
+        "ключ сохранён"
+    };
+    ui.field(
+        R::new(b.x, y, b.w - 130, 28),
+        &st.wh_key_field,
+        kh,
+        kf,
+        !kf,
+        Act::SField("wh_key"),
+    );
+    ui.button(
+        R::new(b.right() - 120, y + 1, 120, 26),
+        "сохранить",
+        "check",
+        Tone::Primary,
+        false,
+        true,
+        Act::SCycle("wh_key_apply"),
+    );
     y += 36;
     let df = st.field_focus == Some("wh_dir");
-    let dh = if s.wallhaven_dir.is_empty() { "куда качать: папка обоев" } else { s.wallhaven_dir.as_str() };
-    ui.field(R::new(b.x, y, b.w - 130, 28), &st.wh_dir_field, dh, df, false, Act::SField("wh_dir"));
-    ui.button(R::new(b.right() - 120, y + 1, 120, 26), "применить", "check", Tone::Plain, false, true, Act::SCycle("wh_dir_apply"));
+    let dh = if s.wallhaven_dir.is_empty() {
+        "куда качать: папка обоев"
+    } else {
+        s.wallhaven_dir.as_str()
+    };
+    ui.field(
+        R::new(b.x, y, b.w - 130, 28),
+        &st.wh_dir_field,
+        dh,
+        df,
+        false,
+        Act::SField("wh_dir"),
+    );
+    ui.button(
+        R::new(b.right() - 120, y + 1, 120, 26),
+        "применить",
+        "check",
+        Tone::Plain,
+        false,
+        true,
+        Act::SCycle("wh_dir_apply"),
+    );
 }
 
 impl App {
@@ -606,7 +877,8 @@ impl App {
     /// размер экрана). Пока тянут ползунок обоев — ждём, когда отпустят.
     pub fn sync_wall(&mut self) {
         self.sync_cut();
-        if matches!(&self.press, Some(p) if matches!(p.act, Act::SSlider(k, ..) if k.starts_with("wall"))) {
+        if matches!(&self.press, Some(p) if matches!(p.act, Act::SSlider(k, ..) if k.starts_with("wall")))
+        {
             return;
         }
         let (w, h) = self.output_size(&self.focus_out());
@@ -633,7 +905,10 @@ impl App {
         // новые обои с «палитрой из обоев»: сначала их акцент. Если картинка зависит от темы
         // (тон, затемнение, поля), под новый акцент она уже готовится заново — смена начнётся
         // сразу с неё, без подмены цели посередине; эту не показываем
-        if self.wall_job_path != self.wall_shown_path && !cands.is_empty() && accent_from_image(&self.st.set) {
+        if self.wall_job_path != self.wall_shown_path
+            && !cands.is_empty()
+            && accent_from_image(&self.st.set)
+        {
             self.st.wall_cands = cands.clone();
             let job = self.wall_job;
             let pick = self.st.set.wall_pick as usize;
@@ -646,7 +921,8 @@ impl App {
         self.wall_shown_path = self.wall_job_path.clone();
         // та же картинка, перекрашенная (тон, затемнение от новой темы), пока идёт смена: подменить
         // цель, а смену вести дальше с того же шага — не начинать заново с середины
-        let fading = self.st.wall_fade.is_some() && self.st.wall_prev.is_some() && !fade_done(&self.st);
+        let fading =
+            self.st.wall_fade.is_some() && self.st.wall_prev.is_some() && !fade_done(&self.st);
         if same && fading {
             if let (Some(n), Some(o)) = (&new, &self.st.wall_prev) {
                 if n.w == o.w && n.h == o.h {
@@ -665,14 +941,17 @@ impl App {
         // ещё не проступившие клетки перескочили бы разом
         let from = if fading { shown(&self.st) } else { None };
         let cur = self.st.wall.take();
-        let old = from.or(cur).filter(|_| !reload && self.st.set.anim() && self.st.set.wall_fade != "none").and_then(|o| {
-            let n = new.as_ref()?;
-            if o.w == n.w && o.h == n.h {
-                Some(o)
-            } else {
-                Some(std::rc::Rc::new(stretch(&o, n.w, n.h)))
-            }
-        });
+        let old = from
+            .or(cur)
+            .filter(|_| !reload && self.st.set.anim() && self.st.set.wall_fade != "none")
+            .and_then(|o| {
+                let n = new.as_ref()?;
+                if o.w == n.w && o.h == n.h {
+                    Some(o)
+                } else {
+                    Some(std::rc::Rc::new(stretch(&o, n.w, n.h)))
+                }
+            });
         self.st.wall_fade = old.is_some().then(std::time::Instant::now);
         self.st.wall_step.set(0);
         self.st.wall_prev = old;
@@ -719,9 +998,12 @@ impl App {
         }
         let at = i.min(cands.len() - 1);
         let hex = format!("#{:06x}", cands[at]);
-        let hex2 = second(cands, at).map(|c| format!("#{c:06x}")).unwrap_or_default();
+        let hex2 = second(cands, at)
+            .map(|c| format!("#{c:06x}"))
+            .unwrap_or_default();
         let s = &mut self.st.set;
-        let changed = hex != s.accent || hex2 != s.accent2 || !s.wall_accent || s.wall_pick != i as u32;
+        let changed =
+            hex != s.accent || hex2 != s.accent2 || !s.wall_accent || s.wall_pick != i as u32;
         s.wall_accent = true;
         s.wall_pick = i as u32;
         s.accent = hex.clone();
@@ -736,12 +1018,19 @@ impl App {
     /// не больше PARK точек по длинной стороне: превью во вкладке, замер под виджетами, первый кадр
     /// блокировки. Полную пересчитывает wall_need, когда она снова нужна
     pub fn wall_park(&mut self) {
-        let Some(img) = self.st.wall.as_ref() else { return };
+        let Some(img) = self.st.wall.as_ref() else {
+            return;
+        };
         if self.st.wall_parked || self.st.locked || img.w.max(img.h) <= PARK {
             return;
         }
         // пока обои не показаны (буфер ещё свой) или их только что сменили — рано
-        if self.wall_at.elapsed().as_secs() < 20 || self.surfs.values().any(|s| s.kind == SKind::Wall && (s.dirty || s.pool.is_some())) {
+        if self.wall_at.elapsed().as_secs() < 20
+            || self
+                .surfs
+                .values()
+                .any(|s| s.kind == SKind::Wall && (s.dirty || s.pool.is_some()))
+        {
             return;
         }
         let small = shrink(img, PARK);
@@ -763,7 +1052,11 @@ impl App {
     /// новый путь (пусто — пиксельные из палитры): из настроек, IPC и диалога выбора
     pub fn set_wall(&mut self, p: &str) {
         let p = p.trim();
-        let p = if p.is_empty() { String::new() } else { yami_px::paths::expand(p).to_string_lossy().to_string() };
+        let p = if p.is_empty() {
+            String::new()
+        } else {
+            yami_px::paths::expand(p).to_string_lossy().to_string()
+        };
         self.st.set.wallpaper = p.clone();
         self.st.wall_field.set(&p);
         self.st.field_focus = None;
@@ -810,18 +1103,44 @@ mod tests {
         });
         let c = super::candidates(&img);
         assert_eq!(c.len(), 2, "{c:x?}");
-        let hue = |v: u32| if (v >> 16) & 255 > v & 255 { "warm" } else { "cold" };
+        let hue = |v: u32| {
+            if (v >> 16) & 255 > v & 255 {
+                "warm"
+            } else {
+                "cold"
+            }
+        };
         assert_eq!((hue(c[0]), hue(c[1])), ("warm", "cold"));
         assert_eq!(super::second(&c, 0), Some(c[1]));
         assert_eq!(super::second(&c, 1), Some(c[0]));
         assert_eq!(super::second(&c[..1], 0), None);
         // серая картинка — серый акцент, а не «ничего»
-        assert_eq!(super::candidates(&image::RgbaImage::from_pixel(8, 8, image::Rgba([90, 90, 90, 255]))), vec![super::GREY]);
+        assert_eq!(
+            super::candidates(&image::RgbaImage::from_pixel(
+                8,
+                8,
+                image::Rgba([90, 90, 90, 255])
+            )),
+            vec![super::GREY]
+        );
         // тёмно-красный узор по чёрному (ярче 13% нет ничего) — красный главный, серый последним
-        let dark = image::RgbaImage::from_fn(64, 64, |x, y| if (x * 7 + y * 3) % 5 == 0 { image::Rgba([30, 2, 2, 255]) } else { image::Rgba([3, 0, 0, 255]) });
+        let dark = image::RgbaImage::from_fn(64, 64, |x, y| {
+            if (x * 7 + y * 3) % 5 == 0 {
+                image::Rgba([30, 2, 2, 255])
+            } else {
+                image::Rgba([3, 0, 0, 255])
+            }
+        });
         let c = super::candidates(&dark);
-        assert!(c.len() >= 2 && c[0] != super::GREY && *c.last().unwrap() == super::GREY, "{c:x?}");
-        assert!((c[0] >> 16) & 255 > 150 && (c[0] >> 8) & 255 < 60, "{:06x}", c[0]);
+        assert!(
+            c.len() >= 2 && c[0] != super::GREY && *c.last().unwrap() == super::GREY,
+            "{c:x?}"
+        );
+        assert!(
+            (c[0] >> 16) & 255 > 150 && (c[0] >> 8) & 255 < 60,
+            "{:06x}",
+            c[0]
+        );
     }
     #[test]
     fn generated_wallpaper_glows_in_the_accent() {
@@ -838,9 +1157,19 @@ mod tests {
     #[test]
     fn shrink_odd_sizes() {
         for (w, h) in [(4000, 3), (3, 4000), (1, 1), (1920, 1080), (641, 2)] {
-            let img = Img { w, h, px: vec![0xff10_2030; (w * h) as usize] };
+            let img = Img {
+                w,
+                h,
+                px: vec![0xff10_2030; (w * h) as usize],
+            };
             let s = super::shrink(&img, 640);
-            assert!(s.w >= 1 && s.h >= 1 && s.w <= 640 && s.h <= 640 && s.px.len() == (s.w * s.h) as usize);
+            assert!(
+                s.w >= 1
+                    && s.h >= 1
+                    && s.w <= 640
+                    && s.h <= 640
+                    && s.px.len() == (s.w * s.h) as usize
+            );
             assert_eq!(s.px[0], 0xff10_2030);
         }
     }

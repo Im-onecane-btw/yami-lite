@@ -14,9 +14,14 @@ pub struct Sty {
 
 impl Sty {
     pub fn new(s: &Settings) -> Sty {
-        let on = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none() && std::env::var("TERM").map(|t| t != "dumb").unwrap_or(true);
+        let on = std::io::stdout().is_terminal()
+            && std::env::var_os("NO_COLOR").is_none()
+            && std::env::var("TERM").map(|t| t != "dumb").unwrap_or(true);
         let a = s.accent_rgb();
-        Sty { on, acc: ((a >> 16) as u8, (a >> 8) as u8, a as u8) }
+        Sty {
+            on,
+            acc: ((a >> 16) as u8, (a >> 8) as u8, a as u8),
+        }
     }
     fn wrap(&self, code: &str, s: &str) -> String {
         if self.on {
@@ -26,10 +31,16 @@ impl Sty {
         }
     }
     pub fn acc(&self, s: &str) -> String {
-        self.wrap(&format!("38;2;{};{};{}", self.acc.0, self.acc.1, self.acc.2), s)
+        self.wrap(
+            &format!("38;2;{};{};{}", self.acc.0, self.acc.1, self.acc.2),
+            s,
+        )
     }
     pub fn head(&self, s: &str) -> String {
-        self.wrap(&format!("1;38;2;{};{};{}", self.acc.0, self.acc.1, self.acc.2), s)
+        self.wrap(
+            &format!("1;38;2;{};{};{}", self.acc.0, self.acc.1, self.acc.2),
+            s,
+        )
     }
     pub fn bold(&self, s: &str) -> String {
         self.wrap("1", s)
@@ -49,7 +60,12 @@ impl Sty {
     /// цветной квадратик (образец палитры)
     pub fn swatch(&self, rgb: u32) -> String {
         if self.on {
-            format!("\x1b[38;2;{};{};{}m██\x1b[0m", (rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+            format!(
+                "\x1b[38;2;{};{};{}m██\x1b[0m",
+                (rgb >> 16) as u8,
+                (rgb >> 8) as u8,
+                rgb as u8
+            )
         } else {
             String::new()
         }
@@ -66,52 +82,188 @@ impl Sty {
             println!("   {}{}", " ".repeat(24), self.dim(what));
             return;
         }
-        println!("   {}{}{}", self.bold(cmd), " ".repeat(24 - n), self.dim(what));
+        println!(
+            "   {}{}{}",
+            self.bold(cmd),
+            " ".repeat(24 - n),
+            self.dim(what)
+        );
     }
 }
 
 fn banner(y: &Sty) {
     println!();
-    println!(" {} {}  {}", y.acc("▚▞"), y.head(&format!("YAMI-LITE {}", env!("CARGO_PKG_VERSION"))), y.dim(&crate::tf!("пиксельный шелл для {}", "pixel shell for {}", crate::wm::NAME)));
+    println!(
+        " {} {}  {}",
+        y.acc("▚▞"),
+        y.head(&format!("YAMI-LITE {}", env!("CARGO_PKG_VERSION"))),
+        y.dim(&crate::tf!(
+            "пиксельный шелл для {}",
+            "pixel shell for {}",
+            crate::wm::NAME
+        ))
+    );
 }
 
 fn help(y: &Sty) {
     banner(y);
-    println!("\n {}  yami-lite {} {}", y.dim(&crate::tf!("как", "usage")), y.acc(&crate::tf!("<команда>", "<command>")), y.dim(&crate::tf!("[аргументы]", "[args]")));
+    println!(
+        "\n {}  yami-lite {} {}",
+        y.dim(&crate::tf!("как", "usage")),
+        y.acc(&crate::tf!("<команда>", "<command>")),
+        y.dim(&crate::tf!("[аргументы]", "[args]"))
+    );
     y.section(&crate::tf!("сеанс", "session"));
-    y.row("", &crate::tf!("без команды — запустить шелл (spawn-at-startup \"yami-lite\")", "no command: run the shell (spawn-at-startup \"yami-lite\")"));
-    y.row("msg <cmd>", &crate::tf!("команда запущенному шеллу (yami-lite help msg)", "a command to the running shell (yami-lite help msg)"));
-    y.row("restart", &crate::tf!("перезапустить шелл (подождёт, если играешь)", "restart the shell (waits while you play)"));
+    y.row(
+        "",
+        &crate::tf!(
+            "без команды — запустить шелл (spawn-at-startup \"yami-lite\")",
+            "no command: run the shell (spawn-at-startup \"yami-lite\")"
+        ),
+    );
+    y.row(
+        "msg <cmd>",
+        &crate::tf!(
+            "команда запущенному шеллу (yami-lite help msg)",
+            "a command to the running shell (yami-lite help msg)"
+        ),
+    );
+    y.row(
+        "restart",
+        &crate::tf!(
+            "перезапустить шелл (подождёт, если играешь)",
+            "restart the shell (waits while you play)"
+        ),
+    );
     y.section(&crate::tf!("вид", "look"));
-    y.row("palette [name|#hex]", &crate::tf!("палитры или сменить: blood ash sakura …", "list palettes or switch: blood ash sakura …"));
-    y.row("wallpaper [path]", &crate::tf!("свои обои; без пути — пиксельные из палитры", "own picture; no path: the palette's pixel art"));
-    y.row("theme save|list|apply", &crate::tf!("свои темы: сохранить вид, список, применить (remove — удалить)", "your themes: keep the look, list, apply (remove deletes)"));
+    y.row(
+        "palette [name|#hex]",
+        &crate::tf!(
+            "палитры или сменить: blood ash sakura …",
+            "list palettes or switch: blood ash sakura …"
+        ),
+    );
+    y.row(
+        "wallpaper [path]",
+        &crate::tf!(
+            "свои обои; без пути — пиксельные из палитры",
+            "own picture; no path: the palette's pixel art"
+        ),
+    );
+    y.row(
+        "theme save|list|apply",
+        &crate::tf!(
+            "свои темы: сохранить вид, список, применить (remove — удалить)",
+            "your themes: keep the look, list, apply (remove deletes)"
+        ),
+    );
     y.section(&crate::tf!("настройки", "config"));
-    y.row("config …", &crate::tf!("все настройки: list get set reset check path", "every setting: list get set reset check path"));
+    y.row(
+        "config …",
+        &crate::tf!(
+            "все настройки: list get set reset check path",
+            "every setting: list get set reset check path"
+        ),
+    );
     y.row("version", &crate::tf!("версия", "version"));
-    println!("\n {}", y.dim(&crate::tf!("NO_COLOR=1 — без цвета", "NO_COLOR=1 for plain output")));
+    println!(
+        "\n {}",
+        y.dim(&crate::tf!(
+            "NO_COLOR=1 — без цвета",
+            "NO_COLOR=1 for plain output"
+        ))
+    );
     println!();
 }
 
 fn help_msg(y: &Sty) {
     y.section(&crate::tf!("команды шеллу", "shell commands"));
     for (c, ru, en) in [
-        ("settings [tab]", "настройки (на вкладке)", "settings (on a tab)"),
-        ("power | lock", "питание / заблокировать", "power menu / lock"),
-        ("hide", "скрыть окно из трансляции (прицел niri)", "hide a window from screencasts (niri picker)"),
-        (&format!("popup {}", crate::popups::KINDS.join("|")), "всплывашка бара", "a bar popup"),
-        ("calculator", "калькулятор поверх всего, цифры сразу с клавиатуры", "calculator on top of everything, type numbers right away"),
-        ("launcher [center]", "лаунчер: приложения, 2+2, курсы, перевод; center — окно в центр", "launcher: apps, 2+2, currency, translation; center moves it back"),
-        ("clipboard [show|hide]", "история буфера обмена: открыть или закрыть", "clipboard history: open or close"),
-        ("clipboard private [on|off]", "приват режим: запись буфера на паузе", "private mode: clipboard recording paused"),
-        ("clipboard clear [all]", "очистить историю (all — и закреплённые)", "clear history (all: pinned too)"),
+        (
+            "settings [tab]",
+            "настройки (на вкладке)",
+            "settings (on a tab)",
+        ),
+        (
+            "power | lock",
+            "питание / заблокировать",
+            "power menu / lock",
+        ),
+        (
+            "hide",
+            if crate::features::UMBRIEL {
+                "скрыть окно в фокусе из трансляции"
+            } else {
+                "скрыть окно из трансляции (прицел niri)"
+            },
+            if crate::features::UMBRIEL {
+                "hide the focused window from screencasts"
+            } else {
+                "hide a window from screencasts (niri picker)"
+            },
+        ),
+        (
+            &format!("popup {}", crate::popups::KINDS.join("|")),
+            "всплывашка бара",
+            "a bar popup",
+        ),
+        (
+            "calculator",
+            "калькулятор поверх всего, цифры сразу с клавиатуры",
+            "calculator on top of everything, type numbers right away",
+        ),
+        (
+            "launcher [center]",
+            "лаунчер: приложения, 2+2, курсы, перевод; center — окно в центр",
+            "launcher: apps, 2+2, currency, translation; center moves it back",
+        ),
+        (
+            "clipboard [show|hide]",
+            "история буфера обмена: открыть или закрыть",
+            "clipboard history: open or close",
+        ),
+        (
+            "clipboard private [on|off]",
+            "приват режим: запись буфера на паузе",
+            "private mode: clipboard recording paused",
+        ),
+        (
+            "clipboard clear [all]",
+            "очистить историю (all — и закреплённые)",
+            "clear history (all: pinned too)",
+        ),
+        (
+            "snap [area|window|screen] [--delay N]",
+            "скриншот: область с разметкой, окно с рамкой и тенью, монитор",
+            "screenshot: area with markup, window with frame and shadow, monitor",
+        ),
         ("bar | edit", "бар / правка виджетов", "bar / edit widgets"),
-        ("island [calendar|music|load|notifs]", "раскрыть или свернуть островок; с плиткой — сразу её большой вид", "open or close the island; with a tile, open it full size"),
-        ("wallpaper [path] | walls", "обои / выбор обоев из папки", "wallpaper / pick from the wallpaper folder"),
-        ("media play-pause|next|previous|player", "плееру, что в баре; player — другой плеер", "to the player shown in the bar; player switches to another one"),
+        (
+            "island [calendar|music|load|notifs]",
+            "раскрыть или свернуть островок; с плиткой — сразу её большой вид",
+            "open or close the island; with a tile, open it full size",
+        ),
+        (
+            "wallpaper [path] | walls",
+            "обои / выбор обоев из папки",
+            "wallpaper / pick from the wallpaper folder",
+        ),
+        (
+            "media play-pause|next|previous|player",
+            "плееру, что в баре; player — другой плеер",
+            "to the player shown in the bar; player switches to another one",
+        ),
         ("night", "ночной свет вкл-выкл", "night light on-off"),
-        ("reload | restart | quit", "перечитать настройки / перезапуск / выход", "reload settings / restart / quit"),
-        ("ping", "жив ли шелл: ответит pong", "is the shell alive: answers pong"),
+        (
+            "reload | restart | quit",
+            "перечитать настройки / перезапуск / выход",
+            "reload settings / restart / quit",
+        ),
+        (
+            "ping",
+            "жив ли шелл: ответит pong",
+            "is the shell alive: answers pong",
+        ),
     ] {
         y.row(c, crate::i18n::select(ru, en));
     }
@@ -125,24 +277,44 @@ pub fn msg_ok(cmd: &str) -> bool {
     let one = |w: &mut std::str::SplitWhitespace| w.next().is_none();
     match head {
         "hide" => crate::features::PRIVACY && one(&mut w),
-        "power" | "lock" | "bar" | "edit" | "reload" | "quit" | "ping" | "restart" | "night" | "walls" | "calculator" => one(&mut w),
+        "power" | "lock" | "bar" | "edit" | "reload" | "quit" | "ping" | "restart" | "night"
+        | "walls" | "calculator" => one(&mut w),
         // лаунчер; проверка без клавиатуры: launcher query ТЕКСТ, launcher key down|up|enter|shift-enter|esc
         "launcher" => match w.next() {
             None => true,
             Some("query") => true,
             Some("center") => w.next().is_none(),
-            Some("key") => w.next().is_some_and(|k| matches!(k, "down" | "up" | "enter" | "shift-enter" | "esc")),
+            Some("key") => w
+                .next()
+                .is_some_and(|k| matches!(k, "down" | "up" | "enter" | "shift-enter" | "esc")),
             _ => false,
         },
         // буфер обмена; проверка без клавиатуры: clipboard query ТЕКСТ, clipboard key …
         "clipboard" => crate::features::CLIPBOARD && crate::clipboard::cmd_ok(w),
+        // скриншот; проверка без мыши и клавиатуры: snap drag X0 Y0 X1 Y1, snap btn ДЕЙСТВИЕ, snap key …
+        "snap" => crate::features::SNAP && crate::snap::cmd_ok(w),
         // проверка без мыши: click X Y [3 — правой]
         "click" => w.clone().count() >= 2,
         "peek" => one(&mut w),
-        "island" => w.next().is_none_or(|k| crate::island::big_kind(k).is_some()) && one(&mut w),
+        "island" => {
+            w.next()
+                .is_none_or(|k| crate::island::big_kind(k).is_some())
+                && one(&mut w)
+        }
         "settings" => w.next().is_none_or(|t| crate::settings::find(t).is_some()) && one(&mut w),
-        "popup" => w.next().is_some_and(|k| crate::popups::KINDS.contains(&k) && crate::features::popup_on(k)) && one(&mut w),
-        "media" => w.next().is_some_and(|a| matches!(a, "play-pause" | "play" | "pause" | "stop" | "next" | "previous" | "player")) && one(&mut w),
+        "popup" => {
+            w.next()
+                .is_some_and(|k| crate::popups::KINDS.contains(&k) && crate::features::popup_on(k))
+                && one(&mut w)
+        }
+        "media" => {
+            w.next().is_some_and(|a| {
+                matches!(
+                    a,
+                    "play-pause" | "play" | "pause" | "stop" | "next" | "previous" | "player"
+                )
+            }) && one(&mut w)
+        }
         // путь к картинке (с пробелами) или пусто — пиксельные из палитры
         "wallpaper" => true,
         _ => false,
@@ -153,7 +325,15 @@ fn send(y: &Sty, cmd: &str) -> i32 {
     if crate::ipc::send(cmd) {
         0
     } else {
-        eprintln!(" {} {}", y.bad("✕"), crate::tf!("шелл не запущен (yami-lite или войди в сеанс {})", "the shell is not running (run yami-lite, or log into a {} session)", crate::wm::NAME));
+        eprintln!(
+            " {} {}",
+            y.bad("✕"),
+            crate::tf!(
+                "шелл не запущен (yami-lite или войди в сеанс {})",
+                "the shell is not running (run yami-lite, or log into a {} session)",
+                crate::wm::NAME
+            )
+        );
         1
     }
 }
@@ -165,14 +345,42 @@ fn palette(y: &Sty, args: &[&str]) -> i32 {
             y.section(&crate::tf!("палитры", "palettes"));
             let cur = s.accent_rgb();
             for p in crate::theme::PRESETS {
-                let mark = if p.accent == cur { y.acc("●") } else { " ".into() };
-                let name = if crate::i18n::translated() { p.id.to_string() } else { format!("{} · {}", p.id, p.name) }; // i18n-ok: preset names are Russian data
-                println!("   {mark} {} {}  {}", y.swatch(p.accent), y.bold(&format!("{:<8}", p.id)), y.dim(&format!("#{:06x}  {name}", p.accent)));
+                let mark = if p.accent == cur {
+                    y.acc("●")
+                } else {
+                    " ".into()
+                };
+                let name = if crate::i18n::translated() {
+                    p.id.to_string()
+                } else {
+                    format!("{} · {}", p.id, p.name)
+                }; // i18n-ok: preset names are Russian data
+                println!(
+                    "   {mark} {} {}  {}",
+                    y.swatch(p.accent),
+                    y.bold(&format!("{:<8}", p.id)),
+                    y.dim(&format!("#{:06x}  {name}", p.accent))
+                );
             }
             if s.wall_accent {
-                println!("   {} {} {}  {}", y.acc("●"), y.swatch(cur), y.bold(&format!("{:<8}", "wallpaper")), y.dim(&crate::tf!("#{:06x}  из обоев", "#{:06x}  from the wallpaper", cur)));
+                println!(
+                    "   {} {} {}  {}",
+                    y.acc("●"),
+                    y.swatch(cur),
+                    y.bold(&format!("{:<8}", "wallpaper")),
+                    y.dim(&crate::tf!(
+                        "#{:06x}  из обоев",
+                        "#{:06x}  from the wallpaper",
+                        cur
+                    ))
+                );
             } else if crate::theme::PRESETS.iter().all(|p| p.accent != cur) {
-                println!("   {} {} {}", y.acc("●"), y.swatch(cur), y.bold(&format!("#{cur:06x}")));
+                println!(
+                    "   {} {} {}",
+                    y.acc("●"),
+                    y.swatch(cur),
+                    y.bold(&format!("#{cur:06x}"))
+                );
             }
             println!("\n   {}\n", y.dim(&crate::tf!("сменить: yami-lite palette ash  ·  свой цвет: yami-lite palette '#3a9fd0'  ·  из обоев: yami-lite palette wallpaper", "switch: yami-lite palette ash  ·  own colour: yami-lite palette '#3a9fd0'  ·  from the wallpaper: yami-lite palette wallpaper")));
             0
@@ -183,7 +391,14 @@ fn palette(y: &Sty, args: &[&str]) -> i32 {
             if crate::config::write_atomic(&crate::config::settings_path(), &s.to_json()).is_err() {
                 return 1;
             }
-            println!(" {} {}", y.bold("wallpaper"), y.dim(&crate::tf!("— палитра пойдёт за обоями", "— the palette follows the wallpaper")));
+            println!(
+                " {} {}",
+                y.bold("wallpaper"),
+                y.dim(&crate::tf!(
+                    "— палитра пойдёт за обоями",
+                    "— the palette follows the wallpaper"
+                ))
+            );
             0
         }
         Some(v) => {
@@ -193,7 +408,15 @@ fn palette(y: &Sty, args: &[&str]) -> i32 {
                 s.palette = p.id.into();
                 s.accent.clear();
             } else {
-                eprintln!(" {} {}", y.bad("✕"), crate::tf!("нет такой палитры: {} (yami-lite palette — список)", "no such palette: {} (yami-lite palette lists them)", v));
+                eprintln!(
+                    " {} {}",
+                    y.bad("✕"),
+                    crate::tf!(
+                        "нет такой палитры: {} (yami-lite palette — список)",
+                        "no such palette: {} (yami-lite palette lists them)",
+                        v
+                    )
+                );
                 return 2;
             }
             // выбрана руками: обои больше не перекрашивают
@@ -202,7 +425,15 @@ fn palette(y: &Sty, args: &[&str]) -> i32 {
             if crate::config::write_atomic(&crate::config::settings_path(), &s.to_json()).is_err() {
                 return 1;
             }
-            println!(" {} {} {}", y.swatch(s.accent_rgb()), y.bold(v), y.dim(&crate::tf!("— шелл перекрасит всё сам", "— the shell recolours everything itself")));
+            println!(
+                " {} {} {}",
+                y.swatch(s.accent_rgb()),
+                y.bold(v),
+                y.dim(&crate::tf!(
+                    "— шелл перекрасит всё сам",
+                    "— the shell recolours everything itself"
+                ))
+            );
             0
         }
     }
@@ -210,7 +441,14 @@ fn palette(y: &Sty, args: &[&str]) -> i32 {
 
 fn restart(y: &Sty, force: bool) -> i32 {
     if !force && crate::wm::game_focused() {
-        eprintln!(" {} {}", y.warn("!"), crate::tf!("в фокусе игра — не перезапускаю (yami-lite restart --force)", "a game has focus: not restarting (yami-lite restart --force)"));
+        eprintln!(
+            " {} {}",
+            y.warn("!"),
+            crate::tf!(
+                "в фокусе игра — не перезапускаю (yami-lite restart --force)",
+                "a game has focus: not restarting (yami-lite restart --force)"
+            )
+        );
         return 3;
     }
     send(y, "restart")
@@ -236,7 +474,15 @@ pub fn run(args: &[String]) -> i32 {
         }
         Some("--version") | Some("-V") | Some("version") => {
             let m = crate::features::list();
-            println!("yami-lite {} ({})", env!("CARGO_PKG_VERSION"), if m.is_empty() { "core".to_string() } else { m.join(", ") });
+            println!(
+                "yami-lite {} ({})",
+                env!("CARGO_PKG_VERSION"),
+                if m.is_empty() {
+                    "core".to_string()
+                } else {
+                    m.join(", ")
+                }
+            );
             0
         }
         Some("cutout") => crate::cutout::cli(&a[1..]),
@@ -247,7 +493,15 @@ pub fn run(args: &[String]) -> i32 {
                 return 2;
             }
             if !msg_ok(&cmd) {
-                eprintln!(" {} {}", y.bad("✕"), crate::tf!("шелл не знает такой команды: {} (yami-lite help msg)", "the shell has no such command: {} (yami-lite help msg)", cmd));
+                eprintln!(
+                    " {} {}",
+                    y.bad("✕"),
+                    crate::tf!(
+                        "шелл не знает такой команды: {} (yami-lite help msg)",
+                        "the shell has no such command: {} (yami-lite help msg)",
+                        cmd
+                    )
+                );
                 return 2;
             }
             let rc = send(&y, &cmd);
@@ -261,20 +515,63 @@ pub fn run(args: &[String]) -> i32 {
         Some("launcher") => {
             let cmd = a.join(" ");
             if !msg_ok(&cmd) {
-                eprintln!(" {} {}", y.bad("✕"), crate::tf!("шелл не знает такой команды: {} (yami-lite help msg)", "the shell has no such command: {} (yami-lite help msg)", cmd));
+                eprintln!(
+                    " {} {}",
+                    y.bad("✕"),
+                    crate::tf!(
+                        "шелл не знает такой команды: {} (yami-lite help msg)",
+                        "the shell has no such command: {} (yami-lite help msg)",
+                        cmd
+                    )
+                );
                 return 2;
             }
             send(&y, &cmd)
         }
+        // для хоткея: то же, что `msg snap …`
+        Some("snap") if crate::features::SNAP => {
+            let cmd = a.join(" ");
+            if !msg_ok(&cmd) {
+                eprintln!(
+                    " {} {}",
+                    y.bad("✕"),
+                    crate::tf!(
+                        "шелл не знает такой команды: {} (yami-lite help msg)",
+                        "the shell has no such command: {} (yami-lite help msg)",
+                        cmd
+                    )
+                );
+                return 2;
+            }
+            send(&y, &cmd)
+        }
+        // текст с картинки в stdout (tesseract, тот же разбор, что у кнопки «текст» скриншота)
+        Some("ocr") if crate::features::SNAP => crate::ocr::cli(&args[1..]),
         // для хоткея: то же, что `msg clipboard …`; list и clear — с диска, без шелла
         Some("clipboard") if crate::features::CLIPBOARD => match a.get(1).copied() {
             Some("list") => crate::clipboard::print_list(),
-            Some("clear") if !crate::ipc::send(if a.contains(&"--all") || a.contains(&"all") { "clipboard clear all" } else { "clipboard clear" }) => crate::clipboard::clear_offline(a.contains(&"--all") || a.contains(&"all")),
+            Some("clear")
+                if !crate::ipc::send(if a.contains(&"--all") || a.contains(&"all") {
+                    "clipboard clear all"
+                } else {
+                    "clipboard clear"
+                }) =>
+            {
+                crate::clipboard::clear_offline(a.contains(&"--all") || a.contains(&"all"))
+            }
             Some("clear") => 0,
             _ => {
                 let cmd = a.join(" ");
                 if !msg_ok(&cmd) {
-                    eprintln!(" {} {}", y.bad("✕"), crate::tf!("шелл не знает такой команды: {} (yami-lite help msg)", "the shell has no such command: {} (yami-lite help msg)", cmd));
+                    eprintln!(
+                        " {} {}",
+                        y.bad("✕"),
+                        crate::tf!(
+                            "шелл не знает такой команды: {} (yami-lite help msg)",
+                            "the shell has no such command: {} (yami-lite help msg)",
+                            cmd
+                        )
+                    );
                     return 2;
                 }
                 send(&y, &cmd)
@@ -288,12 +585,26 @@ pub fn run(args: &[String]) -> i32 {
         Some("wallpaper") => {
             // шелл живёт в другой папке: путь — абсолютный
             let p = a[1..].join(" ");
-            let p = if p.is_empty() { p } else { std::fs::canonicalize(&p).map(|x| x.display().to_string()).unwrap_or(p) };
+            let p = if p.is_empty() {
+                p
+            } else {
+                std::fs::canonicalize(&p)
+                    .map(|x| x.display().to_string())
+                    .unwrap_or(p)
+            };
             send(&y, format!("wallpaper {p}").trim())
         }
         Some("config") => crate::cli::config(&args[1..]),
         Some(c) => {
-            eprintln!(" {} {}", y.bad("✕"), crate::tf!("нет такой команды: {} (yami-lite help)", "no such command: {} (yami-lite help)", c));
+            eprintln!(
+                " {} {}",
+                y.bad("✕"),
+                crate::tf!(
+                    "нет такой команды: {} (yami-lite help)",
+                    "no such command: {} (yami-lite help)",
+                    c
+                )
+            );
             2
         }
     }
@@ -303,10 +614,29 @@ pub fn run(args: &[String]) -> i32 {
 mod tests {
     #[test]
     fn msg_commands() {
-        for ok in ["power", "popup cal", "popup media", "settings color", "wallpaper /a b.png", "wallpaper", "night", "launcher", "launcher query 2+2", "launcher key down"] {
+        for ok in [
+            "power",
+            "popup cal",
+            "popup media",
+            "settings color",
+            "wallpaper /a b.png",
+            "wallpaper",
+            "night",
+            "launcher",
+            "launcher query 2+2",
+            "launcher key down",
+        ] {
             assert!(super::msg_ok(ok), "{ok}");
         }
-        for bad in ["cal", "popup foo", "settings nope", "power now", "launcher nope", "launcher key left", ""] {
+        for bad in [
+            "cal",
+            "popup foo",
+            "settings nope",
+            "power now",
+            "launcher nope",
+            "launcher key left",
+            "",
+        ] {
             assert!(!super::msg_ok(bad), "{bad}");
         }
     }

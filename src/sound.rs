@@ -7,7 +7,15 @@ use std::path::PathBuf;
 const RATE: u32 = 44_100;
 
 /// ноты: частота (0 — пауза) и длительность, мс
-const TUNE: &[(f32, u32)] = &[(1046.5, 70), (1318.5, 70), (1568.0, 70), (2093.0, 70), (0.0, 40), (1568.0, 60), (2093.0, 320)];
+const TUNE: &[(f32, u32)] = &[
+    (1046.5, 70),
+    (1318.5, 70),
+    (1568.0, 70),
+    (2093.0, 70),
+    (0.0, 40),
+    (1568.0, 60),
+    (2093.0, 320),
+];
 
 /// отсчёты сигнала (16 бит, моно)
 pub fn chime_pcm() -> Vec<i16> {
@@ -23,12 +31,20 @@ pub fn chime_pcm() -> Vec<i16> {
             }
             let t = i as f32 / RATE as f32;
             // долгая нота — с вибрато ±0.6%
-            let freq = if last { f * (1.0 + 0.006 * (t * 2.0 * std::f32::consts::PI * 6.0).sin()) } else { f };
+            let freq = if last {
+                f * (1.0 + 0.006 * (t * 2.0 * std::f32::consts::PI * 6.0).sin())
+            } else {
+                f
+            };
             let phase = (t * freq).fract();
             let sq = if phase < 0.25 { 1.0 } else { -1.0 };
             // огибающая: короткая атака, у долгой — затухание до нуля
             let attack = (i as f32 / (RATE as f32 * 0.004)).min(1.0);
-            let decay = if last { 1.0 - i as f32 / n as f32 } else { 1.0 - 0.3 * i as f32 / n as f32 };
+            let decay = if last {
+                1.0 - i as f32 / n as f32
+            } else {
+                1.0 - 0.3 * i as f32 / n as f32
+            };
             out.push((sq * attack * decay * 0.22 * i16::MAX as f32) as i16);
         }
     }
@@ -74,9 +90,20 @@ pub fn chime(volume: f32) {
     }
     std::thread::spawn(move || {
         let Some(p) = chime_file() else { return };
-        let players: [(&str, Vec<String>); 3] = [("pw-play", vec![format!("--volume={v:.2}")]), ("paplay", vec![format!("--volume={}", (v * 65536.0) as u32)]), ("aplay", vec![])];
+        let players: [(&str, Vec<String>); 3] = [
+            ("pw-play", vec![format!("--volume={v:.2}")]),
+            ("paplay", vec![format!("--volume={}", (v * 65536.0) as u32)]),
+            ("aplay", vec![]),
+        ];
         for (player, args) in players {
-            let ok = std::process::Command::new(player).args(&args).arg(&p).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+            let ok = std::process::Command::new(player)
+                .args(&args)
+                .arg(&p)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
             if ok {
                 return;
             }

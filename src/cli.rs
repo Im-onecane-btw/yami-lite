@@ -14,17 +14,29 @@ const HELP: &str = "yami-lite config [list | get KEY | set KEY VALUE | reset [KE
 Keys are camelCase, as in ~/.config/yami-lite/settings.json.";
 
 pub fn file_json() -> serde_json::Map<String, Value> {
-    std::fs::read_to_string(settings_path()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    std::fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
 }
 
 fn defaults() -> serde_json::Map<String, Value> {
-    serde_json::to_value(Settings::default()).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    serde_json::to_value(Settings::default())
+        .ok()
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
 }
 
 /// f32 настроек через Value выглядят как 1.2000000476837158: показываем как 1.2
 fn tidy(v: &Value) -> Value {
     match v {
-        Value::Number(n) if n.is_f64() => n.as_f64().and_then(|x| format!("{}", x as f32).parse::<f64>().ok()).and_then(serde_json::Number::from_f64).map(Value::Number).unwrap_or(v.clone()),
+        Value::Number(n) if n.is_f64() => n
+            .as_f64()
+            .and_then(|x| format!("{}", x as f32).parse::<f64>().ok())
+            .and_then(serde_json::Number::from_f64)
+            .map(Value::Number)
+            .unwrap_or(v.clone()),
         Value::Array(a) => Value::Array(a.iter().map(tidy).collect()),
         Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), tidy(x))).collect()),
         _ => v.clone(),
@@ -45,13 +57,20 @@ pub fn config(args: &[String]) -> i32 {
             println!("# {}", settings_path().display());
             for (k, d) in &def {
                 let v = &cur[k];
-                println!("{}{k} = {}", if v != d { "* " } else { "  " }, serde_json::to_string(&tidy(v)).unwrap_or_default());
+                println!(
+                    "{}{k} = {}",
+                    if v != d { "* " } else { "  " },
+                    serde_json::to_string(&tidy(v)).unwrap_or_default()
+                );
             }
         }
         ["get", k] => {
             let cur = serde_json::to_value(Settings::load()).unwrap_or_default();
             match cur.get(*k) {
-                Some(v) => println!("{}", serde_json::to_string_pretty(&tidy(v)).unwrap_or_default()),
+                Some(v) => println!(
+                    "{}",
+                    serde_json::to_string_pretty(&tidy(v)).unwrap_or_default()
+                ),
                 None => {
                     eprintln!("no such key: {k} (yami-lite config list)");
                     return 2;
@@ -63,7 +82,8 @@ pub fn config(args: &[String]) -> i32 {
                 eprintln!("no such key: {k} (yami-lite config list)");
                 return 2;
             }
-            let val: Value = serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.to_string()));
+            let val: Value =
+                serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.to_string()));
             let mut cur = serde_json::to_value(Settings::load()).unwrap_or_default();
             cur[*k] = val;
             match serde_json::from_value::<Settings>(cur) {
@@ -85,7 +105,10 @@ pub fn config(args: &[String]) -> i32 {
             if !save(&Settings::default()) {
                 return 1;
             }
-            println!("defaults written; the old file is {}", p.with_extension("json.bak").display());
+            println!(
+                "defaults written; the old file is {}",
+                p.with_extension("json.bak").display()
+            );
         }
         ["reset", k] => {
             let def = defaults();
@@ -95,7 +118,10 @@ pub fn config(args: &[String]) -> i32 {
             };
             let mut cur = serde_json::to_value(Settings::load()).unwrap_or_default();
             cur[*k] = d.clone();
-            if !serde_json::from_value::<Settings>(cur).map(|s| save(&s)).unwrap_or(false) {
+            if !serde_json::from_value::<Settings>(cur)
+                .map(|s| save(&s))
+                .unwrap_or(false)
+            {
                 return 1;
             }
         }
@@ -120,4 +146,3 @@ pub fn config(args: &[String]) -> i32 {
     }
     0
 }
-

@@ -43,13 +43,26 @@ fn head(s: &str, max: usize) -> &str {
 }
 
 fn sender_of(id: u32) -> Option<String> {
-    SENDERS.lock().ok()?.iter().find(|(i, _)| *i == id).map(|(_, s)| s.clone())
+    SENDERS
+        .lock()
+        .ok()?
+        .iter()
+        .find(|(i, _)| *i == id)
+        .map(|(_, s)| s.clone())
 }
 
 /// сигнал программе, приславшей уведомление id; уведомления самого шелла (тосты, скриншоты) — никому
 fn emit_to<B: serde::Serialize + zbus::zvariant::DynamicType>(id: u32, name: &str, body: &B) {
-    let (Some(c), Some(dst)) = (CONN.get(), sender_of(id)) else { return };
-    let _ = c.emit_signal(Some(dst.as_str()), "/org/freedesktop/Notifications", "org.freedesktop.Notifications", name, body);
+    let (Some(c), Some(dst)) = (CONN.get(), sender_of(id)) else {
+        return;
+    };
+    let _ = c.emit_signal(
+        Some(dst.as_str()),
+        "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications",
+        name,
+        body,
+    );
 }
 
 // ── уведомления ─────────────────────────────────────────────────────────────
@@ -81,7 +94,12 @@ fn strip_markup(s: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'")
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
 }
 
 fn image_data(v: &Value) -> Option<Img> {
@@ -102,14 +120,24 @@ fn image_data(v: &Value) -> Option<Img> {
     let ch = num(5) as i64;
     // размеры от чужого процесса: без переполнений, строка не короче пикселей, не больше 1024²
     // (иначе «картинка» 10⁵×10⁵ при stride 0 потребовала бы десятки гигабайт)
-    if !(3..=4).contains(&ch) || !(1..=1024).contains(&w) || !(1..=1024).contains(&h) || stride < w * ch {
+    if !(3..=4).contains(&ch)
+        || !(1..=1024).contains(&w)
+        || !(1..=1024).contains(&h)
+        || stride < w * ch
+    {
         return None;
     }
-    let Some(Value::Array(a)) = f.get(6) else { return None };
+    let Some(Value::Array(a)) = f.get(6) else {
+        return None;
+    };
     if (a.len() as i64) < stride * (h - 1) + w * ch {
         return None;
     }
-    let bytes: Vec<u8> = a.inner().iter().filter_map(|x| if let Value::U8(b) = x { Some(*b) } else { None }).collect();
+    let bytes: Vec<u8> = a
+        .inner()
+        .iter()
+        .filter_map(|x| if let Value::U8(b) = x { Some(*b) } else { None })
+        .collect();
     if (bytes.len() as i64) < stride * (h - 1) + w * ch {
         return None;
     }
@@ -118,7 +146,11 @@ fn image_data(v: &Value) -> Option<Img> {
         for x in 0..w {
             let o = (y * stride + x * ch) as usize;
             let a = if alpha && ch == 4 { bytes[o + 3] } else { 255 };
-            img.put_pixel(x as u32, y as u32, image::Rgba([bytes[o], bytes[o + 1], bytes[o + 2], a]));
+            img.put_pixel(
+                x as u32,
+                y as u32,
+                image::Rgba([bytes[o], bytes[o + 1], bytes[o + 2], a]),
+            );
         }
     }
     Some(crate::icons::fit(img, 48))
@@ -127,11 +159,26 @@ fn image_data(v: &Value) -> Option<Img> {
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl Notif {
     #[allow(clippy::too_many_arguments)]
-    fn notify(&self, #[zbus(header)] hdr: zbus::message::Header<'_>, app_name: &str, replaces_id: u32, app_icon: &str, summary: &str, body: &str, actions: Vec<String>, hints: HashMap<String, OwnedValue>, expire_timeout: i32) -> u32 {
+    fn notify(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+        app_name: &str,
+        replaces_id: u32,
+        app_icon: &str,
+        summary: &str,
+        body: &str,
+        actions: Vec<String>,
+        hints: HashMap<String, OwnedValue>,
+        expire_timeout: i32,
+    ) -> u32 {
         let from = hdr.sender().map(|s| s.to_string()).unwrap_or_default();
         // заменить можно только своё уведомление: чужой номер (другой программы или шелла) — новое
         let mine = replaces_id > 0 && sender_of(replaces_id).is_some_and(|s| s == from);
-        let id = if mine { replaces_id } else { self.next.fetch_add(1, Ordering::SeqCst) };
+        let id = if mine {
+            replaces_id
+        } else {
+            self.next.fetch_add(1, Ordering::SeqCst)
+        };
         if let Ok(mut v) = SENDERS.lock() {
             v.retain(|(i, _)| *i != id);
             v.push((id, from));
@@ -161,7 +208,12 @@ impl Notif {
                 }
             }
         }
-        let acts: Vec<(String, String)> = actions.chunks(2).filter(|c| c.len() == 2).take(MAX_ACTIONS).map(|c| (cap(c[0].clone(), 256), cap(c[1].clone(), 128))).collect();
+        let acts: Vec<(String, String)> = actions
+            .chunks(2)
+            .filter(|c| c.len() == 2)
+            .take(MAX_ACTIONS)
+            .map(|c| (cap(c[0].clone(), 256), cap(c[1].clone(), 128)))
+            .collect();
         let _ = self.tx.send(Msg::Notif(Incoming {
             id,
             app: cap(app_name.to_string(), 128),
@@ -177,15 +229,33 @@ impl Notif {
     }
     /// закрыть можно только своё уведомление
     fn close_notification(&self, #[zbus(header)] hdr: zbus::message::Header<'_>, id: u32) {
-        if hdr.sender().is_some_and(|s| sender_of(id).is_some_and(|o| o == s.as_str())) {
+        if hdr
+            .sender()
+            .is_some_and(|s| sender_of(id).is_some_and(|o| o == s.as_str()))
+        {
             let _ = self.tx.send(Msg::NotifClose(id));
         }
     }
     fn get_capabilities(&self) -> Vec<String> {
-        ["actions", "body", "body-markup", "icon-static", "persistence", "inline-reply"].iter().map(|s| s.to_string()).collect()
+        [
+            "actions",
+            "body",
+            "body-markup",
+            "icon-static",
+            "persistence",
+            "inline-reply",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
     }
     fn get_server_information(&self) -> (String, String, String, String) {
-        ("yami-lite".into(), "YAMI".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
+        (
+            "yami-lite".into(),
+            "YAMI".into(),
+            env!("CARGO_PKG_VERSION").into(),
+            "1.2".into(),
+        )
     }
 }
 
@@ -229,21 +299,67 @@ impl TrayItem {
     /// апплет сети (nm-applet и подобные): когда в баре есть модуль `net`, в трее он второй
     /// значок сети (#16)
     pub fn net_applet(&self) -> bool {
-        const IDS: &[&str] = &["nm-applet", "nm-tray", "network-manager-applet", "iwgtk", "connman-gtk", "cmst"];
+        const IDS: &[&str] = &[
+            "nm-applet",
+            "nm-tray",
+            "network-manager-applet",
+            "iwgtk",
+            "connman-gtk",
+            "cmst",
+        ];
         IDS.contains(&self.id.to_ascii_lowercase().as_str()) || self.icon.starts_with("nm-")
     }
 }
 
 pub enum TrayEv {
-    Upsert { service: String, bus: String, path: String, id: String, title: String, app: String, status: String, icon: String, file: Option<String>, pixmap: Option<Img>, menu: String, is_menu: bool },
+    Upsert {
+        service: String,
+        bus: String,
+        path: String,
+        id: String,
+        title: String,
+        app: String,
+        status: String,
+        icon: String,
+        file: Option<String>,
+        pixmap: Option<Img>,
+        menu: String,
+        is_menu: bool,
+    },
     Remove(String),
 }
 
 pub fn apply(list: &mut Vec<TrayItem>, e: TrayEv) {
     match e {
         TrayEv::Remove(s) => list.retain(|i| i.service != s),
-        TrayEv::Upsert { service, bus, path, id, title, app, status, icon, file, pixmap, menu, is_menu } => {
-            let it = TrayItem { service: service.clone(), bus, path, id, title, app, status, icon, file, pixmap: pixmap.map(std::rc::Rc::new), menu, is_menu };
+        TrayEv::Upsert {
+            service,
+            bus,
+            path,
+            id,
+            title,
+            app,
+            status,
+            icon,
+            file,
+            pixmap,
+            menu,
+            is_menu,
+        } => {
+            let it = TrayItem {
+                service: service.clone(),
+                bus,
+                path,
+                id,
+                title,
+                app,
+                status,
+                icon,
+                file,
+                pixmap: pixmap.map(std::rc::Rc::new),
+                menu,
+                is_menu,
+            };
             if let Some(x) = list.iter_mut().find(|i| i.service == service) {
                 *x = it;
             } else {
@@ -291,7 +407,14 @@ fn reg_put(regs: &Regs, r: Reg) -> bool {
 /// значок, о котором сказал чужой наблюдатель: записать и спросить его картинку
 fn adopt(c: &Connection, items: &Regs, tx: &Sender<Msg>, service: &str) {
     let (b, pa) = split_service(service);
-    if reg_put(items, Reg { owner: name_owner(c, &b), bus: b.clone(), path: pa.clone() }) {
+    if reg_put(
+        items,
+        Reg {
+            owner: name_owner(c, &b),
+            bus: b.clone(),
+            path: pa.clone(),
+        },
+    ) {
         refresh_item(&b, &pa, tx);
     }
 }
@@ -301,10 +424,16 @@ fn name_owner(c: &Connection, bus: &str) -> String {
     if bus.starts_with(':') {
         return bus.to_string();
     }
-    c.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &(bus,))
-        .ok()
-        .and_then(|m| m.body().deserialize::<String>().ok())
-        .unwrap_or_default()
+    c.call_method(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        Some("org.freedesktop.DBus"),
+        "GetNameOwner",
+        &(bus,),
+    )
+    .ok()
+    .and_then(|m| m.body().deserialize::<String>().ok())
+    .unwrap_or_default()
 }
 
 struct Watcher {
@@ -314,10 +443,25 @@ struct Watcher {
 
 #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
 impl Watcher {
-    fn register_status_notifier_item(&self, service: &str, #[zbus(header)] hdr: zbus::message::Header<'_>) {
+    fn register_status_notifier_item(
+        &self,
+        service: &str,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+    ) {
         let sender = hdr.sender().map(|s| s.to_string()).unwrap_or_default();
-        let (bus, path) = if service.starts_with('/') { (sender.clone(), service.to_string()) } else { (service.to_string(), "/StatusNotifierItem".to_string()) };
-        if !reg_put(&self.items, Reg { bus: bus.clone(), path: path.clone(), owner: sender }) {
+        let (bus, path) = if service.starts_with('/') {
+            (sender.clone(), service.to_string())
+        } else {
+            (service.to_string(), "/StatusNotifierItem".to_string())
+        };
+        if !reg_put(
+            &self.items,
+            Reg {
+                bus: bus.clone(),
+                path: path.clone(),
+                owner: sender,
+            },
+        ) {
             return;
         }
         let tx = self.tx.clone();
@@ -353,13 +497,24 @@ fn pixmap(v: Option<OwnedValue>) -> Option<Img> {
     for e in a.inner() {
         let Value::Structure(s) = e else { continue };
         let f = s.fields();
-        let (Some(Value::I32(w)), Some(Value::I32(h)), Some(Value::Array(d))) = (f.first(), f.get(1), f.get(2)) else { continue };
+        let (Some(Value::I32(w)), Some(Value::I32(h)), Some(Value::Array(d))) =
+            (f.first(), f.get(1), f.get(2))
+        else {
+            continue;
+        };
         let better = match &best {
             None => true,
             Some((bw, _, _)) => (*bw < 16 && *w > *bw) || (*w >= 16 && *w < *bw),
         };
         if better {
-            best = Some((*w, *h, d.inner().iter().filter_map(|x| if let Value::U8(b) = x { Some(*b) } else { None }).collect()));
+            best = Some((
+                *w,
+                *h,
+                d.inner()
+                    .iter()
+                    .filter_map(|x| if let Value::U8(b) = x { Some(*b) } else { None })
+                    .collect(),
+            ));
         }
     }
     let (w, h, d) = best?;
@@ -370,23 +525,47 @@ fn pixmap(v: Option<OwnedValue>) -> Option<Img> {
     let mut img = image::RgbaImage::new(w as u32, h as u32);
     for (i, px) in d.chunks_exact(4).take((w * h) as usize).enumerate() {
         // ARGB32 в сетевом порядке
-        img.put_pixel(i as u32 % w as u32, i as u32 / w as u32, image::Rgba([px[1], px[2], px[3], px[0]]));
+        img.put_pixel(
+            i as u32 % w as u32,
+            i as u32 / w as u32,
+            image::Rgba([px[1], px[2], px[3], px[0]]),
+        );
     }
     Some(crate::icons::fit(img, 16))
 }
 
 fn refresh_item(bus: &str, path: &str, tx: &Sender<Msg>) {
     let Some(c) = CONN.get() else { return };
-    let Ok(p) = Proxy::new(c, bus.to_string(), path.to_string(), "org.kde.StatusNotifierItem") else { return };
+    let Ok(p) = Proxy::new(
+        c,
+        bus.to_string(),
+        path.to_string(),
+        "org.kde.StatusNotifierItem",
+    ) else {
+        return;
+    };
     // программа уже ушла или объекта нет (зарегистрировалась и не ответила): без значка-призрака
-    let Ok(id) = p.get_property::<String>("Id") else { return };
+    let Ok(id) = p.get_property::<String>("Id") else {
+        return;
+    };
     let s = |k: &str| p.get_property::<String>(k).unwrap_or_default();
-    let menu = p.get_property::<zbus::zvariant::OwnedObjectPath>("Menu").map(|m| m.to_string()).unwrap_or_default();
+    let menu = p
+        .get_property::<zbus::zvariant::OwnedObjectPath>("Menu")
+        .map(|m| m.to_string())
+        .unwrap_or_default();
     let status = s("Status");
     // программа зовёт: свой значок «внимания», если он есть (Discord — непрочитанные)
     let att = status == "NeedsAttention";
-    let mut icon = if att { s("AttentionIconName") } else { String::new() };
-    let mut pm = if att && icon.is_empty() { pixmap(p.get_property::<OwnedValue>("AttentionIconPixmap").ok()) } else { None };
+    let mut icon = if att {
+        s("AttentionIconName")
+    } else {
+        String::new()
+    };
+    let mut pm = if att && icon.is_empty() {
+        pixmap(p.get_property::<OwnedValue>("AttentionIconPixmap").ok())
+    } else {
+        None
+    };
     if icon.is_empty() && pm.is_none() {
         icon = s("IconName");
     }
@@ -404,7 +583,14 @@ fn refresh_item(bus: &str, path: &str, tx: &Sender<Msg>) {
         service: format!("{bus}{path}"),
         bus: bus.into(),
         path: path.into(),
-        title: { let t = s("Title"); if t.is_empty() { id.clone() } else { t } },
+        title: {
+            let t = s("Title");
+            if t.is_empty() {
+                id.clone()
+            } else {
+                t
+            }
+        },
         app: owner_name(c, bus),
         id,
         status,
@@ -419,16 +605,38 @@ fn refresh_item(bus: &str, path: &str, tx: &Sender<Msg>) {
 /// имя процесса, которому принадлежит имя на шине: исполняемый файл (у Electron — каталог программы,
 /// не «electron»), иначе comm
 fn owner_name(c: &zbus::blocking::Connection, bus: &str) -> String {
-    let Ok(d) = zbus::blocking::fdo::DBusProxy::new(c) else { return String::new() };
-    let Ok(name) = zbus::names::BusName::try_from(bus) else { return String::new() };
-    let Ok(pid) = d.get_connection_unix_process_id(name) else { return String::new() };
+    let Ok(d) = zbus::blocking::fdo::DBusProxy::new(c) else {
+        return String::new();
+    };
+    let Ok(name) = zbus::names::BusName::try_from(bus) else {
+        return String::new();
+    };
+    let Ok(pid) = d.get_connection_unix_process_id(name) else {
+        return String::new();
+    };
     let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok();
-    let base = exe.as_ref().and_then(|e| e.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    if matches!(base.as_str(), "electron" | "python3" | "python" | "java" | "node" | "") {
+    let base = exe
+        .as_ref()
+        .and_then(|e| e.file_name())
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if matches!(
+        base.as_str(),
+        "electron" | "python3" | "python" | "java" | "node" | ""
+    ) {
         // у обёрток — каталог программы или comm
-        let dir = exe.as_ref().and_then(|e| e.parent()).and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string());
-        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default().trim().to_string();
-        return dir.filter(|d| !matches!(d.as_str(), "bin" | "electron")).unwrap_or(comm);
+        let dir = exe
+            .as_ref()
+            .and_then(|e| e.parent())
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().to_string());
+        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm"))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        return dir
+            .filter(|d| !matches!(d.as_str(), "bin" | "electron"))
+            .unwrap_or(comm);
     }
     base
 }
@@ -446,7 +654,9 @@ fn icon_file(name: &str, dir: &str) -> Option<String> {
     let (mut best, mut seen): (Option<(i32, std::path::PathBuf)>, usize) = (None, 0);
     let mut stack = vec![(std::path::PathBuf::from(dir), 0)];
     while let Some((d, depth)) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
         for e in rd.flatten() {
             // чужая папка: глубина и число записей ограничены
             seen += 1;
@@ -460,12 +670,19 @@ fn icon_file(name: &str, dir: &str) -> Option<String> {
                 }
                 continue;
             }
-            let (Some(stem), Some(ext)) = (p.file_stem().and_then(|x| x.to_str()), p.extension().and_then(|x| x.to_str())) else { continue };
+            let (Some(stem), Some(ext)) = (
+                p.file_stem().and_then(|x| x.to_str()),
+                p.extension().and_then(|x| x.to_str()),
+            ) else {
+                continue;
+            };
             if stem != name || !matches!(ext, "png" | "svg") {
                 continue;
             }
             // размер из пути: …/22x22/… ; без него — как средний
-            let n = p.iter().find_map(|c| c.to_str()?.split_once('x')?.0.parse::<i32>().ok());
+            let n = p
+                .iter()
+                .find_map(|c| c.to_str()?.split_once('x')?.0.parse::<i32>().ok());
             let score = match (ext, n) {
                 ("svg", _) => 70,
                 (_, Some(n)) if n >= 16 => n,
@@ -501,7 +718,9 @@ fn menu_item(v: &Value, svc: &str, mpath: &str) -> Option<MItem> {
     };
     let Value::Structure(s) = v else { return None };
     let f = s.fields();
-    let Some(Value::I32(id)) = f.first() else { return None };
+    let Some(Value::I32(id)) = f.first() else {
+        return None;
+    };
     let mut props: HashMap<String, Value> = HashMap::new();
     if let Some(Value::Dict(d)) = f.get(1) {
         for (k, val) in d.iter() {
@@ -542,7 +761,10 @@ fn menu_item(v: &Value, svc: &str, mpath: &str) -> Option<MItem> {
         Some(matches!(props.get("toggle-state"), Some(Value::I32(1))))
     };
     // «_Файл» → «Файл»
-    let label = st("label").replace("__", "\u{1}").replace('_', "").replace('\u{1}', "_");
+    let label = st("label")
+        .replace("__", "\u{1}")
+        .replace('_', "")
+        .replace('\u{1}', "_");
     Some(MItem {
         label,
         icon: st("icon-name"),
@@ -552,6 +774,7 @@ fn menu_item(v: &Value, svc: &str, mpath: &str) -> Option<MItem> {
         danger: false,
         act: Some(MAct::Tray(svc.to_string(), mpath.to_string(), *id)),
         children,
+        ..Default::default()
     })
 }
 
@@ -560,12 +783,24 @@ pub fn tray_menu(service: &str, bus: &str, menu: &str, tx: Sender<Msg>) {
     let (svc, bus, menu) = (service.to_string(), bus.to_string(), menu.to_string());
     std::thread::spawn(move || {
         let Some(c) = CONN.get() else { return };
-        let Ok(p) = Proxy::new(c, bus.clone(), menu.clone(), "com.canonical.dbusmenu") else { return };
+        let Ok(p) = Proxy::new(c, bus.clone(), menu.clone(), "com.canonical.dbusmenu") else {
+            return;
+        };
         let _ = p.call_method("AboutToShow", &(0i32,));
-        let Ok(m) = p.call_method("GetLayout", &(0i32, -1i32, Vec::<String>::new())) else { return };
-        let Ok((_rev, (_, _, kids))): Result<(u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)), _> = m.body().deserialize() else { return };
+        let Ok(m) = p.call_method("GetLayout", &(0i32, -1i32, Vec::<String>::new())) else {
+            return;
+        };
+        let Ok((_rev, (_, _, kids))): Result<
+            (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)),
+            _,
+        > = m.body().deserialize() else {
+            return;
+        };
         let key = format!("{bus}|{menu}");
-        let items: Vec<MItem> = kids.iter().filter_map(|k| menu_item(k, &key, &menu)).collect();
+        let items: Vec<MItem> = kids
+            .iter()
+            .filter_map(|k| menu_item(k, &key, &menu))
+            .collect();
         let _ = tx.send(Msg::TrayMenu(svc, items));
     });
 }
@@ -589,17 +824,32 @@ pub fn spawn(tx: Sender<Msg>, notif: bool, tray: bool) {
         .name("dbus".into())
         .spawn(move || {
             let Ok(c) = Connection::session() else {
-                eprintln!("{}", crate::tf!("dbus: нет сессионной шины", "dbus: no session bus"));
+                eprintln!(
+                    "{}",
+                    crate::tf!("dbus: нет сессионной шины", "dbus: no session bus")
+                );
                 return;
             };
             let _ = CONN.set(c.clone());
             use zbus::fdo::RequestNameFlags;
             if notif {
                 let next = Arc::new(AtomicU32::new(1));
-                let _ = c.object_server().at("/org/freedesktop/Notifications", Notif { tx: tx.clone(), next });
+                let _ = c.object_server().at(
+                    "/org/freedesktop/Notifications",
+                    Notif {
+                        tx: tx.clone(),
+                        next,
+                    },
+                );
                 let flags = RequestNameFlags::ReplaceExisting | RequestNameFlags::AllowReplacement;
                 if let Err(e) = c.request_name_with_flags("org.freedesktop.Notifications", flags) {
-                    eprintln!("{}", crate::tf!("dbus: уведомления заняты другим сервером: {e}", "dbus: notifications are owned by another server: {e}"));
+                    eprintln!(
+                        "{}",
+                        crate::tf!(
+                            "dbus: уведомления заняты другим сервером: {e}",
+                            "dbus: notifications are owned by another server: {e}"
+                        )
+                    );
                 }
             }
             if !tray {
@@ -608,21 +858,44 @@ pub fn spawn(tx: Sender<Msg>, notif: bool, tray: bool) {
             }
             // трей: свой наблюдатель, а если он уже есть — подключаемся к нему хостом
             let items: Regs = Arc::new(Mutex::new(Vec::new()));
-            let _ = c.object_server().at("/StatusNotifierWatcher", Watcher { items: items.clone(), tx: tx.clone() });
-            let own = c.request_name_with_flags("org.kde.StatusNotifierWatcher", RequestNameFlags::DoNotQueue.into()).is_ok();
+            let _ = c.object_server().at(
+                "/StatusNotifierWatcher",
+                Watcher {
+                    items: items.clone(),
+                    tx: tx.clone(),
+                },
+            );
+            let own = c
+                .request_name_with_flags(
+                    "org.kde.StatusNotifierWatcher",
+                    RequestNameFlags::DoNotQueue.into(),
+                )
+                .is_ok();
             let host = format!("org.kde.StatusNotifierHost-{}", std::process::id());
             let _ = c.request_name(host.as_str());
             if !own {
-                if let Ok(p) = Proxy::new(&c, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher") {
+                if let Ok(p) = Proxy::new(
+                    &c,
+                    "org.kde.StatusNotifierWatcher",
+                    "/StatusNotifierWatcher",
+                    "org.kde.StatusNotifierWatcher",
+                ) {
                     let _ = p.call_method("RegisterStatusNotifierHost", &(host.as_str(),));
-                    for s in p.get_property::<Vec<String>>("RegisteredStatusNotifierItems").unwrap_or_default() {
+                    for s in p
+                        .get_property::<Vec<String>>("RegisteredStatusNotifierItems")
+                        .unwrap_or_default()
+                    {
                         adopt(&c, &items, &tx, &s);
                     }
                 }
             }
             // сигналы: значки меняются, программы уходят
-            let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).build();
-            let Ok(it) = MessageIterator::for_match_rule(rule, &c, Some(256)) else { return };
+            let rule = zbus::MatchRule::builder()
+                .msg_type(zbus::message::Type::Signal)
+                .build();
+            let Ok(it) = MessageIterator::for_match_rule(rule, &c, Some(256)) else {
+                return;
+            };
             for m in it {
                 let Ok(m) = m else { continue };
                 let h = m.header();
@@ -634,7 +907,12 @@ pub fn spawn(tx: Sender<Msg>, notif: bool, tray: bool) {
                     // подсказку трей не показывает: NewToolTip (часто, у анимированных) — мимо
                     ("org.kde.StatusNotifierItem", sig) if sig != "NewToolTip" => {
                         // значок ищем по уникальному имени отправителя и пути, обновляем под своим ключом
-                        let r = items.lock().unwrap().iter().find(|r| r.owner == sender && r.path == path).cloned();
+                        let r = items
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .find(|r| r.owner == sender && r.path == path)
+                            .cloned();
                         if let Some(r) = r {
                             refresh_item(&r.bus, &r.path, &tx);
                         }
@@ -653,12 +931,18 @@ pub fn spawn(tx: Sender<Msg>, notif: bool, tray: bool) {
                         }
                     }
                     ("org.freedesktop.DBus", "NameOwnerChanged") => {
-                        if let Ok((name, _old, new)) = m.body().deserialize::<(String, String, String)>() {
+                        if let Ok((name, _old, new)) =
+                            m.body().deserialize::<(String, String, String)>()
+                        {
                             if new.is_empty() {
                                 // ушёл процесс (уникальное имя) или его общеизвестное имя
                                 let gone: Vec<String> = {
                                     let mut it = items.lock().unwrap();
-                                    let g: Vec<String> = it.iter().filter(|r| r.owner == name || r.bus == name).map(Reg::key).collect();
+                                    let g: Vec<String> = it
+                                        .iter()
+                                        .filter(|r| r.owner == name || r.bus == name)
+                                        .map(Reg::key)
+                                        .collect();
                                     it.retain(|r| !g.contains(&r.key()));
                                     g
                                 };
