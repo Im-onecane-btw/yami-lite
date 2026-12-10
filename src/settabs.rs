@@ -7,7 +7,7 @@ use crate::gfx::{BoxStyle, C, R};
 use crate::settings::{num_btn, opt_btn, title};
 use crate::theme::{parse_hex, PRESETS, WHITE};
 use crate::ui::{Act, Cur, Tone, Ui};
-use crate::widgets::{self, name_of, ANIMS, COLORS, KINDS, SOURCES, STYLES};
+use crate::widgets::{self, name_of, KINDS, SOURCES};
 
 pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
@@ -356,48 +356,8 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
         Act::SWidgetOpt(id, "on"),
     );
     y += 34;
-    let row = |ui: &mut Ui, y: &mut i32, label: &str, val: &str, key: &'static str| {
-        let drop = match key {
-            "source" => "w_source",
-            "style" => "w_style",
-            "anim" => "w_anim",
-            "size" => "w_size",
-            _ => "w_color",
-        };
-        opt_btn(ui, R::new(px, *y, pw, 26), label, val, Act::Drop(drop));
-        *y += 30;
-    };
-    match w.kind.as_str() {
-        "graph" => {
-            row(
-                ui,
-                &mut y,
-                "источник",
-                name_of(SOURCES, &w.source),
-                "source",
-            );
-            row(
-                ui,
-                &mut y,
-                "вид графика",
-                name_of(STYLES, &w.style),
-                "style",
-            );
-            row(ui, &mut y, "анимация", name_of(ANIMS, &w.anim), "anim");
-        }
-        "net" => {
-            row(
-                ui,
-                &mut y,
-                "вид графика",
-                name_of(STYLES, &w.style),
-                "style",
-            );
-            row(ui, &mut y, "анимация", name_of(ANIMS, &w.anim), "anim");
-        }
-        "media" => row(ui, &mut y, "эквалайзер", name_of(STYLES, &w.style), "style"),
-        _ => {}
-    }
+    // те же поля, что в панели виджета на столе: плитки стилей, переключатели, цвета, слой
+    y += crate::wpanel::body(ui, w, px, y, false) + 8;
     if w.kind == "timer" {
         // громкость сигнала и «прослушать»
         let v = format!("{:.0}%", w.volume * 100.0);
@@ -420,99 +380,15 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
         );
         y += 48;
     }
-    row(
-        ui,
-        &mut y,
-        "размер",
-        name_of(widgets::sizes_of(&w.kind), &w.size),
-        "size",
-    );
-    row(ui, &mut y, "цвет", name_of(COLORS, &w.color), "color");
-    y += 4;
-    if w.kind == "wallclock" {
-        // часы за объектом: место само или своё, строка сверху, секунды
-        let sub = if w.auto {
-            "место выбирается само — объект обоев заходит на цифры"
-        } else {
-            "стоят, куда перетащили; включи — встанут за объект"
-        };
-        ui.toggle(
-            R::new(px, y, pw, 40),
-            "за объектом",
-            sub,
-            w.auto,
-            Act::SWidgetOpt(id, "auto"),
-        );
-        y += 48;
-        ui.toggle(
-            R::new(px, y, pw / 3, 26),
-            "дата",
-            "",
-            w.date,
-            Act::SWidgetOpt(id, "date"),
-        );
-        ui.toggle(
-            R::new(px + pw / 3, y, pw / 3, 26),
-            "погода",
-            "",
-            w.weather,
-            Act::SWidgetOpt(id, "weather"),
-        );
-        ui.toggle(
-            R::new(px + pw * 2 / 3, y, pw / 3, 26),
-            "секунды",
-            "",
-            w.seconds,
-            Act::SWidgetOpt(id, "seconds"),
-        );
-        y += 34;
-        let msg = if w.w > 0 {
-            crate::tf!(
-                "рамка {}×{} — растянута за уголок; размер из списка вернёт обычную",
-                "frame {}×{}: stretched by the corner; a size from the list resets it",
-                w.w,
-                w.h
-            )
-        } else {
-            crate::i18n::tr("при расстановке тяни за правый нижний уголок: широкие — в строку, высокие — столбиком").to_string()
-        };
-        ui.wrap(PX, R::new(px, y, pw, 40), &msg, t.text_faint, 2);
-        y += 6;
-    } else {
-        ui.toggle(
-            R::new(px, y, pw / 2, 26),
-            "подложка",
-            "",
-            w.frame,
-            Act::SWidgetOpt(id, "frame"),
-        );
+    // живое превью часов
+    if matches!(w.kind.as_str(), "clock" | "wallclock") {
+        let r = R::new(px, y, pw.min(400), 150);
+        ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, t.border));
+        let mut pw2 = w.clone();
+        pw2.frame = false;
+        widgets::clock_fit(ui, &pw2, r.inset(8), widgets::color(&t, &w.color));
+        y += 160;
     }
-    if matches!(w.kind.as_str(), "graph" | "net" | "media") {
-        ui.toggle(
-            R::new(px + pw / 2, y, pw / 2, 26),
-            "подпись",
-            "",
-            w.label,
-            Act::SWidgetOpt(id, "label"),
-        );
-    }
-    if w.kind == "clock" {
-        ui.toggle(
-            R::new(px + pw / 2, y, pw / 4, 26),
-            "секунды",
-            "",
-            w.seconds,
-            Act::SWidgetOpt(id, "seconds"),
-        );
-        ui.toggle(
-            R::new(px + pw * 3 / 4, y, pw / 4, 26),
-            "дата",
-            "",
-            w.date,
-            Act::SWidgetOpt(id, "date"),
-        );
-    }
-    y += 40;
     // живое превью графика
     if matches!(w.kind.as_str(), "graph" | "net") {
         let r = R::new(px, y, pw, 70);

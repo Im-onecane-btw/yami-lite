@@ -39,8 +39,8 @@ fn is_clock(w: &Widget) -> bool {
     matches!(w.kind.as_str(), "clock" | "wallclock")
 }
 
-fn rows(w: &Widget) -> Vec<Row> {
-    let mut v = vec![Row::Title];
+fn rows(w: &Widget, menu: bool) -> Vec<Row> {
+    let mut v = if menu { vec![Row::Title] } else { vec![] };
     match w.kind.as_str() {
         "clock" | "wallclock" => {
             v.push(Row::Sec("стиль"));
@@ -100,7 +100,9 @@ fn rows(w: &Widget) -> Vec<Row> {
             v.push(Row::Toggles(vec![("место выбирать само", "auto", w.auto)]));
         }
     }
-    v.push(Row::Actions);
+    if menu {
+        v.push(Row::Actions);
+    }
     v
 }
 
@@ -117,7 +119,7 @@ fn row_h(r: &Row) -> i32 {
 
 /// размер панели (с полем под тень, как у меню)
 pub fn size(w: &Widget) -> (i32, i32) {
-    let h: i32 = rows(w).iter().map(row_h).sum::<i32>() + 2 * PAD;
+    let h: i32 = rows(w, true).iter().map(row_h).sum::<i32>() + 2 * PAD;
     let wd = LW + 2 * PAD + if is_clock(w) { PREVIEW + PAD } else { 0 };
     (wd + 4, h + 8)
 }
@@ -128,10 +130,39 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) -> Option<R> {
     let fr = R::new(0, 0, sw - 4, sh - 8);
     ui.cv.pxbox(fr, &BoxStyle::new(t.panel, t.red).shadow(4));
     ui.zone(fr, Act::Block, Cur::Default);
-    let x0 = PAD;
-    let mut y = PAD;
+    body(ui, &w, PAD, PAD, true);
+    // предпросмотр часов: тот же рисунок, вписанный в квадрат
+    if is_clock(&w) {
+        let px = PAD + LW + PAD;
+        let pv = R::new(px, PAD + 30, PREVIEW, PREVIEW);
+        ui.cv.fill(pv, t.code_bg);
+        ui.cv.ants(pv, t.red, 4, 0);
+        let mut pw = w.clone();
+        pw.frame = false;
+        clock_fit(ui, &pw, pv.inset(6), color(&t, &w.color));
+        let hy = pv.bottom() + 10;
+        for (i, s) in ["колесо — размер", "уголок — растянуть"].iter().enumerate()
+        {
+            ui.text_center(
+                PX,
+                R::new(px, hy + i as i32 * 18, PREVIEW, 18),
+                s,
+                t.text_faint,
+            );
+        }
+    }
+    Some(R::new(0, 0, sw, sh))
+}
+
+/// поля панели в точке (x0, y0) шириной LW; menu — с заголовком и кнопками внизу.
+/// Возвращает высоту
+pub fn body(ui: &mut Ui, w: &Widget, x0: i32, y0: i32, menu: bool) -> i32 {
+    let t = ui.t;
+    let id = w.id;
+    let w = w.clone();
+    let mut y = y0;
     let set = |k: &'static str, v: &'static str| Act::WSet(id, k, v);
-    for row in rows(&w) {
+    for row in rows(&w, menu) {
         let h = row_h(&row);
         match &row {
             Row::Title => {
@@ -145,7 +176,7 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) -> Option<R> {
                     ui.text_in(PX, R::new(x0 + tw + 8, y, LW, 22), &s, t.text_dim);
                 }
                 ui.button(
-                    R::new(fr.right() - PAD - 24, y, 24, 22),
+                    R::new(x0 + LW - 24, y, 24, 22),
                     "",
                     "close",
                     Tone::Ghost,
@@ -270,25 +301,5 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) -> Option<R> {
         }
         y += h;
     }
-    // предпросмотр часов: тот же рисунок, вписанный в квадрат
-    if is_clock(&w) {
-        let px = x0 + LW + PAD;
-        let pv = R::new(px, PAD + 30, PREVIEW, PREVIEW);
-        ui.cv.fill(pv, t.code_bg);
-        ui.cv.ants(pv, t.red, 4, 0);
-        let mut pw = w.clone();
-        pw.frame = false;
-        clock_fit(ui, &pw, pv.inset(6), color(&t, &w.color));
-        let hy = pv.bottom() + 10;
-        for (i, s) in ["колесо — размер", "уголок — растянуть"].iter().enumerate()
-        {
-            ui.text_center(
-                PX,
-                R::new(px, hy + i as i32 * 18, PREVIEW, 18),
-                s,
-                t.text_faint,
-            );
-        }
-    }
-    Some(R::new(0, 0, sw, sh))
+    y - y0
 }
