@@ -76,3 +76,8 @@ incremental = true
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+# холст, значки и сглаживание (yami-px) — горячий путь каждого кадра: и в быстрой сборке
+# с оптимизацией, иначе анимации в ./nest.sh идут рывками (3–4 мс на кадр дока вместо долей)
+[profile.dev.package.yami-px]
+opt-level = 3

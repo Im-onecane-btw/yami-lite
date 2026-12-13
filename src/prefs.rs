@@ -29,7 +29,7 @@ impl App {
             .apply();
         yami_px::gfx::set_reveal(yami_px::gfx::Reveal::from_id(&s.reveal), s.reveal_grain);
         // набор значков системы сменился — собрать заново
-        let iset = crate::icons::system_theme();
+        let iset = crate::icontheme::source_theme(&s.icon_theme_prev);
         if iset != self.res.iset {
             self.res.icons = crate::icons::Icons::new(&iset);
             self.res.iset = iset;
@@ -37,6 +37,11 @@ impl App {
         self.res
             .icons
             .set_style(self.st.t.icon_ramp(), s.icon_pixel, s.icon_tint);
+        self.res
+            .icons
+            .set_look(&s.icon_style, s.accent_rgb(), s.light);
+        // и на всю систему: тема yami-icons из тех же стилей (icontheme.rs)
+        self.icons_sync();
         self.write_palette();
         self.side_sync();
         self.sync_wall();
@@ -224,6 +229,12 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         "dim" => s.dim = (v * 100.0).round() / 100.0,
         "anim_speed" => s.anim_speed = (v * 10.0).round() / 10.0,
         "dock_size" => s.dock_size = ((v / 4.0).round() * 4.0) as i32,
+        "dock_magnify_size" => s.dock_magnify_size = ((v / 4.0).round() * 4.0) as i32,
+        "dock_opacity" => s.dock_opacity = (v * 20.0).round() / 20.0,
+        "dock_radius" => s.dock_radius = v.round() as i32,
+        "dock_gap" => s.dock_gap = v.round() as i32,
+        "dock_pad" => s.dock_pad = v.round() as i32,
+        "dock_margin" => s.dock_margin = v.round() as i32,
         "ovm_gap" => s.ovm_gap = ((v / 2.0).round() * 2.0) as i32,
         "edge_viz_h" => s.edge_viz_h = ((v / 4.0).round() * 4.0) as i32,
         "edge_viz_alpha" => s.edge_viz_alpha = (v * 100.0).round() / 100.0,
@@ -254,6 +265,12 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "dim" => s.dim,
         "anim_speed" => s.anim_speed,
         "dock_size" => s.dock_size as f32,
+        "dock_magnify_size" => s.dock_magnify_size as f32,
+        "dock_opacity" => s.dock_opacity,
+        "dock_radius" => s.dock_radius as f32,
+        "dock_gap" => s.dock_gap as f32,
+        "dock_pad" => s.dock_pad as f32,
+        "dock_margin" => s.dock_margin as f32,
         "ovm_gap" => s.ovm_gap as f32,
         "edge_viz_h" => s.edge_viz_h as f32,
         "edge_viz_alpha" => s.edge_viz_alpha,

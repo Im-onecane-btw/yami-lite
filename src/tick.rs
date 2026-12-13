@@ -30,7 +30,9 @@ impl App {
         let fast = fast
             || self.st.wall_fade.is_some()
             || self.st.dock_leave.is_some()
-            || !self.st.dock_bounce.is_empty();
+            || !self.st.dock_bounce.is_empty()
+            || self.st.dock_pop.is_some()
+            || self.st.icons_job.is_some();
         // смена обоев: свой темп кадров (обои под окнами niri будит редко); скриншот — вспышка и
         // курсор в горячем углу (snap_tick)
         let ms = if self.st.wall_fade.is_some() {
@@ -82,6 +84,7 @@ impl App {
         reap_inherited();
         // скриншот: вспышка догорела, курсор ушёл из горячего угла — закрыть оверлей
         self.snap_tick();
+        self.icons_poll();
         let now = Instant::now();
         // старт позади (конфиги, темы значков, шрифты, все модули) или окно закрыто полминуты
         // назад: их код больше не исполняется — из памяти; нужное вернётся из кеша страниц

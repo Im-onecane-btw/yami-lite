@@ -103,13 +103,40 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
             ]),
             s.dock_hide.clone(),
         ),
-        "dock_anim" => (
+        "dock_bg" => (
             list(&[
-                ("grow", "рост и подъём"),
-                ("wave", "волна — соседи тоже растут"),
-                ("lift", "подъём без роста"),
-                ("none", "нет"),
+                ("glass", "стекло темы"),
+                ("solid", "сплошной"),
+                ("none", "без фона"),
             ]),
+            s.dock_bg.clone(),
+        ),
+        "dock_shape" => (
+            list(&[
+                ("pixel", "пиксельная фаска"),
+                ("steps", "скругление ступенями"),
+                ("round", "гладкое скругление"),
+            ]),
+            s.dock_shape.clone(),
+        ),
+        "dock_dot_style" => (
+            list(&[
+                ("squares", "квадратики по окну"),
+                ("dot", "одна точка"),
+                ("line", "черта"),
+            ]),
+            s.dock_dot_style.clone(),
+        ),
+        "dock_label_style" => (
+            list(&[
+                ("box", "плашка с рамкой"),
+                ("round", "скруглённая плашка"),
+                ("plain", "текст с тенью"),
+            ]),
+            s.dock_label_style.clone(),
+        ),
+        "dock_anim" => (
+            list(&[("magnify", "увеличение под курсором"), ("none", "нет")]),
             s.dock_anim.clone(),
         ),
         "bar_center_align" => (
@@ -190,6 +217,18 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
         "temp_style" => (
             list(&[("full", "как у процессора"), ("compact", "коротко")]),
             s.temp_style.clone(),
+        ),
+        "icon_style" => (
+            list(&[
+                ("orig", "как в теме значков"),
+                ("color", "цветные на плитке"),
+                ("tinted", "два тона своей плитки"),
+                ("themed", "знак в цвет акцента"),
+                ("mono", "знак на серой плитке"),
+                ("glass", "знак на стекле"),
+                ("ring", "нейтральная плитка, кольцо цвета программы"),
+            ]),
+            s.icon_style.clone(),
         ),
         "tray_mode" => (
             list(&[
@@ -368,6 +407,10 @@ impl App {
             "bar_hide" => s.bar_hide = v,
             "island_edge" => s.island_edge = v,
             "dock_anim" => s.dock_anim = v,
+            "dock_bg" => s.dock_bg = v,
+            "dock_shape" => s.dock_shape = v,
+            "dock_dot_style" => s.dock_dot_style = v,
+            "dock_label_style" => s.dock_label_style = v,
             "bar_center_align" => s.bar_center_align = v,
             "bar_pos" => s.bar_pos = v,
             "wall_fit" => s.wall_fit = v,
@@ -396,6 +439,7 @@ impl App {
             "fan_style" => s.fan_style = v,
             "temp_style" => s.temp_style = v,
             "tray_mode" => s.tray_mode = v,
+            "icon_style" => s.icon_style = v,
             "media_viz" => s.media_viz = v,
             "bar_sep" => s.bar_sep = v,
             "bar_sep_color" => s.bar_sep_color = v,

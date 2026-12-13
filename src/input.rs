@@ -160,6 +160,10 @@ impl App {
                 }
                 let c = after.as_ref().map(|z| z.cur).unwrap_or(Cur::Default);
                 self.set_cursor(c);
+                // док увеличивает значки за курсором — каждый сдвиг, а не только смену зоны
+                if self.surf_kind(sid) == Some(SKind::Dock) && self.st.set.dock_anim == "magnify" {
+                    self.mark(sid);
+                }
                 if before.as_ref().map(|z| (&z.act, z.r)) != after.as_ref().map(|z| (&z.act, z.r)) {
                     self.mark(sid);
                     if let Some(z) = &after {

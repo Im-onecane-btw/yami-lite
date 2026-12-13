@@ -24,6 +24,10 @@ pub struct Icons {
     pixel: bool,
     /// пиксельные — в тонах палитры, а не в своих цветах (iconTint)
     tint: bool,
+    /// стиль значков программ (istyle): плитка и рисунок; акцент и светлая тема для него
+    style: crate::istyle::Style,
+    accent: u32,
+    light: bool,
     /// пиксельные копии чужих картинок (значки трея) по отпечатку картинки и вида
     pixeled: HashMap<u64, std::rc::Rc<Img>>,
     /// тема, из которой собраны dirs (для forget_missing)
@@ -116,6 +120,9 @@ impl Icons {
             ramp: [0xff000000, 0xff404040, 0xff808080, 0xffb0b0b0, 0xffe0e0e0],
             pixel: false,
             tint: false,
+            style: crate::istyle::Style::Orig,
+            accent: 0,
+            light: false,
             pixeled: HashMap::new(),
             theme: theme.to_string(),
             misses: Default::default(),
@@ -298,6 +305,15 @@ impl Icons {
         }
     }
 
+    /// стиль значков программ (iconStyle): как в теме или на плитке (istyle)
+    pub fn set_look(&mut self, style: &str, accent: u32, light: bool) {
+        let st = crate::istyle::Style::from_id(style);
+        if (self.style, self.accent, self.light) != (st, accent, light) {
+            (self.style, self.accent, self.light) = (st, accent, light);
+            self.imgs.retain(|k, _| !k.0.starts_with('\0'));
+        }
+    }
+
     /// готовая картинка (значок трея) пиксельной, как значки программ; копии помнятся по
     /// отпечатку пикселей и вида, чтобы бар не пересчитывал их каждую секунду
     pub fn pixeled(&mut self, img: &Img, size: i32) -> std::rc::Rc<Img> {
@@ -325,6 +341,9 @@ impl Icons {
     /// значок программы: как есть или пиксельный (чистая сетка, см. pixelate); нет ни в теме, ни
     /// запасного — простое окошко в тонах палитры, чтобы в доке не было дыры
     pub fn app(&mut self, name: &str, size: i32) -> Option<std::rc::Rc<Img>> {
+        if !self.pixel && self.style != crate::istyle::Style::Orig {
+            return self.app_styled(name, size);
+        }
         if !self.pixel {
             return self.app_raw(name, size).or_else(|| self.generic(size));
         }
@@ -340,6 +359,39 @@ impl Icons {
             .and_then(|p| load_file(&p, src))
             .map(|r| std::rc::Rc::new(pixelate(&r, size, &self.ramp, self.tint)))
             .or_else(|| self.generic(size));
+        self.imgs.insert(key, img.clone());
+        img
+    }
+
+    /// значок на плитке выбранного стиля; знаковым стилям — символьный значок темы, если есть
+    fn app_styled(&mut self, name: &str, size: i32) -> Option<std::rc::Rc<Img>> {
+        let key = (format!("\0s{name}"), size);
+        if let Some(i) = self.imgs.get(&key) {
+            return i.clone();
+        }
+        let src = (size * 3).clamp(96, 192);
+        let raw = self
+            .app_path(name, src)
+            .and_then(|p| load_file(&p, src))
+            .or_else(|| self.generic(src).map(|g| (*g).clone()));
+        let sym = if self.style.glyph() {
+            let low = name.to_lowercase();
+            self.find(&format!("{name}-symbolic"), src)
+                .or_else(|| self.find(&format!("{low}-symbolic"), src))
+                .and_then(|p| symbolic(&p, src))
+        } else {
+            None
+        };
+        let img = raw.map(|r| {
+            std::rc::Rc::new(crate::istyle::stylize(
+                &r,
+                sym.as_ref(),
+                size,
+                self.style,
+                self.accent,
+                self.light,
+            ))
+        });
         self.imgs.insert(key, img.clone());
         img
     }
@@ -754,6 +806,19 @@ pub fn load_file(p: &Path, size: i32) -> Option<Img> {
         return svg(&data, size);
     }
     Some(fit(decode(&data, MAX_DECODE)?.to_rgba8(), size))
+}
+
+/// символьный значок: заливка «context-fill» и currentColor — чёрным, иначе resvg его не рисует;
+/// пустой — None (тогда знак вырезается из цветного)
+pub fn symbolic(p: &Path, size: i32) -> Option<Img> {
+    let data = crate::paths::read_capped(p, MAX_FILE)?;
+    let text = String::from_utf8_lossy(&data)
+        .replace("context-fill-opacity", "1")
+        .replace("context-fill", "#000")
+        .replace("context-stroke", "#000")
+        .replace("currentColor", "#000");
+    let img = svg(text.as_bytes(), size)?;
+    img.px.iter().any(|p| p >> 24 > 64).then_some(img)
 }
 
 pub fn svg(data: &[u8], size: i32) -> Option<Img> {

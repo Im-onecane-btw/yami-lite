@@ -177,6 +177,14 @@ EOF
         i=0
         while ! "$bin" msg ping >/dev/null 2>&1 && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
         ;;
+    pointer)
+        # курсор вложенного композитора (wlrctl, виртуальный указатель): ./nest.sh pointer move DX DY …
+        # только в сокет под $run — пустой или чужой сокет ушёл бы в настоящий сеанс
+        sandbox_env
+        [ -S "$run/wayland-1" ] || { echo "вложенный композитор не запущен" >&2; exit 1; }
+        shift
+        WAYLAND_DISPLAY="$run/wayland-1" wlrctl pointer "$@"
+        ;;
     shot)
         out="${2:-$nest/shot.png}"
         sandbox_env

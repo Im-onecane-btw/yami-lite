@@ -2,6 +2,9 @@
 // перетаскиванием виджетов и руками — файл перечитывается на лету.
 
 use serde::{Deserialize, Serialize};
+
+/// предел увеличения значков дока, px (под него — запас поверхности дока)
+pub const MAG_MAX: i32 = 128;
 use std::path::PathBuf;
 
 pub use yami_px::paths::{config_dir, data_dir, home, state_dir, write_atomic};
@@ -209,6 +212,10 @@ pub struct Settings {
     pub icon_pixel: bool,
     /// пиксельные значки — в 4 тонах палитры, а не в своих цветах
     pub icon_tint: bool,
+    /// стиль значков программ на плитке (yami-px istyle): orig | color | tinted | themed | mono | glass | ring
+    pub icon_style: String,
+    /// тема значков системы до нашей yami-icons (icontheme.rs): «как в теме» возвращает её
+    pub icon_theme_prev: String,
     /// свои обои (путь); пусто — пиксельные обои из палитры
     pub wallpaper: String,
     /// папка выбора обоев (walls.rs); пусто — ~/Pictures/Wallpapers, папка текущих обоев или ~/Pictures
@@ -378,10 +385,41 @@ pub struct Settings {
     pub dock_size: i32,
     /// анимация значков при наведении: grow | wave | lift | none
     pub dock_anim: String,
+    /// до скольких px растёт значок под курсором (как dockMagnifySize в orchard): при любом
+    /// размере дока увеличенный значок одного размера; не больше размера дока — без увеличения
+    pub dock_magnify_size: i32,
     /// прыжок значка при запуске
     pub dock_bounce: bool,
     pub dock_labels: bool,
     pub dock_running: bool,
+    /// огоньки окон под значками (индикаторы открытых программ)
+    pub dock_dots: bool,
+    /// вид огоньков: squares — квадратики по окну, dot — одна точка (macOS), line — черта
+    pub dock_dot_style: String,
+    /// фон панели: glass — стекло темы, solid — сплошной, none — без фона
+    pub dock_bg: String,
+    /// непрозрачность фона панели 0.1–1
+    pub dock_opacity: f32,
+    /// размывать то, что под панелью
+    pub dock_blur: bool,
+    /// углы: pixel — пиксельная фаска, steps — скругление ступенями, round — гладкое (macOS)
+    pub dock_shape: String,
+    /// радиус углов, px (steps и round)
+    pub dock_radius: i32,
+    pub dock_border: bool,
+    pub dock_shadow: bool,
+    /// промежуток между значками, px
+    pub dock_gap: i32,
+    /// поле панели вокруг значков, px
+    pub dock_pad: i32,
+    /// отступ панели от края экрана (снизу, сверху или сбоку — по краю дока), 0–16 px
+    pub dock_margin: i32,
+    /// черта между закреплёнными и просто открытыми программами (как в macOS)
+    pub dock_sep: bool,
+    /// программа просит внимания — значок мягко подпрыгивает (огонёк окрашивается всегда)
+    pub dock_urgent_bounce: bool,
+    /// подпись над значком: box — плашка с рамкой, round — скруглённая, plain — текст с тенью
+    pub dock_label_style: String,
     pub dock_launcher: bool,
     /// кнопка лаунчера в баре и доке запускает эту команду (fuzzel, rofi -show drun…); "" — кнопки нет
     pub launcher_cmd: String,
@@ -627,6 +665,8 @@ impl Default for Settings {
             snow_fps: 30,
             icon_pixel: true,
             icon_tint: false,
+            icon_style: "orig".into(),
+            icon_theme_prev: String::new(),
             wallpaper: String::new(),
             wall_dir: String::new(),
             wall_last_dir: String::new(),
@@ -748,10 +788,26 @@ impl Default for Settings {
             dock_side: "bottom".into(),
             dock_hide: "smart".into(),
             dock_size: 40,
-            dock_anim: "grow".into(),
+            dock_anim: "magnify".into(),
+            dock_magnify_size: 72,
             dock_bounce: true,
             dock_labels: true,
             dock_running: true,
+            dock_dots: true,
+            dock_dot_style: "squares".into(),
+            dock_bg: "glass".into(),
+            dock_opacity: 1.0,
+            dock_blur: true,
+            dock_shape: "pixel".into(),
+            dock_radius: 12,
+            dock_border: true,
+            dock_shadow: true,
+            dock_gap: 12,
+            dock_pad: 12,
+            dock_margin: 6,
+            dock_sep: true,
+            dock_urgent_bounce: true,
+            dock_label_style: "box".into(),
             dock_launcher: true,
             launcher_cmd: String::new(),
             launcher: serde_json::json!({}),
@@ -1006,6 +1062,18 @@ impl Settings {
         pick(&mut self.jobs_idle, &["hide", "dim"]);
         pick(&mut self.jobs_speed, &["normal", "slow", "fast"]);
         pick(&mut self.jobs_color, &["accent", "accent2", "text"]);
+        pick(&mut self.dock_anim, &["magnify", "none"]);
+        pick(&mut self.dock_dot_style, &["squares", "dot", "line"]);
+        pick(&mut self.dock_bg, &["glass", "solid", "none"]);
+        pick(&mut self.dock_shape, &["pixel", "steps", "round"]);
+        pick(&mut self.dock_label_style, &["box", "round", "plain"]);
+        self.dock_opacity = self.dock_opacity.clamp(0.1, 1.0);
+        self.dock_radius = self.dock_radius.clamp(0, 32);
+        self.dock_gap = self.dock_gap.clamp(0, 32);
+        self.dock_pad = self.dock_pad.clamp(4, 24);
+        self.dock_margin = self.dock_margin.clamp(0, 16);
+        self.dock_magnify_size = self.dock_magnify_size.clamp(24, MAG_MAX);
+        pick(&mut self.icon_style, &yami_px::istyle::Style::IDS);
         if !matches!(self.tray_mode.as_str(), "arrow" | "hybrid") {
             self.tray_mode = "icons".into();
         }

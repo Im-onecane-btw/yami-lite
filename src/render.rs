@@ -275,7 +275,14 @@ impl App {
                 SKind::Widget(wid) => crate::widgets::draw(&mut ui, st, *wid, w, h),
                 SKind::EditBar => crate::widgets::draw_editbar(&mut ui, st, w, h),
                 SKind::EditGrid => crate::widgets::draw_grid(&mut ui, st, w, h),
-                SKind::Dock => crate::dock::draw(&mut ui, st, w, h),
+                // уходящий док (смена размера, скрытие) рисуется без курсора: состояние наведения ведёт
+                // только живой, иначе они по очереди сбрасывали бы увеличение
+                // область ввода — в координатах поверхности: холст дока сдвинут на всплытие (oy),
+                // без сдвига нижние пиксели панели (самое дно экрана при отступе 0) не ловили курсор
+                SKind::Dock => {
+                    let r = crate::dock::draw(&mut ui, st, w, h, !s.closing);
+                    s.input = Some(vec![R::new(r.x, r.y + ui.cv.oy, r.w, r.h)]);
+                }
                 SKind::DockEdge | SKind::PeekEdge => {}
                 SKind::Edge => crate::edge::draw(&mut ui, st, w, h),
                 SKind::OvMedia => crate::ovmedia::draw(&mut ui, st, w, h),

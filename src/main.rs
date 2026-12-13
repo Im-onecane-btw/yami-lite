@@ -42,6 +42,8 @@ mod games;
 mod halo;
 mod hide;
 mod i18n;
+mod icontheme;
+mod icontheme_app;
 mod input;
 mod ipc;
 mod island;

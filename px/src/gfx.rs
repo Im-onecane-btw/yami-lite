@@ -536,6 +536,60 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// прямоугольник со сглаженными круглыми углами (радиус rad px): заливка и обводка в stroke px.
+    /// Пиксели угла — долей покрытия (4×4 подвыборки), как у macOS-дока, а не ступенями
+    pub fn smooth_rect(&mut self, r: R, rad: f32, fill: C, outline: C, stroke: f32) {
+        if r.w <= 0 || r.h <= 0 {
+            return;
+        }
+        let rad = rad.clamp(0.0, (r.w.min(r.h) as f32) / 2.0);
+        // расстояние со знаком до края скруглённого прямоугольника (минус — внутри)
+        let sd = |px: f32, py: f32| -> f32 {
+            let (cx, cy) = (r.x as f32 + r.w as f32 / 2.0, r.y as f32 + r.h as f32 / 2.0);
+            let (hx, hy) = (r.w as f32 / 2.0 - rad, r.h as f32 / 2.0 - rad);
+            let (qx, qy) = ((px - cx).abs() - hx, (py - cy).abs() - hy);
+            let (ox, oy) = (qx.max(0.0), qy.max(0.0));
+            (ox * ox + oy * oy).sqrt() + qx.max(qy).min(0.0) - rad
+        };
+        let ri = rad.ceil() as i32 + 1;
+        for y in r.y..r.bottom() {
+            let edge_y = y < r.y + ri || y >= r.bottom() - ri;
+            for x in r.x..r.right() {
+                let edge = edge_y || x < r.x + ri || x >= r.right() - ri || stroke > 0.0;
+                let (mut cov, mut ring) = (1.0f32, 0.0f32);
+                if edge {
+                    let (mut n, mut m) = (0, 0);
+                    for sy in 0..4 {
+                        for sx in 0..4 {
+                            let d = sd(
+                                x as f32 + (sx as f32 + 0.5) / 4.0,
+                                y as f32 + (sy as f32 + 0.5) / 4.0,
+                            );
+                            if d <= 0.0 {
+                                n += 1;
+                                if d > -stroke {
+                                    m += 1;
+                                }
+                            }
+                        }
+                    }
+                    cov = n as f32 / 16.0;
+                    ring = m as f32 / 16.0;
+                }
+                if cov <= 0.0 {
+                    continue;
+                }
+                let inner = (cov - ring).max(0.0);
+                if inner > 0.0 && fill.a() > 0 {
+                    self.put(x, y, fill.fade(inner * self.opacity).premul());
+                }
+                if ring > 0.0 && outline.a() > 0 {
+                    self.put(x, y, outline.fade(ring * self.opacity).premul());
+                }
+            }
+        }
+    }
+
     pub fn round_box(&mut self, r: R, b: &RoundBox) {
         if r.w <= 0 || r.h <= 0 {
             return;
@@ -711,6 +765,75 @@ impl<'a> Canvas<'a> {
             let src = &img.px[sy * img.w as usize + sx..sy * img.w as usize + sx + c.w as usize];
             let d = row as usize * w + c.x as usize;
             self.buf[d..d + c.w as usize].copy_from_slice(src);
+        }
+    }
+
+    /// картинка, сжатая в r со сглаживанием (см. image_smooth_at)
+    pub fn image_smooth(&mut self, img: &Img, r: R, k: f32) {
+        self.image_smooth_at(img, r.x as f32, r.y as f32, r.w as f32, r.h as f32, k);
+    }
+
+    /// картинка в дробный прямоугольник (x, y, w, h): каждый пиксель холста — среднее исходника по
+    /// своей площади (точный box-фильтр, края — долей покрытия). Растущий и плывущий значок дока
+    /// меняется на доли пикселя за кадр, а не ступенями по целому — без дрожи при 60 fps
+    pub fn image_smooth_at(&mut self, img: &Img, x: f32, y: f32, w: f32, h: f32, k: f32) {
+        if img.w == 0 || img.h == 0 || w < 0.5 || h < 0.5 {
+            return;
+        }
+        let k = k * self.opacity;
+        let (sx, sy) = (img.w as f32 / w, img.h as f32 / h);
+        // строки и столбцы исходника, которые покрывает пиксель холста: [доля, индекс] по оси
+        fn spans(d0: i32, d1: i32, o: f32, s: f32, n: i32) -> Vec<(i32, Vec<(i32, f32)>)> {
+            let mut out = Vec::with_capacity((d1 - d0).max(0) as usize);
+            for d in d0..d1 {
+                let a = ((d as f32 - o) * s).max(0.0);
+                let b = ((d as f32 + 1.0 - o) * s).min(n as f32);
+                if b <= a {
+                    continue;
+                }
+                let mut v = vec![];
+                let mut i = a.floor() as i32;
+                while (i as f32) < b && i < n {
+                    let wgt = (b.min(i as f32 + 1.0) - a.max(i as f32)).max(0.0);
+                    if wgt > 0.0 {
+                        v.push((i, wgt));
+                    }
+                    i += 1;
+                }
+                out.push((d, v));
+            }
+            out
+        }
+        let cols = spans(x.floor() as i32, (x + w).ceil() as i32, x, sx, img.w);
+        let rows = spans(y.floor() as i32, (y + h).ceil() as i32, y, sy, img.h);
+        // площадь пикселя холста в пикселях исходника: недобор — прозрачный край
+        let area = sx * sy;
+        for (dy, rv) in &rows {
+            for (dx, cv) in &cols {
+                let mut s = [0.0f32; 4];
+                for &(iy, wy) in rv {
+                    let row = (iy * img.w) as usize;
+                    for &(ix, wx) in cv {
+                        let p = img.px[row + ix as usize];
+                        if p == 0 {
+                            continue;
+                        }
+                        let q = wx * wy;
+                        s[0] += (p >> 24) as f32 * q;
+                        s[1] += ((p >> 16) & 255) as f32 * q;
+                        s[2] += ((p >> 8) & 255) as f32 * q;
+                        s[3] += (p & 255) as f32 * q;
+                    }
+                }
+                let s = s.map(|v| v / area);
+                if s[0] < 0.5 {
+                    continue;
+                }
+                let c = |v: f32| (v.round() as u32).min(255);
+                let p = c(s[0]) << 24 | c(s[1]) << 16 | c(s[2]) << 8 | c(s[3]);
+                let p = if k >= 1.0 { p } else { scale_premul(p, k) };
+                self.put(*dx, *dy, p);
+            }
         }
     }
 

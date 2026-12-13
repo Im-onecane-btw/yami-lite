@@ -463,9 +463,22 @@ pub struct State {
     pub game_field: Field,
     pub dock_hover: bool,
     pub dock_leave: Option<Instant>,
-    pub dock_bounce: Vec<(String, Instant)>,
+    /// прыжки при запуске: программа, начало, сколько у неё было окон (новое окно — стоп)
+    pub dock_bounce: Vec<(String, Instant, usize)>,
+    /// «чпок» значка при щелчке: программа и начало
+    pub dock_pop: Option<(String, Instant)>,
+    /// огоньки окон: фокус программы плавно (с какой силы, к чему, с какого момента)
+    pub dock_focus: std::cell::RefCell<std::collections::HashMap<String, (f32, bool, Instant)>>,
+    /// с какого момента программа просит внимания (мягкие прыжки идут от него)
+    pub dock_urgent: std::cell::RefCell<std::collections::HashMap<String, Instant>>,
+    /// последняя подпись дока (место, текст, когда курсор ушёл) — тает после ухода
+    pub dock_tip: std::cell::RefCell<Option<(crate::gfx::R, String, Option<Instant>)>>,
+    /// сборка системной темы значков в фоне (icontheme.rs) и что собрано последним
+    pub icons_job: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
+    pub icons_built: Option<crate::icontheme::Want>,
     /// наведение в доке для анимации: (сейчас, до этого, когда сменилось)
-    pub dock_hov: std::cell::Cell<(Option<usize>, Option<usize>, Instant)>,
+    /// увеличение под курсором (dock.rs Mag): наведён ли, с какого момента, с какой силы, где курсор
+    pub dock_mag: std::cell::Cell<crate::dock::Mag>,
     pub trash_full: bool,
     /// столы-точки: активный стол сейчас, прошлый и когда сменился (анимация в баре)
     pub ws_anim: std::cell::Cell<(u64, u64, Instant)>,
@@ -744,7 +757,13 @@ impl State {
             dock_hover: false,
             dock_leave: None,
             dock_bounce: vec![],
-            dock_hov: std::cell::Cell::new((None, None, Instant::now())),
+            dock_pop: None,
+            dock_focus: Default::default(),
+            dock_urgent: Default::default(),
+            dock_tip: std::cell::RefCell::new(None),
+            icons_job: None,
+            icons_built: None,
+            dock_mag: std::cell::Cell::new(crate::dock::Mag::default()),
             trash_full: false,
             ws_anim: std::cell::Cell::new((0, 0, Instant::now())),
             walls: Default::default(),
@@ -811,7 +830,8 @@ pub fn run() {
     // настройки отдельного ysnap — один раз в свои (запишутся с первым кадром)
     let imported = crate::features::SNAP && crate::snap::import_ysnap(&mut set);
     crate::i18n::set(&set.lang);
-    let iset = icons::system_theme();
+    // исходники — из прежней темы, если системная уже наша (иначе стиль лёг бы дважды)
+    let iset = crate::icontheme::source_theme(&set.icon_theme_prev);
     let mut icons = Icons::new(&iset);
     icons.set_style(
         Theme::new(
@@ -826,6 +846,7 @@ pub fn run() {
         set.icon_pixel,
         set.icon_tint,
     );
+    icons.set_look(&set.icon_style, set.accent_rgb(), set.light);
     let set_saved = set.to_json();
     let set_font = set.font_shell.clone();
     let set_wfont = if set.font_widgets.is_empty() {
@@ -966,6 +987,7 @@ pub fn run() {
     WaylandSource::new(conn.clone(), queue)
         .insert(handle.clone())
         .expect("wayland source");
+    app.icons_sync();
     app.flush();
     loop {
         if ev.dispatch(Some(Duration::from_secs(5)), &mut app).is_err() {
