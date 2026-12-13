@@ -81,6 +81,7 @@ impl CompositorHandler for App {
                 // обои отрисованы и показаны — память буфера больше не нужна
                 s.release_pool = false;
                 s.pool = None;
+                s.presented_pool = None;
                 return;
             }
             if s.anim {

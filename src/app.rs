@@ -117,6 +117,8 @@ pub struct Surf {
     pub h: i32,
     pub configured: bool,
     pub pool: Option<SlotPool>,
+    /// У рабочего стола и обоев последний показанный кадр живёт в отдельном пуле.
+    pub presented_pool: Option<SlotPool>,
     pub dirty: bool,
     pub frame_pending: bool,
     pub anim: bool,
@@ -1175,6 +1177,7 @@ impl App {
                 h: size.1,
                 configured: false,
                 pool: None,
+                presented_pool: None,
                 dirty: true,
                 frame_pending: false,
                 anim: false,

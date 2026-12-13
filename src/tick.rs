@@ -128,6 +128,7 @@ impl App {
             {
                 for s in self.surfs.values_mut().filter(|s| s.kind == SKind::Desk) {
                     s.pool = None;
+                    s.presented_pool = None;
                 }
                 self.desk_drawn_at = None;
             }

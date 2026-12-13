@@ -97,9 +97,16 @@ impl App {
         if s.kind == SKind::Desk {
             self.desk_drawn_at = Some(Instant::now());
         }
-        let need = (pw * ph * 4) as usize;
-        if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
-            s.pool = SlotPool::new(need * 2, &self.shm).ok();
+        // SlotPool выравнивает каждый слот до 64 байт. Два невыровненных
+        // кадра могли не поместиться в пул и удвоить его при второй выдаче.
+        let need = (pw as usize * ph as usize * 4).next_multiple_of(64);
+        let split = matches!(s.kind, SKind::Desk | SKind::Wall);
+        if s.pool
+            .as_ref()
+            .is_none_or(|p| p.len() < need || (split && p.len() > need))
+        {
+            let capacity = if split { need } else { need * 2 };
+            s.pool = SlotPool::new(capacity, &self.shm).ok();
         }
         let Some(pool) = s.pool.as_mut() else {
             self.surfs.insert(id, s);
@@ -458,13 +465,20 @@ impl App {
             }
             s.blur_set = blur;
         }
-        let wants_frame = s.anim || s.kind == SKind::Wall;
+        let wants_frame = s.anim
+            || s.kind == SKind::Wall
+            || (s.kind == SKind::Desk && self.st.desk.band.is_some());
         if wants_frame {
             surf.frame(&self.qh, surf.clone());
             s.frame_pending = true;
         }
         let _ = buffer.attach_to(&surf);
         s.layer.commit();
+        if split {
+            // Пока композитор держит один буфер, его memfd остаётся целиком.
+            // Чередуем два пула, чтобы отпустить предыдущий независимо.
+            std::mem::swap(&mut s.pool, &mut s.presented_pool);
+        }
         // обои рисуются один раз: буфер у композитора, свой не держим. Пока идёт смена обоев,
         // кадры нужны дальше — буфер остаётся до последнего
         if s.kind == SKind::Wall && !s.anim {

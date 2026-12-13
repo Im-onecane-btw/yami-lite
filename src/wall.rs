@@ -1026,10 +1026,9 @@ impl App {
         }
         // пока обои не показаны (буфер ещё свой) или их только что сменили — рано
         if self.wall_at.elapsed().as_secs() < 20
-            || self
-                .surfs
-                .values()
-                .any(|s| s.kind == SKind::Wall && (s.dirty || s.pool.is_some()))
+            || self.surfs.values().any(|s| {
+                s.kind == SKind::Wall && (s.dirty || s.pool.is_some() || s.presented_pool.is_some())
+            })
         {
             return;
         }
