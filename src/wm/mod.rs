@@ -1,6 +1,7 @@
 // Компоновщик: столы, окна, раскладки и показ экрана — одно состояние для бара, дока и островка.
 // С компоновщиком говорит бэкенд, выбранный при сборке: niri (по умолчанию), sway (`--features
-// sway`), Hyprland (`--features hyprland`) или umbriel (`--features umbriel`). Остальной шелл видит
+// sway`), Hyprland (`--features hyprland`), umbriel (`--features umbriel`) или labwc (`--features
+// labwc`). Остальной шелл видит
 // только Wm и действия Do.
 //
 // Сворачивание делает шелл: свёрнутое окно уезжает со стола (у niri — на последний пустой, у
@@ -10,11 +11,22 @@
 #[cfg(any(
     all(feature = "sway", feature = "hyprland"),
     all(feature = "sway", feature = "umbriel"),
-    all(feature = "hyprland", feature = "umbriel")
+    all(feature = "hyprland", feature = "umbriel"),
+    all(
+        feature = "labwc",
+        any(feature = "sway", feature = "hyprland", feature = "umbriel")
+    )
 ))]
 compile_error!(
-    "features `sway`, `hyprland` and `umbriel` are mutually exclusive: build for one compositor"
+    "features `sway`, `hyprland`, `umbriel` and `labwc` are mutually exclusive: build for one compositor"
 );
+
+#[cfg(all(
+    feature = "labwc",
+    not(any(feature = "sway", feature = "hyprland", feature = "umbriel"))
+))]
+#[path = "labwc.rs"]
+mod backend;
 
 #[cfg(feature = "umbriel")]
 #[path = "umbriel.rs"]
@@ -25,11 +37,21 @@ mod backend;
 #[cfg(all(feature = "sway", not(any(feature = "hyprland", feature = "umbriel"))))]
 #[path = "sway.rs"]
 mod backend;
-#[cfg(not(any(feature = "sway", feature = "hyprland", feature = "umbriel")))]
+#[cfg(not(any(
+    feature = "sway",
+    feature = "hyprland",
+    feature = "umbriel",
+    feature = "labwc"
+)))]
 #[path = "niri.rs"]
 mod backend;
 
-#[cfg(any(feature = "sway", feature = "hyprland", feature = "umbriel"))]
+#[cfg(any(
+    feature = "sway",
+    feature = "hyprland",
+    feature = "umbriel",
+    feature = "labwc"
+))]
 pub use backend::set_cursor;
 pub use backend::{game_focused, layout_only, spawn_stream, Raw, APPID_HINT, NAME};
 
@@ -98,6 +120,7 @@ pub enum Ev {
 }
 
 /// раскладка клавиатуры
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub enum Kb {
     Next,
@@ -168,7 +191,7 @@ pub struct Wm {
 }
 
 /// всё состояние сразу — так шлют sway и Hyprland: в их событиях полного состояния нет
-#[cfg(any(feature = "sway", feature = "hyprland"))]
+#[cfg(any(feature = "sway", feature = "hyprland", feature = "labwc"))]
 pub struct Snap {
     pub ws: Vec<Ws>,
     pub wins: Vec<Win>,
@@ -373,7 +396,7 @@ impl Wm {
 
     /// новый срез целиком (sway, Hyprland): новые окна и смена раскладки — событиями, время
     /// фокуса — своё (компоновщик его не даёт), свёрнутые закрытые — забыть
-    #[cfg(any(feature = "sway", feature = "hyprland"))]
+    #[cfg(any(feature = "sway", feature = "hyprland", feature = "labwc"))]
     fn apply(&mut self, s: Snap) -> Vec<Ev> {
         let mut out = vec![Ev::Changed];
         let first = !self.synced;

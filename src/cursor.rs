@@ -178,7 +178,12 @@ fn apply(theme: &str, size: i32) {
     }
     *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some((theme.to_string(), size));
     // niri — правкой config.kdl, sway и Hyprland — командой, umbriel — командой и своим файлом
-    #[cfg(any(feature = "sway", feature = "hyprland", feature = "umbriel"))]
+    #[cfg(any(
+        feature = "sway",
+        feature = "hyprland",
+        feature = "umbriel",
+        feature = "labwc"
+    ))]
     crate::wm::set_cursor(theme, size);
     if crate::features::NIRI {
         niri(theme, size);

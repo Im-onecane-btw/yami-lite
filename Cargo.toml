@@ -50,10 +50,11 @@ launcher = []
 clipboard = []
 snap = []
 full = ["fan", "wallhaven", "desktop", "recolor", "privacy", "visualizer", "walldepth", "launcher", "clipboard", "snap"]
-# компоновщик (install.sh --sway / --hyprland / --umbriel); без них — niri. Вместе нельзя
+# компоновщик (install.sh --sway / --hyprland / --umbriel / --labwc); без них — niri. Вместе нельзя
 sway = []
 hyprland = []
 umbriel = []
+labwc = []
 
 [workspace]
 members = ["px", "launch"]

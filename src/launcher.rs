@@ -598,6 +598,8 @@ fn with_defaults(cfg: &serde_json::Value) -> serde_json::Value {
         &["swaymsg", "exit"]
     } else if crate::features::HYPRLAND {
         &["hyprctl", "dispatch", "exit"]
+    } else if crate::features::LABWC {
+        &["labwc", "--exit"]
     } else if crate::features::UMBRIEL {
         &["umbriel", "msg", "session-quit", "skip-confirmation"]
     } else {

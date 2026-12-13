@@ -3,7 +3,7 @@
 #   ./install.sh                         — только ядро
 #   ./install.sh --fan --desktop         — ядро и выбранные модули
 #   ./install.sh --all                   — всё
-#   ./install.sh --sway --all            — под sway (--hyprland, --umbriel — под них; без них — niri)
+#   ./install.sh --sway --all            — под sway (--hyprland, --umbriel, --labwc — под них; без них — niri)
 #   ./install.sh --all --no-install      — только собрать (target/release/yami-lite)
 set -eu
 
@@ -26,7 +26,8 @@ yami-lite installer
   --sway        build for sway instead of niri
   --hyprland    build for Hyprland instead of niri
   --umbriel     build for umbriel instead of niri
-                (privacy needs niri or umbriel: it is left out of sway and Hyprland builds)
+  --labwc       build for labwc instead of niri
+                (privacy needs niri or umbriel: it is left out of sway, Hyprland and labwc builds)
 
   --prefix DIR  install into DIR (default ~/.local/bin)
   --no-install  only build
@@ -53,9 +54,9 @@ while [ $# -gt 0 ]; do
         --clipboard) add clipboard ;;
         --snap) add snap ;;
         --all) add full ;;
-        --sway | --hyprland | --umbriel)
+        --sway | --hyprland | --umbriel | --labwc)
             if [ -n "$wm" ] && [ "$wm" != "${1#--}" ]; then
-                echo "--sway, --hyprland and --umbriel are mutually exclusive" >&2
+                echo "--sway, --hyprland, --umbriel and --labwc are mutually exclusive" >&2
                 exit 2
             fi
             wm="${1#--}" ;;

@@ -14,7 +14,8 @@ pub const RECOLOR: bool = cfg!(feature = "recolor");
 pub const SWAY: bool = cfg!(feature = "sway");
 pub const HYPRLAND: bool = cfg!(feature = "hyprland");
 pub const UMBRIEL: bool = cfg!(feature = "umbriel");
-pub const NIRI: bool = !SWAY && !HYPRLAND && !UMBRIEL;
+pub const LABWC: bool = cfg!(feature = "labwc");
+pub const NIRI: bool = !SWAY && !HYPRLAND && !UMBRIEL && !LABWC;
 /// приватность окон: скрытие из трансляции экрана — правилами окон компоновщика (block-out-from у
 /// niri, block_capture у umbriel)
 pub const PRIVACY: bool = cfg!(feature = "privacy") && (NIRI || UMBRIEL);
