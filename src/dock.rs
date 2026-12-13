@@ -742,12 +742,14 @@ fn panel_bg(ui: &mut Ui, st: &State, p: R) {
         crate::theme::CLEAR
     };
     let rad = s.dock_radius.min(p.h.min(p.w) / 2);
-    if s.dock_blur && s.dock_bg != "none" {
-        ui.cv
-            .blur_rect(p, if s.dock_shape == "pixel" { 0 } else { rad / 2 });
-    }
+    // Размытие за прямоугольными полями круглого дока просвечивало обоями поверх окон.
+    let blur = s.dock_blur && s.blur_on() && fill.a() > 0 && fill.a() < 255;
+    let before = ui.cv.blur.len();
     match s.dock_shape.as_str() {
         "round" => {
+            if blur {
+                ui.cv.blur_rounded(p, rad);
+            }
             if s.dock_shadow {
                 // мягкая тень: несколько всё более широких полупрозрачных слоёв ниже панели
                 for k in 1..=4 {
@@ -771,25 +773,33 @@ fn panel_bg(ui: &mut Ui, st: &State, p: R) {
         }
         "steps" => {
             let cell = 2;
-            ui.cv.round_box(
-                p,
-                &crate::gfx::RoundBox {
-                    cell,
-                    rad: (rad / cell).clamp(1, 8),
-                    corners: [true; 4],
-                    fill,
-                    outline: line,
-                    shadow: if s.dock_shadow { 4 } else { 0 },
-                },
-            );
+            let b = crate::gfx::RoundBox {
+                cell,
+                rad: (rad / cell).clamp(1, 8),
+                corners: [true; 4],
+                fill,
+                outline: line,
+                shadow: if s.dock_shadow { 4 } else { 0 },
+            };
+            if blur && b.shadow == 0 {
+                ui.cv.blur_steps(p, &b);
+            }
+            ui.cv.round_box(p, &b);
         }
         _ => {
             let mut b = BoxStyle::new(fill, line);
+            if blur && !s.dock_shadow {
+                ui.cv.blur_rect(p, b.notch);
+            }
             if s.dock_shadow {
                 b = b.shadow(4);
             }
             ui.cv.pxbox(p, &b);
         }
+    }
+    // pxbox и round_box автоматически добавляют регион под полупрозрачной панелью с тенью.
+    if !blur {
+        ui.cv.blur.truncate(before);
     }
 }
 

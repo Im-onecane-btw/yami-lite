@@ -536,6 +536,34 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Только полностью покрытые пиксели. Одинаковые соседние строки
+    /// объединяем в один wl_region.add, включая длинную середину панели.
+    pub fn blur_rounded(&mut self, r: R, radius: i32) {
+        let rad = radius.min(r.w.min(r.h) / 2).max(0);
+        self.blur_rows(r, |y| {
+            let d = (rad - (y - r.y).min(r.bottom() - 1 - y)).max(0);
+            let cut = rad - ((rad * rad - d * d) as f32).sqrt() as i32;
+            Some((r.x + cut, r.right() - cut))
+        });
+    }
+
+    fn blur_rows(&mut self, r: R, span: impl Fn(i32) -> Option<(i32, i32)>) {
+        for y in r.y..r.bottom() {
+            let Some((a, b)) = span(y) else { continue };
+            if a >= b {
+                continue;
+            }
+            let row = R::new(a + self.ox, y + self.oy, b - a, 1);
+            if let Some(prev) = self.blur.last_mut() {
+                if prev.x == row.x && prev.w == row.w && prev.bottom() == row.y {
+                    prev.h += 1;
+                    continue;
+                }
+            }
+            self.blur.push(row);
+        }
+    }
+
     /// прямоугольник со сглаженными круглыми углами (радиус rad px): заливка и обводка в stroke px.
     /// Пиксели угла — долей покрытия (4×4 подвыборки), как у macOS-дока, а не ступенями
     pub fn smooth_rect(&mut self, r: R, rad: f32, fill: C, outline: C, stroke: f32) {
@@ -590,19 +618,16 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    pub fn blur_steps(&mut self, r: R, b: &RoundBox) {
+        self.blur_rows(r, |y| b.span(r, y));
+    }
+
     pub fn round_box(&mut self, r: R, b: &RoundBox) {
         if r.w <= 0 || r.h <= 0 {
             return;
         }
-        let glass = b.fill.a() < 255;
-        for y in r.y..r.bottom() {
-            let Some((x0, x1)) = b.span(r, y) else {
-                continue;
-            };
-            // под стеклом — размытие по той же ступенчатой форме
-            if glass && b.shadow > 0 {
-                self.blur_rect(R::new(x0, y, x1 - x0, 1), 0);
-            }
+        if b.fill.a() < 255 && b.shadow > 0 {
+            self.blur_steps(r, b);
         }
         // жёсткая тень: сдвинутая плашка без самой плашки
         if b.shadow > 0 {
@@ -1581,5 +1606,33 @@ impl RoundBox {
         let l = cut(tl, top).max(cut(bl, bot));
         let rr = cut(tr, top).max(cut(br, bot));
         Some((r.x + l, r.right() - rr))
+    }
+}
+
+#[cfg(test)]
+mod rounded_tests {
+    use super::*;
+
+    #[test]
+    fn blur_stays_inside_round_panel() {
+        for (w, h, rad) in [(130, 58, 29), (58, 130, 29), (79, 41, 12), (64, 32, 0)] {
+            let mut pixels = vec![0; (w * (h + 8)) as usize];
+            let mut cv = Canvas::new(&mut pixels, w, h + 8);
+            cv.oy = 8;
+            let r = R::new(0, 0, w, h);
+            cv.blur_rounded(r, rad);
+            cv.smooth_rect(r, rad as f32, C::hex(0), C(0), 0.);
+            assert!(cv
+                .blur
+                .iter()
+                .any(|q| q.contains((w / 2) as f64, (h / 2 + 8) as f64)));
+            for q in &cv.blur {
+                for y in q.y..q.bottom() {
+                    for x in q.x..q.right() {
+                        assert_eq!(cv.buf[(y * w + x) as usize] >> 24, 255);
+                    }
+                }
+            }
+        }
     }
 }
