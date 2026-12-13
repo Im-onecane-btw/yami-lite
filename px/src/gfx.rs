@@ -1,6 +1,9 @@
 // Пиксельная графика в shm-буфер: только целые пиксели, без сглаживания.
 // Буфер — ARGB8888 с предумноженной альфой (как ждёт wl_shm), цвет C — обычный 0xAARRGGBB.
 
+mod hidpi;
+pub use hidpi::TextLayer;
+
 use crate::font::{Face, Fonts};
 use crate::theme::Theme;
 
@@ -130,6 +133,7 @@ pub struct Canvas<'a> {
     /// тень у букв (виджеты прямо на обоях): каждая буква сначала этим цветом на «пиксель
     /// шрифта» ниже и правее
     pub text_shade: Option<C>,
+    pub text_layer: TextLayer,
 }
 
 /// цвет тени для всех новых холстов процесса: тема одна на процесс, а холстов много
@@ -220,6 +224,7 @@ impl<'a> Canvas<'a> {
             reach: 0,
             shade: C(SHADE.load(std::sync::atomic::Ordering::Relaxed)),
             text_shade: None,
+            text_layer: TextLayer::default(),
         }
     }
 
@@ -979,6 +984,24 @@ impl<'a> Canvas<'a> {
                     pen += g.adv;
                     continue;
                 }
+                let record = if g.smooth && self.text_layer.enabled && g.w > 0 && g.h > 0 {
+                    let bounds = R::new(gx + self.ox - 1, gy + self.oy - 1, g.w + 2, g.h + 2)
+                        .inter(&self.clip);
+                    if bounds.empty() {
+                        pen += g.adv;
+                        continue;
+                    }
+                    self.text_layer.begin(
+                        self.buf,
+                        self.w,
+                        bounds,
+                        (pen + self.ox, base + self.oy),
+                        (face, ch),
+                        col,
+                    )
+                } else {
+                    false
+                };
                 for j in 0..g.h {
                     for i in 0..g.w {
                         let cov = g.cov[(j * g.w + i) as usize];
@@ -992,6 +1015,9 @@ impl<'a> Canvas<'a> {
                         };
                         self.put(gx + i, gy + j, p);
                     }
+                }
+                if record {
+                    self.text_layer.end(self.buf, self.w);
                 }
                 pen += g.adv;
             }

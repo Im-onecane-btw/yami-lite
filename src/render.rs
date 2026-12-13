@@ -128,11 +128,13 @@ impl App {
         let mut done_closing = false;
         let band = (s.kind == SKind::Edge).then(|| crate::edge::thick(&self.st).min(bh / 2));
         let blur: Vec<R>;
+        let text_layer;
+        let widget = matches!(s.kind, SKind::Widget(_) | SKind::WallClock);
         {
             let mut ui = Ui {
                 cv: Canvas::new(buf, bw, bh),
                 // виджеты стола — своим шрифтом (fontWidgets)
-                f: if matches!(s.kind, SKind::Widget(_) | SKind::WallClock) {
+                f: if widget {
                     &mut self.res.wfonts
                 } else {
                     &mut self.res.fonts
@@ -222,6 +224,13 @@ impl App {
             };
             ui.cv.oy = rise - ((1.0 - k) * rise as f32).round() as i32;
             let (w, h) = (s.w, s.h - rise);
+            // Не повторять текст поверх маски буфера обмена или пиксельных эффектов.
+            ui.cv.text_layer.enabled = up
+                && pw > bw
+                && finished
+                && !s.closing
+                && !st.set.scanlines
+                && !(s.kind == SKind::Modal && st.modal == Some(Modal::Clipboard));
             // закрывается: последний кадр (снят со всплытием rise) — с тем же погружением
             let snap = s.closing.then(|| s.last.take()).flatten();
             match &s.kind {
@@ -368,6 +377,7 @@ impl App {
             };
             s.zones = std::mem::take(&mut ui.zones);
             s.anim = ui.anim;
+            text_layer = ui.cv.text_layer;
         }
         // тот же кадр, что уже у композитора (часы без секунд, датчики не сдвинулись): не отдавать —
         // композитору нечего пересобирать. Обои рисуются один раз и так
@@ -394,7 +404,12 @@ impl App {
         s.drawn = hash;
         if up {
             let dst = unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) };
-            crate::gfx::upscale(&scratch, bw, bh, dst, pw, ph);
+            let fonts = if widget {
+                &mut self.res.wfonts
+            } else {
+                &mut self.res.fonts
+            };
+            text_layer.render(fonts, &mut scratch, (bw, bh), dst, (pw, ph));
         }
         // большой холст (обои, скриншот) не держим
         self.scratch = if scratch.capacity() > 1 << 20 {

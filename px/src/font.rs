@@ -42,6 +42,7 @@ pub fn jp(size: u16) -> Face {
 }
 
 pub struct Glyph {
+    pub(crate) smooth: bool,
     pub w: i32,
     pub h: i32,
     pub left: i32,
@@ -92,7 +93,7 @@ pub struct Fonts {
     // индексы в srcs: порядок поиска глифа для каждого вида
     chain_px: Vec<usize>,
     chain_jp: Vec<usize>,
-    cache: HashMap<(Face, char), Option<Glyph>>,
+    cache: HashMap<(Face, char, u16), Option<Glyph>>,
     adv_cache: HashMap<(Face, char), i32>,
     pub ellipsis: &'static str,
 }
@@ -341,7 +342,7 @@ impl Fonts {
     pub fn set_ui_size(&mut self, size: u16) {
         if size != self.ui_size {
             self.ui_size = size;
-            self.cache.retain(|(face, _), _| *face != PX);
+            self.cache.retain(|(face, _, _), _| *face != PX);
             self.adv_cache.retain(|(face, _), _| *face != PX);
         }
     }
@@ -411,21 +412,29 @@ impl Fonts {
     }
 
     pub fn glyph(&mut self, face: Face, ch: char) -> Option<&Glyph> {
-        if !self.cache.contains_key(&(face, ch)) {
-            let g = self.raster(face, ch);
-            if self.cache.len() >= 6000 {
-                // Не вытеснять только что запрошенный глиф до возврата его вызывающему.
-                self.cache.retain(|k, _| (k.1 as u32) < 0x500 && k.0 == PX);
-            }
-            self.cache.insert((face, ch), g);
-        }
-        self.cache.get(&(face, ch)).and_then(|g| g.as_ref())
+        self.glyph_at(face, ch, 120)
     }
 
-    fn raster(&mut self, face: Face, ch: char) -> Option<Glyph> {
+    // Масштаб в единицах wp_fractional_scale. Шаг пера остаётся логическим.
+    pub(crate) fn glyph_at(&mut self, face: Face, ch: char, scale: u16) -> Option<&Glyph> {
+        let key = (face, ch, scale);
+        if !self.cache.contains_key(&key) {
+            let g = self.raster(face, ch, scale as f32 / 120.0);
+            if self.cache.len() >= 6000 {
+                // Не вытеснять только что запрошенный глиф до возврата его вызывающему.
+                self.cache
+                    .retain(|k, _| (k.1 as u32) < 0x500 && k.0 == PX && k.2 == 120);
+            }
+            self.cache.insert(key, g);
+        }
+        self.cache.get(&key).and_then(|g| g.as_ref())
+    }
+
+    fn raster(&mut self, face: Face, ch: char, density: f32) -> Option<Glyph> {
         let adv = self.advance(face, ch);
         if adv == 0 && matches!(ch as u32, 0xFE00..=0xFE0F | 0x200D | 0x200B | 0x1F3FB..=0x1F3FF) {
             return Some(Glyph {
+                smooth: false,
                 w: 0,
                 h: 0,
                 left: 0,
@@ -440,6 +449,7 @@ impl Fonts {
             None => {
                 // нет нигде — пустой квадратик нужной ширины
                 return Some(Glyph {
+                    smooth: false,
                     w: 0,
                     h: 0,
                     left: 0,
@@ -451,12 +461,13 @@ impl Fonts {
             }
         };
         let src = &self.srcs[i];
-        let scale = Self::scale(&src.font, self.em(face) * src.k);
+        let scale = Self::scale(&src.font, self.em(face) * src.k * density);
         let glyph = gid.with_scale_and_position(scale, ab_glyph::point(0.0, 0.0));
         let Some(og) = src.font.outline_glyph(glyph) else {
             // контура нет: цветные эмодзи (Noto Color Emoji) хранят картинку PNG
             return Some(
                 Self::color_glyph(&src.font, gid, self.em(face), adv).unwrap_or(Glyph {
+                    smooth: false,
                     w: 0,
                     h: 0,
                     left: 0,
@@ -487,6 +498,7 @@ impl Fonts {
             }
         });
         Some(Glyph {
+            smooth: !pixel,
             w,
             h,
             left: b.min.x.round() as i32,
@@ -521,6 +533,7 @@ impl Fonts {
         // низ картинки — чуть ниже базовой линии, как у эмодзи в обычном тексте
         let top = -((side as f32 * 0.84).round() as i32);
         Some(Glyph {
+            smooth: false,
             w: w as i32,
             h: side as i32,
             left: 0,
@@ -658,6 +671,40 @@ mod tests {
         assert_eq!(f.line(PX24), large);
         f.set_ui_size(16);
         assert_eq!(f.width(PX, "настройки"), original);
+    }
+
+    #[test]
+    fn fractional_text_respects_clip_and_paint_order() {
+        use crate::gfx::{upscale, Canvas, C, R};
+        // Используем контур встроенного шрифта, не требуем системных шрифтов в CI.
+        let mut f = Fonts::new();
+        let primary = f.chain_px[0];
+        f.srcs[primary].pixel = false;
+        f.srcs[primary].k = 0.93;
+        let mut buf = vec![0; 100 * 40];
+        let mut cv = Canvas::new(&mut buf, 100, 40);
+        cv.text_layer.enabled = true;
+        cv.oy = 2;
+        cv.push_clip(R::new(10, 0, 60, 35));
+        let w = cv.text(&mut f, PX, 0, 4, "тест 12345678", C::hex(0xffffff));
+        assert_eq!(w, f.width(PX, "тест 12345678"));
+        cv.pop_clip();
+        let cover = C::hex(0x005577);
+        cv.fill(R::new(30, 0, 12, 38), cover);
+        let layer = cv.text_layer;
+        let mut old = vec![0; 145 * 58];
+        upscale(&buf, 100, 40, &mut old, 145, 58);
+        let mut dst = vec![0; old.len()];
+        layer.render(&mut f, &mut buf, (100, 40), &mut dst, (145, 58));
+        assert_ne!(old, dst);
+        for (i, pixel) in dst.iter().enumerate() {
+            let x = (i % 145) * 100 / 145;
+            if !(10..70).contains(&x) {
+                assert_eq!(*pixel, 0);
+            } else if (30..42).contains(&x) && i / 145 >= 3 {
+                assert_eq!(*pixel, cover.premul());
+            }
+        }
     }
 
     #[test]
