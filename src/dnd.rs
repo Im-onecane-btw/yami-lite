@@ -209,12 +209,7 @@ impl App {
                     st,
                     it,
                     // подложка по подписи, как на столе (desk::tile_h)
-                    R::new(
-                        r.x - x0,
-                        r.y - y0,
-                        r.w,
-                        th,
-                    ),
+                    R::new(r.x - x0, r.y - y0, r.w, th),
                     1.0,
                     false,
                     false,

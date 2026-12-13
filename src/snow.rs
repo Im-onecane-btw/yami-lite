@@ -524,7 +524,7 @@ impl Snow {
             vy,
             sway,
             freq,
-            ph: self.rnd() * 6.283,
+            ph: self.rnd() * std::f32::consts::TAU,
             ix: 0.0,
             iy: 0.0,
             layer,

@@ -863,7 +863,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let sel = d.sel.contains(&it.name);
         let expanded = sel && one;
         // подложка по тексту: короткая подпись — ниже, длинная — не выше lines(st) строк
-        let nl = label_lines(ui, it, g.cw - 16, expanded, lines(st)).len().max(1) as i32;
+        let nl = label_lines(ui, it, g.cw - 16, expanded, lines(st))
+            .len()
+            .max(1) as i32;
         let r = tile_rect(&g, cell, size, nl, expanded);
         let cut = d.cut.contains(&it.path)
             || d.drag
