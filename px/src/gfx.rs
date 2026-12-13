@@ -579,13 +579,26 @@ impl<'a> Canvas<'a> {
             let (ox, oy) = (qx.max(0.0), qy.max(0.0));
             (ox * ox + oy * oy).sqrt() + qx.max(qy).min(0.0) - rad
         };
-        let ri = rad.ceil() as i32 + 1;
+        // До крайней из 4×4 проб от центра меньше 0.531 px. Если обе
+        // границы дальше, у всех проб одно покрытие (включая обводку).
+        const REACH: f32 = 0.531;
+        let solid = self.eff(fill);
+        let border = self.eff(outline);
         for y in r.y..r.bottom() {
-            let edge_y = y < r.y + ri || y >= r.bottom() - ri;
             for x in r.x..r.right() {
-                let edge = edge_y || x < r.x + ri || x >= r.right() - ri || stroke > 0.0;
-                let (mut cov, mut ring) = (1.0f32, 0.0f32);
-                if edge {
+                let d = sd(x as f32 + 0.5, y as f32 + 0.5);
+                if d > REACH {
+                    continue;
+                }
+                if d < -stroke - REACH {
+                    self.put(x, y, solid);
+                    continue;
+                }
+                if d < -REACH && d > -stroke + REACH {
+                    self.put(x, y, border);
+                    continue;
+                }
+                let (cov, ring) = {
                     let (mut n, mut m) = (0, 0);
                     for sy in 0..4 {
                         for sx in 0..4 {
@@ -601,9 +614,8 @@ impl<'a> Canvas<'a> {
                             }
                         }
                     }
-                    cov = n as f32 / 16.0;
-                    ring = m as f32 / 16.0;
-                }
+                    (n as f32 / 16.0, m as f32 / 16.0)
+                };
                 if cov <= 0.0 {
                     continue;
                 }

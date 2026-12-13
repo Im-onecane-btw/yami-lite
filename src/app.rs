@@ -476,7 +476,8 @@ pub struct State {
     /// сборка системной темы значков в фоне (icontheme.rs) и что собрано последним
     pub icons_job: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     pub icons_built: Option<crate::icontheme::Want>,
-    /// наведение в доке для анимации: (сейчас, до этого, когда сменилось)
+    /// Программы и их окна на момент последнего sync_dock.
+    pub dock_items: Vec<crate::dock::Item>,
     /// увеличение под курсором (dock.rs Mag): наведён ли, с какого момента, с какой силы, где курсор
     pub dock_mag: std::cell::Cell<crate::dock::Mag>,
     pub trash_full: bool,
@@ -759,6 +760,7 @@ impl State {
             dock_leave: None,
             dock_bounce: vec![],
             dock_pop: None,
+            dock_items: vec![],
             dock_focus: Default::default(),
             dock_urgent: Default::default(),
             dock_tip: std::cell::RefCell::new(None),

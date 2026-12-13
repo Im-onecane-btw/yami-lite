@@ -216,9 +216,8 @@ fn grow_room(st: &State) -> (i32, i32) {
 
 /// размер поверхности (длина вдоль края, толщина поперёк)
 pub fn size(st: &State) -> (i32, i32) {
-    let list = items(st);
     let (along, across) = grow_room(st);
-    let len = base_len(st, &list) + along;
+    let len = base_len(st, &st.dock_items) + along;
     let thick = self::thick(st) + SPARE + across;
     if vertical(st) {
         (thick + 140, len)
@@ -231,7 +230,7 @@ pub fn size(st: &State) -> (i32, i32) {
 /// панель без увеличения: по центру поверхности вдоль края, у края поперёк
 pub fn panel(st: &State, w: i32, h: i32) -> R {
     let th = thick(st);
-    let len = base_len(st, &items(st));
+    let len = base_len(st, &st.dock_items);
     match st.set.dock_side.as_str() {
         "top" => R::new((w - len) / 2, 0, len, th),
         "left" => R::new(0, (h - len) / 2, th, len),
@@ -367,7 +366,7 @@ enum Tile {
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
     let t = ui.t;
     let vert = vertical(st);
-    let list = items(st);
+    let list = &st.dock_items;
     let base = panel(st, w, h);
     let c = cell(st);
     let sz = st.set.dock_size;
@@ -427,15 +426,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
     if st.set.dock_trash {
         seq.push(Tile::Trash);
     }
-    let split = pin_split(st, &list);
+    let split = pin_split(st, list);
     let sep_before = |i: usize| -> bool {
         (i > 0 && seq[i - 1] == Tile::Launcher)
             || (seq[i] == Tile::Trash && i > 0)
             || matches!((seq[i], split), (Tile::App(j), Some(k)) if j == k)
     };
     let reach = 2.6 * c as f32;
-    let mut centers = vec![];
-    let mut scales = vec![];
+    let mut scales = Vec::with_capacity(seq.len());
     let mut pos = 8.0f32;
     let mut live = 16.0f32;
     for i in 0..seq.len() {
@@ -448,7 +446,6 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
         } else {
             1.0
         };
-        centers.push(cx);
         scales.push(s);
         live += c as f32 + sz as f32 * (s - 1.0) + if sep_before(i) { 9.0 } else { 0.0 };
         pos += c as f32;
@@ -640,7 +637,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
                     0
                 };
                 let k = focus_k(st, &it.id, focused, owner);
-                if k > 0.001 && k < 0.999 {
+                if (k - if focused { 1.0 } else { 0.0 }).abs() > 0.001 {
                     ui.anim = true;
                 }
                 if n > 0 {
@@ -1009,6 +1006,9 @@ impl App {
         // снимка двигало окна (исключённая зона) и заново проявляло док
         let on = self.st.set.dock && !self.st.locked && !out.is_empty();
         if !on {
+            self.st.dock_items.clear();
+            self.st.dock_focus.get_mut().clear();
+            self.st.dock_urgent.get_mut().clear();
             for k in [SKind::Dock, SKind::DockEdge] {
                 for id in self.find(&k) {
                     self.destroy(id);
@@ -1022,6 +1022,13 @@ impl App {
                 .map(|mut r| r.next().is_some())
                 .unwrap_or(false);
         }
+        // Пересобираем ряд по событиям окон и настроек. В кадрах увеличения
+        // не перечитываем /proc, не ищем .desktop и не копируем заголовки.
+        let list = items(&self.st);
+        let present = |id: &String| list.iter().any(|it| it.id == *id);
+        self.st.dock_focus.get_mut().retain(|id, _| present(id));
+        self.st.dock_urgent.get_mut().retain(|id, _| present(id));
+        self.st.dock_items = list;
         let show = self.dock_shown(&out);
         let (w, h) = size(&self.st);
         let anchor = self.dock_anchor();
@@ -1159,7 +1166,7 @@ impl App {
         }
         // прыжки — пока у программы не появилось новое окно, не дольше 10 с; «чпок» — 400 мс
         if !self.st.dock_bounce.is_empty() {
-            let list = items(&self.st);
+            let list = &self.st.dock_items;
             self.st.dock_bounce.retain(|b| {
                 let wins = list
                     .iter()
@@ -1170,7 +1177,7 @@ impl App {
             });
         }
         if self.st.dock_pop.as_ref().is_some_and(|p| {
-            p.1.elapsed().as_millis() > 400 * self.st.set.anim_speed.max(0.1) as u128 + 50
+            p.1.elapsed().as_secs_f32() > 0.4 * self.st.set.anim_speed.max(0.1) + 0.05
         }) {
             self.st.dock_pop = None;
         }
