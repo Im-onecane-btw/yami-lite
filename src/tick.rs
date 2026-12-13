@@ -120,6 +120,17 @@ impl App {
         self.jobs_tick();
         if now.duration_since(self.last_sample) >= Duration::from_millis(990) {
             self.last_sample = now;
+            // После перетаскивания на HiDPI в пуле остаются десятки МБ.
+            // Композитор сохраняет последний буфер до следующего commit.
+            if self
+                .desk_drawn_at
+                .is_some_and(|t| t.elapsed() >= Duration::from_secs(2))
+            {
+                for s in self.surfs.values_mut().filter(|s| s.kind == SKind::Desk) {
+                    s.pool = None;
+                }
+                self.desk_drawn_at = None;
+            }
             self.weather_tick();
             self.timer_tick();
             // зима пришла или ушла (снег «зимой»)

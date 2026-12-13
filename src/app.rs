@@ -579,6 +579,7 @@ pub struct App {
     pub(crate) set_seen: Settings,
     pub(crate) set_mtime: Option<std::time::SystemTime>,
     pub(crate) last_sample: Instant,
+    pub(crate) desk_drawn_at: Option<Instant>,
     pub(crate) last_min: u32,
     pub(crate) palette_written: String,
     /// обои: ключ того, из чего собрана текущая картинка, и номер последнего задания
@@ -914,6 +915,7 @@ pub fn run() {
             .and_then(|m| m.modified())
             .ok(),
         last_sample: Instant::now(),
+        desk_drawn_at: None,
         last_min: 99,
         palette_written: String::new(),
         wall_key: String::new(),

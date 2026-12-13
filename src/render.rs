@@ -94,6 +94,9 @@ impl App {
             crate::gfx::phys(bw, bh, s.scale)
         };
         let up = (pw, ph) != (bw, bh);
+        if s.kind == SKind::Desk {
+            self.desk_drawn_at = Some(Instant::now());
+        }
         let need = (pw * ph * 4) as usize;
         if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
@@ -292,6 +295,8 @@ impl App {
             }
             // готовый кадр панели — для анимации закрытия (без проявления: оно наложится заново)
             let keep = !s.closing
+                && st.set.anim()
+                && st.set.anim_close
                 && finished
                 && matches!(
                     s.kind,
@@ -338,6 +343,9 @@ impl App {
                         })
                     }
                 }
+            }
+            if !s.closing && (!st.set.anim_close || !st.set.anim()) {
+                s.last = None;
             }
             let replay = snap.is_some();
             if let Some(img) = snap {
@@ -447,10 +455,11 @@ impl App {
         if s.kind == SKind::Wall && !s.anim {
             s.release_pool = true;
         }
-        if done_closing {
-            return;
-        }
         self.surfs.insert(id, s);
+        if done_closing {
+            // Как и при немедленном закрытии, освободить Wayland-объекты и захват мыши.
+            self.destroy(id);
+        }
     }
 }
 
