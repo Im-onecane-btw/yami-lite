@@ -40,7 +40,7 @@ cd yami-lite
 
 Что собрано — `yami-lite version` и настройки → «о шелле».
 
-## sway, Hyprland и umbriel
+## sway, Hyprland, umbriel и labwc
 
 По умолчанию шелл собирается под niri. Под другой компоновщик — флагом, вместе с любыми модулями:
 
@@ -49,6 +49,7 @@ cd yami-lite
 | `--sway` | `sway` | sway (i3-IPC, `$SWAYSOCK`) |
 | `--hyprland` | `hyprland` | Hyprland (сокеты `$HYPRLAND_INSTANCE_SIGNATURE`) |
 | `--umbriel` | `umbriel` | umbriel (`$UMBRIEL_SOCKET`) |
+| `--labwc` | `labwc` | labwc ≥ 0.9 (протоколы Wayland, своего IPC нет) |
 
 ```sh
 ./install.sh --sway --all
@@ -73,6 +74,20 @@ umbriel умеет почти всё, что и niri: обзор, цель тр�
 
 Автозапуск — `autostart = ["yami-lite"]` в `[general]`, хоткеи — в `[keybinds]`:
 `"Mod+D" = { action = "spawn yami-lite msg launcher", repeat = false }`.
+
+У labwc своего IPC нет: шелл узнаёт окна по `wlr-foreign-toplevel-management` (заголовок, app-id,
+фокус, свернуть, развернуть, закрыть), а столы — по `ext-workspace` (нужен labwc 0.9 или новее).
+Отличия:
+
+- протоколы не говорят, на каком столе окно: шелл помнит стол, где окно было в фокусе последним
+- перенести окно на другой стол, сделать плавающим, переключить раскладку клавиатуры из шелла нельзя
+- свёрнутое окно — родное свёрнутое labwc
+- курсор шелл пишет в `~/.config/labwc/environment` (`XCURSOR_THEME`, `XCURSOR_SIZE`), он применится
+  со следующим входом в labwc
+- app-id окна (для правил и закреплённых) удобно смотреть через `lswt`
+- «выйти из сеанса» в лаунчере — `labwc --exit`
+
+Автозапуск — строка `yami-lite &` в `~/.config/labwc/autostart`.
 
 В `~/.config/niri/config.kdl`:
 
