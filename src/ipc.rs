@@ -108,6 +108,7 @@ impl crate::app::App {
     pub fn ipc(&mut self, cmd: &str) {
         match cmd.trim() {
             "night" => self.night_toggle(),
+            "caffeine" => self.toggle_caffeine(),
             "power" => self.toggle_modal(Modal::Power),
             "launcher" => self.launcher_toggle(),
             // скриншот: snap [area|window|screen] [--delay N]; открыт — закрыть

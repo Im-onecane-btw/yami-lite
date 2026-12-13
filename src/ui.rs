@@ -130,6 +130,7 @@ pub enum Act {
     SBarAdd(usize),
     SBarClose,
     NightToggle,
+    Caffeine,
     /// бар под модулями (ПКМ — панель управления)
     BarBg,
     /// модуль «обои»: выбор обоев у курсора

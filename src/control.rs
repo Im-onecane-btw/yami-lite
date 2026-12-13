@@ -221,7 +221,8 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     ui.cv.fill(inner, yami_px::face::veil(&t, Some(0.45)));
     ui.cv.pop_clip();
     // щелчок по обоям — выбор обоев
-    if ui.hover(card) {
+    let coffee = R::new(card.right() - 118, card.bottom() - 40, 106, 28);
+    if ui.hover(card) && !ui.hover(coffee) {
         ui.cv.outline(card, t.red, 2);
         ui.cv
             .icon("image", card.right() - 26, card.y + 10, 2, t.text);
@@ -249,9 +250,22 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     // заметнее тусклого, но не как основной текст
     ui.text_in(
         PX,
-        R::new(lx, card.bottom() - 34, card.w - 36, 18),
+        R::new(lx, card.bottom() - 34, (coffee.x - lx - 8).max(0), 18),
         &uptime(),
         t.text_dim.lerp(t.text, 0.5),
+    );
+    ui.button(
+        coffee,
+        "кофеин",
+        "coffee",
+        if st.caffeine.on {
+            crate::ui::Tone::Primary
+        } else {
+            crate::ui::Tone::Plain
+        },
+        false,
+        true,
+        Act::Caffeine,
     );
     // ползунки во всю высоту часов
     let sx = card.right() + 12;

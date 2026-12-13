@@ -14,6 +14,7 @@ mod bar;
 mod bartab;
 mod blur;
 mod bundle;
+mod caffeine;
 mod calc;
 mod camera;
 mod cli;

@@ -1016,19 +1016,24 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
         }
         // задачи (jobs.rs): колесо задач
         "jobs" => crate::jobs::module(ui, st, x, H, measure),
-        "night" => {
+        "night" | "caffeine" => {
             if !measure {
+                let (active, icon, act) = if m == "caffeine" {
+                    (st.caffeine.on, "coffee", Act::Caffeine)
+                } else {
+                    (st.night.on, "moon", Act::NightToggle)
+                };
                 let r = R::new(x - 2, 0, 18, H - 1);
                 let hov = ui.hover(r);
                 let c = if hov {
                     t.text_hi
-                } else if st.night.on {
+                } else if active {
                     t.warn
                 } else {
                     t.text_faint
                 };
-                ui.cv.icon("moon", x, cy - 7, 2, c);
-                ui.zone(r, Act::NightToggle, Cur::Pointer);
+                ui.cv.icon(icon, x, cy - 7, 2, c);
+                ui.zone(r, act, Cur::Pointer);
             }
             14
         }

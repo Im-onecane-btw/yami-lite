@@ -137,6 +137,7 @@ pub struct Surf {
     /// размытие фона через ext-background-effect: объект и отданный композитору регион
     pub fx: Option<ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1>,
     pub blur_set: Vec<R>,
+    pub(crate) inhibitor: Option<crate::caffeine::Inhibitor>,
     /// док: у какого края стоит
     pub anchor_side: String,
     /// физических пикселей на логический (wp_fractional_scale): буфер рисуется в нём,
@@ -247,6 +248,7 @@ pub enum Msg {
     ),
     /// система собирается спать: запереть экран (sleep.rs)
     PrepareSleep,
+    Caffeine(u64, Option<zbus::zvariant::OwnedFd>),
     /// значки папок перекрашены (recolor.rs): кеш значков — заново
     IconsRecolored,
     /// прицелом niri выбрали окно: app-id (hide.rs)
@@ -428,6 +430,7 @@ pub struct State {
     pub wall_field: Field,
     pub game: crate::games::GameMode,
     pub night: crate::night::Night,
+    pub caffeine: crate::caffeine::Caffeine,
     /// виджет без подложки стоит на светлых обоях (widgets.rs, widget_contrast)
     pub widget_bg: HashMap<u32, bool>,
     /// окно ответа из уведомления
@@ -559,6 +562,7 @@ pub struct App {
     pub(crate) lock_state: SessionLockState,
     pub lock: Option<SessionLock>,
     pub lock_surfs: Vec<LockSurf>,
+    pub(crate) inhibit_mgr: Option<crate::caffeine::Manager>,
     pub(crate) idle: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
     pub(crate) idle_notes: Vec<ext_idle_notification_v1::ExtIdleNotificationV1>,
     pub(crate) idle_cfg: (u32, u32),
@@ -736,6 +740,7 @@ impl State {
             wall_field: Field::default(),
             game: Default::default(),
             night: Default::default(),
+            caffeine: Default::default(),
             widget_bg: HashMap::new(),
             reply: Default::default(),
             launch: Default::default(),
@@ -826,6 +831,7 @@ pub fn run() {
     let viewporter: Option<wp_viewporter::WpViewporter> = globals.bind(&qh, 1..=1, ()).ok();
     let fx_mgr: Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1> =
         globals.bind(&qh, 1..=1, ()).ok();
+    let inhibit_mgr = globals.bind(&qh, 1..=1, ()).ok();
     let idle: Option<ext_idle_notifier_v1::ExtIdleNotifierV1> = globals.bind(&qh, 1..=1, ()).ok();
     let frac_mgr: Option<frac_mgr::WpFractionalScaleManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
 
@@ -892,6 +898,7 @@ pub fn run() {
         lock_surfs: vec![],
         idle,
         idle_notes: vec![],
+        inhibit_mgr,
         idle_cfg: (0, 0),
         pointer: None,
         keyboard: None,
@@ -1153,6 +1160,12 @@ impl App {
         self.surfs.insert(
             id,
             Surf {
+                inhibitor: self.st.caffeine.bind(
+                    self.inhibit_mgr.as_ref(),
+                    &self.qh,
+                    &kind,
+                    &layer,
+                ),
                 kind,
                 layer,
                 output: output.to_string(),
@@ -1224,6 +1237,9 @@ impl App {
     }
     pub fn destroy(&mut self, id: u32) {
         if let Some(s) = self.surfs.remove(&id) {
+            if let Some(i) = s.inhibitor {
+                i.destroy();
+            }
             if let Some(fx) = s.fx {
                 fx.destroy();
             }

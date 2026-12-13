@@ -479,6 +479,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("отправить", "send"),
     ("напиши ответ… Enter — отправить", "type a reply… Enter — send"),
     ("ночной свет", "night light"),
+    ("кофеин", "caffeine"),
+    ("не удалось отключить сон при простое", "could not inhibit idle sleep"),
     ("нужен wlsunset: поставь его из своего дистрибутива", "needs wlsunset: install it from your distro"),
     ("только срочные", "urgent ones only"),
     ("сколько висит", "how long it stays"),

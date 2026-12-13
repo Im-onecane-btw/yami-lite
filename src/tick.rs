@@ -271,7 +271,11 @@ impl App {
 
     // ── простой: замок и гашение экрана ─────────────────────────────────────
     pub(crate) fn setup_idle(&mut self) {
-        let cfg = (self.st.set.lock_after, self.st.set.screen_off_after);
+        let cfg = if self.st.caffeine.on {
+            (0, 0)
+        } else {
+            (self.st.set.lock_after, self.st.set.screen_off_after)
+        };
         if cfg == self.idle_cfg && !self.idle_notes.is_empty() {
             return;
         }

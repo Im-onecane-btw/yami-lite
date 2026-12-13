@@ -822,6 +822,7 @@ fn content(ui: &mut Ui, st: &State, out: &str, r: R) {
                 Act::Ws(_)
                     | Act::Kb
                     | Act::NightToggle
+                    | Act::Caffeine
                     | Act::Popup("net" | "bt" | "sound" | "bat" | "hidden")
             ) {
                 z.act = Act::Popup("island");

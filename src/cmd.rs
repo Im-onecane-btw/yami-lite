@@ -255,6 +255,11 @@ fn help_msg(y: &Sty) {
         ),
         ("night", "ночной свет вкл-выкл", "night light on-off"),
         (
+            "caffeine",
+            "не засыпать при простое вкл-выкл",
+            "toggle idle inhibition",
+        ),
+        (
             "reload | restart | quit",
             "перечитать настройки / перезапуск / выход",
             "reload settings / restart / quit",
@@ -278,7 +283,7 @@ pub fn msg_ok(cmd: &str) -> bool {
     match head {
         "hide" => crate::features::PRIVACY && one(&mut w),
         "power" | "lock" | "bar" | "edit" | "reload" | "quit" | "ping" | "restart" | "night"
-        | "walls" | "calculator" => one(&mut w),
+        | "walls" | "calculator" | "caffeine" => one(&mut w),
         // лаунчер; проверка без клавиатуры: launcher query ТЕКСТ, launcher key down|up|enter|shift-enter|esc
         "launcher" => match w.next() {
             None => true,
@@ -622,6 +627,7 @@ mod tests {
             "wallpaper /a b.png",
             "wallpaper",
             "night",
+            "caffeine",
             "launcher",
             "launcher query 2+2",
             "launcher key down",
@@ -633,6 +639,7 @@ mod tests {
             "popup foo",
             "settings nope",
             "power now",
+            "caffeine bogus",
             "launcher nope",
             "launcher key left",
             "",

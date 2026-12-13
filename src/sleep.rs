@@ -15,6 +15,15 @@ use zbus::blocking::{Connection, MessageIterator, Proxy};
 const WAIT: Duration = Duration::from_secs(3);
 
 fn inhibit(c: &Connection) -> Option<zbus::zvariant::OwnedFd> {
+    logind_inhibit(c, "sleep", "заблокировать экран перед сном", "delay")
+}
+
+pub(crate) fn logind_inhibit(
+    c: &Connection,
+    what: &str,
+    why: &str,
+    mode: &str,
+) -> Option<zbus::zvariant::OwnedFd> {
     let p = Proxy::new(
         c,
         "org.freedesktop.login1",
@@ -23,15 +32,7 @@ fn inhibit(c: &Connection) -> Option<zbus::zvariant::OwnedFd> {
     )
     .ok()?;
     let m = p
-        .call_method(
-            "Inhibit",
-            &(
-                "sleep",
-                "yami-lite",
-                crate::i18n::tr("заблокировать экран перед сном"),
-                "delay",
-            ),
-        )
+        .call_method("Inhibit", &(what, "yami-lite", crate::i18n::tr(why), mode))
         .ok()?;
     m.body().deserialize::<zbus::zvariant::OwnedFd>().ok()
 }

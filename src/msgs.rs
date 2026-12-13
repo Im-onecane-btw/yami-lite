@@ -204,6 +204,7 @@ impl App {
             Msg::DeskRenamed(dir, pairs) => self.desk_renamed(dir, pairs),
             Msg::DeskPlaced(names, at, err) => self.desk_placed(names, at, err),
             Msg::DeskInfo(s) => self.desk_info(s),
+            Msg::Caffeine(gen, fd) => self.caffeine_ready(gen, fd),
             Msg::PrepareSleep => self.prepare_sleep(),
             Msg::HidePicked(app) => self.hide_toggle(app),
             Msg::IconsRecolored => {

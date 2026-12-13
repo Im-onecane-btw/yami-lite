@@ -552,7 +552,7 @@ impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, u8> for App {
         _: &QueueHandle<Self>,
     ) {
         match e {
-            ext_idle_notification_v1::Event::Idled => {
+            ext_idle_notification_v1::Event::Idled if !app.st.caffeine.on => {
                 if *kind == 0 {
                     app.lock_now();
                 } else {
