@@ -304,7 +304,12 @@ impl App {
                 // без сдвига нижние пиксели панели (самое дно экрана при отступе 0) не ловили курсор
                 SKind::Dock => {
                     let r = crate::dock::draw(&mut ui, st, w, h, !s.closing);
-                    s.input = Some(vec![R::new(r.x, r.y + ui.cv.oy, r.w, r.h)]);
+                    // ввод — панель и поднятые над ней значки (их места тянутся за значком)
+                    let oy = ui.cv.oy;
+                    let mut inp = vec![R::new(r.x, r.y + oy, r.w, r.h)];
+                    // зоны уже со сдвигом холста
+                    inp.extend(ui.zones.iter().map(|z| z.r));
+                    s.input = Some(inp);
                 }
                 SKind::DockEdge | SKind::PeekEdge => {}
                 SKind::Edge => crate::edge::draw(&mut ui, st, w, h),

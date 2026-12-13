@@ -531,6 +531,12 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
             "right" => (p.right() as f32 - base_off + 4.0 - isz_f, af),
             _ => (af, p.bottom() as f32 - base_off - isz_f),
         };
+        // место дотягивается до поднятого значка: щелчок и наведение — и над панелью
+        let r = {
+            let (x0, y0) = (r.x.min(ic.x), r.y.min(ic.y));
+            let (x1, y1) = (r.right().max(ic.right()), r.bottom().max(ic.bottom()));
+            R::new(x0, y0, x1 - x0, y1 - y0)
+        };
         let hov = ptr
             .map(|(px, py)| r.contains(px as f64, py as f64))
             .unwrap_or(false)
