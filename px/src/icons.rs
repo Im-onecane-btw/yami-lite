@@ -984,6 +984,49 @@ fn localized(m: &HashMap<String, String>, key: &str) -> String {
     String::new()
 }
 
+/// путь к исполняемому файлу: абсолютный или из PATH
+fn on_path(bin: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let ok = |p: &std::path::Path| {
+        std::fs::metadata(p)
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    };
+    if bin.contains('/') {
+        return ok(std::path::Path::new(bin));
+    }
+    std::env::var_os("PATH")
+        .map(|ps| std::env::split_paths(&ps).any(|d| ok(&d.join(bin))))
+        .unwrap_or(false)
+}
+
+/// первое слово Exec без кавычек; `env VAR=x prog` — сама prog
+fn exec_program(exec: &str) -> Option<String> {
+    let mut words = exec.split_whitespace().map(|w| w.trim_matches('"'));
+    let mut first = words.next()?;
+    if first == "env" || first.ends_with("/env") {
+        first = words.find(|w| !w.contains('=') && !w.starts_with('-'))?;
+    }
+    if exec.trim_start().starts_with('"') {
+        // путь в кавычках может содержать пробелы
+        let rest = exec.trim_start().strip_prefix('"')?;
+        return rest.split('"').next().map(str::to_string);
+    }
+    Some(first.to_string())
+}
+
+/// TryExec по спецификации; иначе — есть ли программа из Exec.
+/// Пустой Exec (DBusActivatable) не отсеиваем.
+fn runnable(try_exec: Option<&String>, exec: Option<&String>) -> bool {
+    if let Some(t) = try_exec.filter(|t| !t.trim().is_empty()) {
+        return on_path(t.trim());
+    }
+    match exec.and_then(|e| exec_program(e)) {
+        Some(p) => on_path(&p),
+        None => true,
+    }
+}
+
 pub fn load_apps() -> Vec<App> {
     let mut seen: HashMap<String, ()> = HashMap::new();
     let mut out = vec![];
@@ -1023,6 +1066,10 @@ pub fn load_apps() -> Vec<App> {
             }
             let yes = |k: &str| m.get(k).map(|v| v == "true").unwrap_or(false);
             if yes("NoDisplay") || yes("Hidden") {
+                continue;
+            }
+            // программу удалили, а ярлык остался (DaVinci Resolve и т. п.)
+            if !runnable(m.get("TryExec"), m.get("Exec")) {
                 continue;
             }
             if let Some(only) = m.get("OnlyShowIn") {
@@ -1235,5 +1282,39 @@ mod tests {
             img.px.iter().any(|p| p >> 24 > 0),
             "embedded PNG was not drawn"
         );
+    }
+}
+
+#[cfg(test)]
+mod runnable_tests {
+    use super::*;
+
+    #[test]
+    fn exec_program_forms() {
+        assert_eq!(exec_program("firefox %u").as_deref(), Some("firefox"));
+        assert_eq!(
+            exec_program("env GDK_BACKEND=x11 /opt/resolve/bin/resolve %u").as_deref(),
+            Some("/opt/resolve/bin/resolve")
+        );
+        assert_eq!(
+            exec_program("\"/opt/My App/run\" %f").as_deref(),
+            Some("/opt/My App/run")
+        );
+        assert_eq!(exec_program("").as_deref(), None);
+    }
+
+    #[test]
+    fn missing_program_is_hidden() {
+        let s = |v: &str| Some(v.to_string());
+        assert!(runnable(None, s("sh -c true").as_ref()));
+        assert!(!runnable(
+            None,
+            s("/opt/resolve/bin/resolve-gone %u").as_ref()
+        ));
+        assert!(!runnable(
+            s("no-such-binary-yami").as_ref(),
+            s("sh").as_ref()
+        ));
+        assert!(runnable(None, None));
     }
 }
