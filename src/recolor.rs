@@ -983,7 +983,15 @@ mod live_umbriel {
         assert!(backend::config_dir().starts_with(&conf));
 
         let s = crate::config::Settings::default();
-        let t = Theme::new(s.accent_rgb(), s.tint, s.glass, s.lift, s.inner, s.light).apply();
+        let t = Theme::new(
+            s.accent_rgb(),
+            s.tint,
+            s.glass_v(),
+            s.lift,
+            s.inner,
+            s.light,
+        )
+        .apply();
         let p = Pal::of(&t);
         umbriel(&p, true);
         std::thread::sleep(std::time::Duration::from_millis(500));

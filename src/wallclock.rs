@@ -417,7 +417,11 @@ impl App {
             for id in have {
                 self.destroy(id);
             }
-            self.st.wclock = WallClock::default();
+            // начало растягивания обычных часов (widgets::widget_resize) живёт тут же — не терять его
+            self.st.wclock = WallClock {
+                resize_from: self.st.wclock.resize_from,
+                ..Default::default()
+            };
             self.sync_wallobj();
             return;
         };

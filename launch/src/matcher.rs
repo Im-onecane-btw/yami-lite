@@ -224,6 +224,31 @@ impl Engine {
         rows
     }
 
+    /// Every item for an empty query (Down in an empty field): most launched first, then by name.
+    pub fn all(&self) -> Vec<Row> {
+        let mut list: Vec<(u32, &Entry)> = self
+            .entries
+            .iter()
+            .flatten()
+            .filter(|e| !e.hidden)
+            .map(|e| (self.history.count(&e.item.id), e))
+            .collect();
+        list.sort_by(|a, b| {
+            b.0.cmp(&a.0).then_with(|| {
+                a.1.item
+                    .title
+                    .to_lowercase()
+                    .cmp(&b.1.item.title.to_lowercase())
+            })
+        });
+        list.into_iter()
+            .map(|(_, e)| Row {
+                item: e.item.clone(),
+                highlight: Vec::new(),
+            })
+            .collect()
+    }
+
     /// The providers' rows for running the query as is (Shift+Enter, or nothing matched).
     pub fn fallback(&mut self, query: &str) -> Vec<Row> {
         if query.trim().is_empty() {

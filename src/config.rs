@@ -124,6 +124,8 @@ pub struct Settings {
 
     // вид
     pub glass: f32,
+    /// без прозрачности: панели, док и буфер сплошные — для компоновщиков без размытия
+    pub opaque: bool,
     /// яркость панелей: 0 — графит почти чёрный, 1 — заметно светлее
     pub lift: f32,
     /// плотность карточек, графиков и полей внутри панелей
@@ -616,6 +618,7 @@ impl Default for Settings {
             tint: 1.0,
             light: false,
             glass: 0.78,
+            opaque: false,
             lift: 0.0,
             inner: 1.0,
             dim: 0.5,
@@ -1383,5 +1386,16 @@ mod tests {
         assert_eq!(s.widgets.len(), 1);
         assert_eq!(s.widgets[0].x, 10);
         assert!(!s.bar_right.iter().any(|m| m == "kb" || m == "cpu"));
+    }
+}
+
+impl Settings {
+    /// плотность панелей с учётом «без прозрачности»
+    pub fn glass_v(&self) -> f32 {
+        if self.opaque {
+            1.0
+        } else {
+            self.glass
+        }
     }
 }

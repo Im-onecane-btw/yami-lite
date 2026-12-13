@@ -193,6 +193,14 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
         Act::SSlider("glass", 0.15, 1.0, 17),
     );
     y += 50;
+    ui.toggle(
+        R::new(b.x, y, b.w, 40),
+        "без прозрачности",
+        "панели, док и буфер сплошные — для компоновщиков без размытия",
+        s.opaque,
+        Act::SBool("opaque"),
+    );
+    y += 50;
     ui.slider(
         R::new(lx, y, hw, 40),
         "яркость панелей",

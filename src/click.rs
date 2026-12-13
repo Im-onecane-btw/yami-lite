@@ -144,6 +144,8 @@ impl App {
                 self.launcher_toggle()
             }
             Act::Launcher | Act::DockLauncher => App::sh(&self.st.set.launcher_cmd.clone()),
+            Act::LaunchRow(i) if button == RMB && self.mods.shift => self.launcher_to_desk(i),
+            Act::LaunchRow(i) if button == RMB => self.launcher_pin(i),
             Act::LaunchRow(i) => self.launcher_click(i),
             Act::ClipCard(i) => self.clip_copy(i),
             Act::ClipPin(i) => self.clip_pin(i),

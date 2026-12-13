@@ -24,9 +24,16 @@ impl App {
             self.res.wfonts = Fonts::with(&wf);
             self.res.wfont = wf;
         }
-        self.st.t = Theme::new(s.accent_rgb(), s.tint, s.glass, s.lift, s.inner, s.light)
-            .with_accent2(s.accent2_rgb())
-            .apply();
+        self.st.t = Theme::new(
+            s.accent_rgb(),
+            s.tint,
+            s.glass_v(),
+            s.lift,
+            s.inner,
+            s.light,
+        )
+        .with_accent2(s.accent2_rgb())
+        .apply();
         yami_px::gfx::set_reveal(yami_px::gfx::Reveal::from_id(&s.reveal), s.reveal_grain);
         // набор значков системы сменился — собрать заново
         let iset = crate::icontheme::source_theme(&s.icon_theme_prev);

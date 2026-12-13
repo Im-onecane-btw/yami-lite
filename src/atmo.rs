@@ -270,6 +270,9 @@ fn light_on(st: &State) -> bool {
 
 /// есть ли что рисовать на поверхности атмосферы
 pub fn on(st: &State) -> bool {
+    if !crate::features::WEATHER {
+        return false;
+    }
     fog_k(st) > 0.0 || light_on(st)
 }
 

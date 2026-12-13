@@ -491,7 +491,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
     let fr = R::new(0, fy, fw, fh);
     ui.cv.pxbox(
         fr,
-        &BoxStyle::new(t.bg.alpha(st.set.clip_opacity.clamp(0.3, 1.0)), t.border).shadow(SHADOW),
+        &BoxStyle::new(
+            t.bg.alpha(if st.set.opaque {
+                1.0
+            } else {
+                st.set.clip_opacity.clamp(0.3, 1.0)
+            }),
+            t.border,
+        )
+        .shadow(SHADOW),
     );
     ui.zone(fr, Act::Block, Cur::Default);
     if st.set.clip_blur {

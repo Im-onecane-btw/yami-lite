@@ -52,8 +52,45 @@ pub fn app_for<'a>(apps: &'a [DApp], app_id: &str) -> Option<&'a DApp> {
         .or_else(|| apps.iter().find(|a| a.name.to_lowercase() == low))
 }
 
+/// программа окна: по app_id, а если он ни с чем не сходится (Discord Phoenix: окно
+/// com.discord.libdiscord, .desktop discord-phoenix) — по исполняемому файлу процесса окна и Exec
+pub fn app_for_win<'a>(apps: &'a [DApp], w: &Win) -> Option<&'a DApp> {
+    app_for(apps, &w.app_id).or_else(|| {
+        if w.pid == 0 {
+            return None;
+        }
+        let exe = std::fs::read_link(format!("/proc/{}/exe", w.pid)).ok()?;
+        let base = exe.file_name()?.to_owned();
+        apps.iter().find(|a| {
+            let Some(first) = icons::exec_argv(&a.exec).into_iter().next() else {
+                return false;
+            };
+            // процесс назван как сам .desktop (bin/discord-phoenix ↔ discord-phoenix.desktop)
+            if base.to_string_lossy().eq_ignore_ascii_case(&a.id) {
+                return true;
+            }
+            let p = std::path::Path::new(&first);
+            if !p.is_absolute() {
+                return p.file_name() == Some(base.as_os_str());
+            }
+            let Ok(c) = std::fs::canonicalize(p) else {
+                return false;
+            };
+            if c == exe {
+                return true;
+            }
+            // Exec — запускалка в папке программы, а окно у бинарника там же глубже
+            // (…/discord-phoenix/DiscordDevelopment → …/discord-phoenix/bin/discord-phoenix);
+            // общие папки программ (/usr/bin, ~/.local/bin) не в счёт
+            c.parent().is_some_and(|dir| {
+                !dir.ends_with("bin") && dir.components().count() > 3 && exe.starts_with(dir)
+            })
+        })
+    })
+}
+
 fn key_of(apps: &[DApp], w: &Win) -> String {
-    app_for(apps, &w.app_id)
+    app_for_win(apps, w)
         .map(|a| a.id.clone())
         .unwrap_or_else(|| w.app_id.clone())
 }
@@ -95,7 +132,7 @@ pub fn items(st: &State) -> Vec<Item> {
         if !s.dock_running {
             continue;
         }
-        let a = app_for(&st.apps, &w.app_id);
+        let a = app_for_win(&st.apps, &w);
         out.push(Item {
             id: k,
             name: a
@@ -694,8 +731,10 @@ fn panel_bg(ui: &mut Ui, st: &State, p: R) {
     let s = &st.set;
     let fill = match s.dock_bg.as_str() {
         "none" => crate::theme::CLEAR,
-        "solid" => t.panel.fade(s.dock_opacity),
-        _ => t.glass_bg().fade(s.dock_opacity),
+        "solid" => t.panel.fade(if s.opaque { 1.0 } else { s.dock_opacity }),
+        _ => t
+            .glass_bg()
+            .fade(if s.opaque { 1.0 } else { s.dock_opacity }),
     };
     let line = if s.dock_border {
         t.border

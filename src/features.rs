@@ -21,8 +21,8 @@ pub const NIRI: bool = !SWAY && !HYPRLAND && !UMBRIEL && !LABWC;
 pub const PRIVACY: bool = cfg!(feature = "privacy") && (NIRI || UMBRIEL);
 /// визуализатор звука по краям экрана (edge.rs)
 pub const VISUALIZER: bool = cfg!(feature = "visualizer");
-/// вырезка объектов на обоях нейросетью (cutout.rs): onnxruntime из системы
-pub const WALLDEPTH: bool = cfg!(feature = "walldepth");
+/// эффекты обоев (wallfx.rs): осадки, туман, свет, часы за объектом, вырезка нейросетью (onnxruntime)
+pub const WEATHER: bool = cfg!(feature = "weather");
 /// встроенный лаунчер (launcher.rs): приложения, калькулятор, курсы, перевод
 pub const LAUNCHER: bool = cfg!(feature = "launcher");
 /// менеджер буфера обмена (clipboard.rs, бывший Vortex): история, закрепления, приват режим
@@ -62,7 +62,7 @@ pub fn list() -> Vec<&'static str> {
         ("recolor", RECOLOR),
         ("privacy", PRIVACY),
         ("visualizer", VISUALIZER),
-        ("walldepth", WALLDEPTH),
+        ("weather", WEATHER),
         ("launcher", LAUNCHER),
         ("clipboard", CLIPBOARD),
         ("snap", SNAP),

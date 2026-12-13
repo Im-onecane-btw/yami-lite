@@ -17,7 +17,8 @@ yami-lite installer
   --recolor     recolor folder icons to the accent (Papirus, Neuwaita)
   --privacy     hide app windows from screencasts (bar lock)
   --visualizer  pixel sound visualizer along the screen edges
-  --walldepth   find objects on the wallpaper with a neural net (needs onnxruntime)
+  --weather     wallpaper effects: weather (snow, rain, fog, light), clock behind
+                an object, AI object cutout (needs onnxruntime)
   --launcher    built-in launcher: apps, calculator, currency, translation (curl, wl-copy)
   --clipboard   clipboard history: text, code, colours, images, files, pins, private mode
   --snap        screenshots: area with markup, window with frame and shadow, text and QR (wl-copy)
@@ -49,7 +50,7 @@ while [ $# -gt 0 ]; do
         --recolor) add recolor ;;
         --privacy) add privacy ;;
         --visualizer) add visualizer ;;
-        --walldepth) add walldepth ;;
+        --weather | --walldepth) add weather ;;
         --launcher) add launcher ;;
         --clipboard) add clipboard ;;
         --snap) add snap ;;

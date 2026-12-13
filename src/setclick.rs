@@ -98,6 +98,7 @@ impl App {
                     "bar_float" => s.bar_float = !s.bar_float,
                     "bar_peek" => s.bar_peek = !s.bar_peek,
                     "widget_contrast" => s.widget_contrast = !s.widget_contrast,
+                    "opaque" => s.opaque = !s.opaque,
                     "blur_shell" => s.blur_shell = !s.blur_shell,
                     "clock_seconds" => s.clock_seconds = !s.clock_seconds,
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,

@@ -636,7 +636,7 @@ impl State {
             t: Theme::new(
                 set.accent_rgb(),
                 set.tint,
-                set.glass,
+                set.glass_v(),
                 set.lift,
                 set.inner,
                 set.light,
@@ -837,7 +837,7 @@ pub fn run() {
         Theme::new(
             set.accent_rgb(),
             set.tint,
-            set.glass,
+            set.glass_v(),
             set.lift,
             set.inner,
             set.light,

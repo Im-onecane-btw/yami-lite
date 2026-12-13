@@ -181,6 +181,19 @@ impl Provider for Apps {
     }
 }
 
+/// The .desktop file behind a launcher id ("app:foo.desktop" or "foo.desktop"), as the menu sees it.
+pub fn desktop_file(id: &str) -> Option<PathBuf> {
+    let id = id.strip_prefix("app:").unwrap_or(id);
+    for dir in application_dirs() {
+        let mut files = Vec::new();
+        walk_files(&dir, &dir, &mut files);
+        if let Some((_, p)) = files.into_iter().find(|(f, _)| f == id) {
+            return Some(p);
+        }
+    }
+    None
+}
+
 /// `$XDG_DATA_HOME/applications`, then `<dir>/applications` for each of `$XDG_DATA_DIRS`.
 fn application_dirs() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME")

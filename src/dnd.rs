@@ -171,15 +171,22 @@ impl App {
                 let (x, y) = g.origin(*d.placement.get(n)?);
                 Some((it, R::new(x + 4, y + 2, g.cw - 8, g.ch - 4)))
             })
-            .take(24)
             .collect();
         if tiles.is_empty() {
             return None;
         }
         let x0 = tiles.iter().map(|t| t.1.x).min()?;
         let y0 = tiles.iter().map(|t| t.1.y).min()?;
-        let w = (tiles.iter().map(|t| t.1.right()).max()? - x0).min(1600);
-        let h = (tiles.iter().map(|t| t.1.bottom()).max()? - y0).min(1200);
+        // картинка во весь разброс значков: с пределом 1600×1200 дальний значок обрезался, а на
+        // клетку дальше пропадал совсем. Предел — сам стол
+        let (dw, dh) = self
+            .surfs
+            .values()
+            .find(|s| s.kind == SKind::Desk)
+            .map(|s| (s.w, s.h))
+            .unwrap_or((3840, 2160));
+        let w = (tiles.iter().map(|t| t.1.right()).max()? - x0).min(dw.max(1));
+        let h = (tiles.iter().map(|t| t.1.bottom()).max()? - y0).min(dh.max(1));
         let mut px = vec![0u32; (w * h) as usize];
         {
             let st = &self.st;
@@ -196,11 +203,18 @@ impl App {
                 tr: crate::i18n::tr,
             };
             for (it, r) in &tiles {
+                let th = crate::desk::tile_h(&mut ui, st, it, r.w, r.h);
                 crate::desk::draw_tile(
                     &mut ui,
                     st,
                     it,
-                    R::new(r.x - x0, r.y - y0, r.w, r.h),
+                    // подложка по подписи, как на столе (desk::tile_h)
+                    R::new(
+                        r.x - x0,
+                        r.y - y0,
+                        r.w,
+                        th,
+                    ),
                     1.0,
                     false,
                     false,

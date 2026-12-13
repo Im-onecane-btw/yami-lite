@@ -28,6 +28,9 @@ pub struct WallObj {
 
 /// нужен ли слой: есть часы за объектом и найденный объект
 pub fn on(st: &State) -> bool {
+    if !crate::features::WEATHER {
+        return false;
+    }
     crate::wallclock::on(st) && st.cut.data.is_some() && st.wall.is_some()
 }
 

@@ -156,6 +156,8 @@ const DOTS: [&str; 11] = [
 const MX_CELL: [i32; 3] = [8, 12, 16];
 const ARC_D: [i32; 3] = [120, 160, 220];
 const WAVE_D: [i32; 3] = [130, 170, 230];
+/// матрица с секундами: 17 клеток «чч:мм», клетка зазора и «сс» клетками вдвое мельче (7 полуклеток)
+const MX_COLS_SEC: i32 = 22;
 
 fn date_line() -> String {
     let tm = local_now();
@@ -184,16 +186,32 @@ pub fn clock_size(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
     match clock_style(w) {
         "stack" => {
             let i = ink(f, font::px([64, 96, 128][k]), "00");
-            (i.3.max(dw) + 2 * pad, 2 * i.1 + GAP + date_h + 2 * pad)
+            let sec = if w.seconds {
+                ink(f, font::px([32, 48, 64][k]), "00").1 + GAP
+            } else {
+                0
+            };
+            (
+                i.3.max(dw) + 2 * pad,
+                2 * i.1 + GAP + sec + date_h + 2 * pad,
+            )
         }
         "arc" => (ARC_D[k] + 2 * pad, ARC_D[k] + 2 * pad),
         "wave" => (WAVE_D[k] + 2 * pad, WAVE_D[k] + 2 * pad),
         "matrix" => {
             let c = MX_CELL[k];
-            ((17 * c - 2).max(dw) + 2 * pad, 5 * c - 2 + date_h + 2 * pad)
+            let cols = if w.seconds { MX_COLS_SEC } else { 17 };
+            (
+                (cols * c - 2).max(dw) + 2 * pad,
+                5 * c - 2 + date_h + 2 * pad,
+            )
         }
         "day" => {
-            let i = ink(f, font::px([32, 48, 64][k]), "00:00");
+            let i = ink(
+                f,
+                font::px([32, 48, 64][k]),
+                if w.seconds { "00:00:00" } else { "00:00" },
+            );
             (
                 [180, 240, 320][k].max(i.3) + 2 * pad,
                 i.1 + GAP + 8 + 6 + 16 + date_h + 2 * pad,
@@ -247,25 +265,63 @@ pub fn clock_fit(ui: &mut Ui, w: &Widget, r: R, c: C) {
     };
     match style {
         "stack" => {
-            let face = fit_face(ui.f, "00", inner.w, (avail_h - GAP) / 2);
-            let h1 = ink(ui.f, face, "00").1;
-            let y = inner.y + (avail_h - (2 * h1 + GAP)) / 2;
-            ink_center(ui, face, cx, y, &hh, t.text);
-            ink_center(
-                ui,
-                face,
-                cx,
-                y + h1 + GAP,
-                &mm,
-                if blink { t.dim } else { c },
+            // секунды — третьей строкой вдвое мельче, цветом акцента
+            let parts = if w.seconds { 5 } else { 4 };
+            let face = fit_face(
+                ui.f,
+                "00",
+                inner.w,
+                (avail_h - GAP * (parts - 3)) * 2 / parts,
             );
-            draw_date(ui, y + 2 * h1 + GAP);
+            let h1 = ink(ui.f, face, "00").1;
+            let sface = font::px((face.px / 2 / 8 * 8).max(16));
+            let sh = if w.seconds {
+                ink(ui.f, sface, "00").1 + GAP
+            } else {
+                0
+            };
+            let y = inner.y + (avail_h - (2 * h1 + GAP + sh)) / 2;
+            ink_center(ui, face, cx, y, &hh, t.text);
+            ink_center(ui, face, cx, y + h1 + GAP, &mm, c);
+            if w.seconds {
+                ink_center(
+                    ui,
+                    sface,
+                    cx,
+                    y + 2 * h1 + 2 * GAP,
+                    &format!("{:02}", tm.sec),
+                    t.text_dim,
+                );
+            }
+            draw_date(ui, y + 2 * h1 + GAP + sh);
         }
         "matrix" => {
-            let cell = (inner.w / 17).min(avail_h / 5).max(3);
+            // секунды — числом из точек вдвое мельче справа внизу, двоеточие не мигает
+            let cols = if w.seconds { MX_COLS_SEC } else { 17 };
+            let cell = (inner.w / cols).min(avail_h / 5).max(4);
             let dot = (cell - cell / 4).max(2);
-            let (bw, bh) = (17 * cell - (cell - dot), 5 * cell - (cell - dot));
+            let (bw, bh) = (cols * cell - (cell - dot), 5 * cell - (cell - dot));
             let (mut x, y) = (inner.x + (inner.w - bw) / 2, inner.y + (avail_h - bh) / 2);
+            let blink = false;
+            if w.seconds {
+                let sc = cell / 2;
+                let sd = (sc - sc / 4).max(2);
+                let mut sx = x + 18 * cell;
+                let sy = y + bh - (5 * sc - (sc - sd));
+                for ch in format!("{:02}", tm.sec).chars() {
+                    let g = DOTS[ch.to_digit(10).unwrap_or(0) as usize];
+                    for row in 0..5 {
+                        for col in 0..3 {
+                            let on = g.as_bytes()[row * 3 + col] == b'1';
+                            ui.cv.fill(
+                                R::new(sx + col as i32 * sc, sy + row as i32 * sc, sd, sd),
+                                if on { c } else { t.border.fade(0.45) },
+                            );
+                        }
+                    }
+                    sx += 4 * sc;
+                }
+            }
             for ch in hm.chars() {
                 let colon = ch == ':';
                 let g = DOTS[if colon {
@@ -360,8 +416,14 @@ pub fn clock_fit(ui: &mut Ui, w: &Widget, r: R, c: C) {
                     y += 2;
                 }
                 let dotsz = (d / 80).clamp(2, 4);
+                // с секундами линия заполняется от верха по часовой: пройденное — акцентом
+                let filled = if w.seconds {
+                    tm.sec as f32 / 60.0 * 720.0
+                } else {
+                    720.0
+                };
                 for j in 0..720 {
-                    let a = (j as f32 / 2.0).to_radians();
+                    let a = (j as f32 / 2.0 - 90.0).to_radians();
                     let rad = rr(a);
                     ui.cv.fill(
                         R::new(
@@ -370,29 +432,37 @@ pub fn clock_fit(ui: &mut Ui, w: &Widget, r: R, c: C) {
                             dotsz,
                             dotsz,
                         ),
-                        c,
+                        if (j as f32) < filled {
+                            c
+                        } else {
+                            t.border.fade(0.6)
+                        },
                     );
                 }
                 let face = fit_face(ui.f, "00", d / 2, d / 4);
                 let h1 = ink(ui.f, face, &hh).1;
                 let total = h1 * 2 + 6;
                 ink_center(ui, face, ccx, ccy - total / 2, &hh, t.text);
-                ink_center(
-                    ui,
-                    face,
-                    ccx,
-                    ccy - total / 2 + h1 + 6,
-                    &mm,
-                    if blink { t.dim } else { c },
-                );
+                ink_center(ui, face, ccx, ccy - total / 2 + h1 + 6, &mm, c);
             }
         }
         "day" => {
-            let face = fit_face(ui.f, &hm, inner.w, avail_h - GAP - 8 - 6 - 16);
-            let th = ink(ui.f, face, &hm).1;
+            // с секундами — «чч:мм:сс», секунды акцентом
+            let full = if w.seconds {
+                format!("{}:{:02}", hm, tm.sec)
+            } else {
+                hm.clone()
+            };
+            let face = fit_face(ui.f, &full, inner.w, avail_h - GAP - 8 - 6 - 16);
+            let i = ink(ui.f, face, &full);
+            let th = i.1;
             let bh = th + GAP + 8 + 6 + 16;
             let y = inner.y + (avail_h - bh) / 2;
-            ink_center(ui, face, cx, y, &hm, t.text);
+            let x0 = cx - i.3 / 2 - i.2;
+            let hw = ui.text(face, x0, y - i.0, &hm, t.text);
+            if w.seconds {
+                ui.text(face, x0 + hw, y - i.0, &format!(":{:02}", tm.sec), c);
+            }
             let by = y + th + GAP;
             let frac = (tm.hour as f32 * 60.0 + tm.min as f32 + tm.sec as f32 / 60.0) / 1440.0;
             let seg = (inner.w / 6).clamp(12, 96);
@@ -871,7 +941,7 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) {
     if let Some(light) = bright {
         let s = &st.set;
         if light != saved.light {
-            ui.t = Theme::new(s.accent_rgb(), s.tint, s.glass, s.lift, s.inner, light)
+            ui.t = Theme::new(s.accent_rgb(), s.tint, s.glass_v(), s.lift, s.inner, light)
                 .with_accent2(s.accent2_rgb());
         }
         ui.cv.text_shade = Some(if light {
@@ -1578,7 +1648,7 @@ pub fn draw_editbar(ui: &mut Ui, _st: &State, w: i32, _h: i32) {
     ui.text_in(
         PX,
         R::new(34, 0, 300, 40),
-        "расстановка: тащи, ⚙ — настройки виджета",
+        "расстановка: тащи, шестерёнка — меню",
         t.text,
     );
     let mut x = r.right() - 6;

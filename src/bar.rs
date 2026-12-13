@@ -1209,7 +1209,10 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
                 );
                 let mut tx = x + 20;
                 if let Some(w) = win {
-                    let icon = icons::icon_for(&st.apps, &w.app_id);
+                    let icon = crate::dock::app_for_win(&st.apps, w)
+                        .filter(|a| !a.icon.is_empty())
+                        .map(|a| a.icon.clone())
+                        .unwrap_or_else(|| icons::icon_for(&st.apps, &w.app_id));
                     ui.app_icon(&icon, tx, cy - 8, 16, 1.0);
                     tx += 22;
                 }
@@ -1382,7 +1385,10 @@ fn tasks(ui: &mut Ui, st: &State, out: &str, area: R) {
             ui.cv.outline(r, t.ember, 1);
         }
         let mut cx = r.x + 6;
-        let icon = icons::icon_for(&st.apps, &w.app_id);
+        let icon = crate::dock::app_for_win(&st.apps, &w)
+            .filter(|a| !a.icon.is_empty())
+            .map(|a| a.icon.clone())
+            .unwrap_or_else(|| icons::icon_for(&st.apps, &w.app_id));
         ui.app_icon(&icon, cx, r.cy() - 8, 16, if hidden { 0.45 } else { 1.0 });
         cx += 22;
         if hidden {

@@ -825,6 +825,68 @@ impl App {
         }
     }
 
+    /// Shift+ПКМ по строке: ярлык приложения (его .desktop) — на рабочий стол
+    pub fn launcher_to_desk(&mut self, i: usize) {
+        let Some(row) = self.st.launch.rows.get(i) else {
+            return;
+        };
+        let title = row.item.title.clone();
+        let Some(src) = yami_launch::apps::desktop_file(&row.item.id) else {
+            return;
+        };
+        let dir = crate::desk::desktop_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let name = src.file_name().map(|n| n.to_owned()).unwrap_or_default();
+        let dst = dir.join(&name);
+        let ok = !dst.exists() && std::fs::copy(&src, &dst).is_ok() && {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dst, std::fs::Permissions::from_mode(0o755)).is_ok()
+        };
+        let body = if ok {
+            crate::tf!(
+                "ярлык «{}» на рабочем столе",
+                "«{}» shortcut is on the desktop",
+                title
+            )
+        } else if dst.exists() {
+            crate::tf!(
+                "«{}» уже на рабочем столе",
+                "«{}» is already on the desktop",
+                title
+            )
+        } else {
+            crate::tf!(
+                "не вышло положить «{}» на стол",
+                "couldn't put «{}» on the desktop",
+                title
+            )
+        };
+        self.toast_note(&crate::tf!("Лаунчер", "Launcher"), &body);
+        self.st.launch.sel = i;
+        self.dirty(&SKind::Modal);
+    }
+
+    /// ПКМ по строке: приложение — в закреплённые дока (уже закреплённое не трогаем)
+    pub fn launcher_pin(&mut self, i: usize) {
+        let Some(id) = self
+            .st
+            .launch
+            .rows
+            .get(i)
+            .and_then(|r| r.item.id.strip_prefix("app:"))
+            .map(|id| id.trim_end_matches(".desktop").to_string())
+        else {
+            return;
+        };
+        if !self.st.set.dock_pins.contains(&id) {
+            self.st.set.dock_pins.push(id);
+            self.settings_changed();
+            self.sync_dock();
+        }
+        self.st.launch.sel = i;
+        self.dirty(&SKind::Modal);
+    }
+
     pub fn launcher_click(&mut self, i: usize) {
         if self.st.launch.leaving {
             return;
@@ -976,6 +1038,18 @@ impl App {
                 _ => None,
             },
         };
+        // пустое поле, ничего не показано: стрелка вниз — все приложения (частые сверху, затем по имени)
+        if e.keysym == Keysym::Down
+            && self.st.launch.field.text().is_empty()
+            && self.st.launch.rows.is_empty()
+        {
+            let l = &mut self.st.launch;
+            l.rows = l.engine.as_ref().map(|e| e.all()).unwrap_or_default();
+            l.sel = 0;
+            l.scroll = 0;
+            self.dirty(&SKind::Modal);
+            return;
+        }
         if let Some(d) = step {
             self.launcher_move(d);
             self.dirty(&SKind::Modal);

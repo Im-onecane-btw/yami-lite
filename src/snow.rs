@@ -538,6 +538,9 @@ impl Snow {
 
 /// идёт ли снег по настройке и времени года
 pub fn on(st: &State) -> bool {
+    if !crate::features::WEATHER {
+        return false;
+    }
     kind(st).is_some()
 }
 

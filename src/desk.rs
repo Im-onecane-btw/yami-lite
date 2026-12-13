@@ -103,6 +103,9 @@ pub struct Grid {
     pub ch: i32,
     pub cols: i32,
     pub rows: i32,
+    /// ширина и высота самой сетки: клетки делят её с точностью до пикселя
+    pub aw: i32,
+    pub ah: i32,
 }
 
 impl Grid {
@@ -112,18 +115,25 @@ impl Grid {
         let ch = size + 22 + lines.max(1) * LINE;
         let cols = ((area.w - 2 * MARGIN) / cw).max(1);
         let rows = ((area.h - 2 * MARGIN) / ch).max(1);
+        // сетка от края до края: поле MARGIN со всех сторон, остаток — клеткам по пикселю
+        let (aw, ah) = (area.w - 2 * MARGIN, area.h - 2 * MARGIN);
         Grid {
             x0: area.x + MARGIN,
             y0: area.y + MARGIN,
-            cw,
-            ch,
+            cw: (aw / cols).max(cw),
+            ch: (ah / rows).max(ch),
             cols,
             rows,
+            aw: aw.max(cols * cw),
+            ah: ah.max(rows * ch),
         }
     }
 
     pub fn origin(&self, c: (i32, i32)) -> (i32, i32) {
-        (self.x0 + c.0 * self.cw, self.y0 + c.1 * self.ch)
+        (
+            self.x0 + c.0 * self.aw / self.cols,
+            self.y0 + c.1 * self.ah / self.rows,
+        )
     }
 
     pub fn rect(&self, c: (i32, i32)) -> R {
@@ -134,8 +144,12 @@ impl Grid {
     /// клетка под точкой (за краями — крайняя)
     pub fn at(&self, x: i32, y: i32) -> (i32, i32) {
         (
-            ((x - self.x0).div_euclid(self.cw)).clamp(0, self.cols - 1),
-            ((y - self.y0).div_euclid(self.ch)).clamp(0, self.rows - 1),
+            ((x - self.x0) * self.cols)
+                .div_euclid(self.aw.max(1))
+                .clamp(0, self.cols - 1),
+            ((y - self.y0) * self.rows)
+                .div_euclid(self.ah.max(1))
+                .clamp(0, self.rows - 1),
         )
     }
 
@@ -636,16 +650,23 @@ pub fn wrap_label(
     out
 }
 
-/// прямоугольник значка в клетке: высота клетки, у раскрытой подписи — по ней
+/// прямоугольник значка в клетке: по своей подписи (nlines строк) и не выше клетки; у раскрытой
+/// подписи — во всю её длину
 fn tile_rect(g: &Grid, cell: (i32, i32), size: i32, nlines: i32, expanded: bool) -> R {
     let (x, y) = g.origin(cell);
     let natural = 6 + size + 4 + nlines * LINE + 6;
     let h = if expanded {
-        natural.max(g.ch - 4)
+        natural
     } else {
-        g.ch - 4
+        natural.min(g.ch - 4)
     };
     R::new(x + 4, y + 2, g.cw - 8, h)
+}
+
+/// высота подложки значка шириной w по его подписи, не выше max
+pub fn tile_h(ui: &mut Ui, st: &State, it: &Item, w: i32, max: i32) -> i32 {
+    let nl = label_lines(ui, it, w - 8, false, lines(st)).len().max(1) as i32;
+    (6 + icon_size(st) + 4 + nl * LINE + 6).min(max)
 }
 
 /// значки стола (без раскрытых подписей): на них ложится снег (snow.rs)
@@ -834,11 +855,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         };
         let sel = d.sel.contains(&it.name);
         let expanded = sel && one;
-        let nl = if expanded {
-            label_lines(ui, it, g.cw - 16, true, lines(st)).len() as i32
-        } else {
-            lines(st)
-        };
+        // подложка по тексту: короткая подпись — ниже, длинная — не выше lines(st) строк
+        let nl = label_lines(ui, it, g.cw - 16, expanded, lines(st)).len().max(1) as i32;
         let r = tile_rect(&g, cell, size, nl, expanded);
         let cut = d.cut.contains(&it.path)
             || d.drag
@@ -2156,9 +2174,11 @@ mod tests {
 
     #[test]
     fn grid_from_icon_size() {
-        // 56 px: клетка 104×(56+22+2·18) = 104×114; отступ 16 от области между барами
+        // 56 px: клетка не меньше 104×114, растянута на всю область; отступ 16 от области между барами
         let g = Grid::new(R::new(0, 40, 1920, 1040), 56, 2);
-        assert_eq!((g.x0, g.y0, g.cw, g.ch), (16, 56, 104, 114));
+        assert_eq!((g.x0, g.y0, g.cw, g.ch), (16, 56, 104, 126));
+        // последняя клетка кончается ровно за MARGIN до края
+        assert_eq!(g.origin((g.cols, 0)).0, 1920 - 16);
         assert_eq!(g.cols, (1920 - 32) / 104);
         assert_eq!(g.at(20, 60), (0, 0));
         assert_eq!(g.at(5000, 5000), (g.cols - 1, g.rows - 1));

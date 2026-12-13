@@ -16,7 +16,7 @@ use crate::ui::{Act, Tone, Ui};
 use std::path::{Path, PathBuf};
 
 /// длинная сторона маски и глубины: эффектам больше не нужно
-#[cfg_attr(not(feature = "walldepth"), allow(dead_code))]
+#[cfg_attr(not(feature = "weather"), allow(dead_code))]
 pub const SIDE: u32 = 1024;
 
 pub struct File {
@@ -36,7 +36,7 @@ pub enum Seg {
     Biref,
 }
 
-#[cfg_attr(not(feature = "walldepth"), allow(dead_code))]
+#[cfg_attr(not(feature = "weather"), allow(dead_code))]
 pub struct Tier {
     pub id: &'static str,
     pub name: &'static str,
@@ -520,7 +520,7 @@ pub fn occlusion(st: &State, w: i32, h: i32) -> (Vec<u8>, i32) {
 impl App {
     /// маска для текущих обоев: из кэша, иначе посчитать отдельным процессом
     pub fn sync_cut(&mut self) {
-        if !crate::features::WALLDEPTH {
+        if !crate::features::WEATHER {
             return;
         }
         let s = &self.st.set;
@@ -767,11 +767,11 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = crate::settings::title(ui, b.x, b.y, b.w, "объекты на обоях");
     let faint = t.text_faint;
-    if !crate::features::WALLDEPTH {
+    if !crate::features::WEATHER {
         ui.text_in(
             crate::font::PX,
             R::new(b.x, y, b.w, 20),
-            &crate::i18n::tr("модуль не собран: install.sh --walldepth"),
+            &crate::i18n::tr("модуль не собран: install.sh --weather"),
             faint,
         );
         return y + 20;
@@ -973,7 +973,7 @@ pub fn cli(a: &[&str]) -> i32 {
         return 2;
     };
     let t = tier(a.get(2).copied().unwrap_or("normal"));
-    #[cfg(feature = "walldepth")]
+    #[cfg(feature = "weather")]
     {
         // расчёт фоновый: ниже по приоритету всего остального, шелл и окна не тормозят
         unsafe {
@@ -1007,21 +1007,21 @@ pub fn cli(a: &[&str]) -> i32 {
             }
         }
     }
-    #[cfg(not(feature = "walldepth"))]
+    #[cfg(not(feature = "weather"))]
     {
         let _ = (src, out, t);
         eprintln!(
             "{}",
             crate::tf!(
-                "модуль walldepth не собран",
-                "the walldepth module is not built"
+                "модуль weather не собран",
+                "the weather module is not built"
             )
         );
         1
     }
 }
 
-#[cfg(feature = "walldepth")]
+#[cfg(feature = "weather")]
 mod infer {
     use super::{runtime, Cut, Seg, Tier, SIDE};
     use image::{imageops::FilterType, RgbImage};
