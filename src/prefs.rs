@@ -24,6 +24,8 @@ impl App {
             self.res.wfonts = Fonts::with(&wf);
             self.res.wfont = wf;
         }
+        self.res.fonts.set_ui_size(s.font_size);
+        self.res.wfonts.set_ui_size(s.font_size);
         self.st.t = Theme::new(
             s.accent_rgb(),
             s.tint,
@@ -214,7 +216,15 @@ impl App {
     /// ползунок настроек: значение в настройки, всё зависящее — следом
     pub fn slider_set(&mut self, key: &str, v: f32) {
         crate::prefs::settings_set_f32(&mut self.st.set, key, v);
-        self.settings_changed();
+        if key == "font_size" {
+            // Меняются только метрики текста. Не перезапускать обработку обоев при перетаскивании.
+            let size = self.st.set.font_size;
+            self.res.fonts.set_ui_size(size);
+            self.res.wfonts.set_ui_size(size);
+            self.dirty_all();
+        } else {
+            self.settings_changed();
+        }
     }
 
     /// процессы при шелле: ночной свет — по настройкам
@@ -229,6 +239,7 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         return;
     }
     match key {
+        "font_size" => s.font_size = (v.round() as u16).clamp(12, 20),
         "tint" => s.tint = (v * 10.0).round() / 10.0,
         "glass" => s.glass = (v * 100.0).round() / 100.0,
         "lift" => s.lift = (v * 100.0).round() / 100.0,
@@ -265,6 +276,7 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         return v;
     }
     match key {
+        "font_size" => s.font_size as f32,
         "tint" => s.tint,
         "glass" => s.glass,
         "lift" => s.lift,

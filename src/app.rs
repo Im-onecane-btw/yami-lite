@@ -949,6 +949,8 @@ pub fn run() {
         snap_press: None,
     };
 
+    app.res.fonts.set_ui_size(app.st.set.font_size);
+    app.res.wfonts.set_ui_size(app.st.set.font_size);
     if imported {
         app.set_saved.clear();
     }

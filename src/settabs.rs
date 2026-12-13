@@ -568,6 +568,15 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     let half = (b.w - 20) / 2;
     let mut y = title(ui, b.x, b.y, b.w, "шрифт и значки");
     y += crate::fonttab::row(ui, st, R::new(b.x, y, b.w, 26), "font_shell", "шрифт шелла") + 8;
+    ui.slider(
+        R::new(b.x, y, half, 40),
+        "размер шрифта",
+        (s.font_size as f32 - 12.0) / 8.0,
+        &format!("{} px", s.font_size),
+        8,
+        Act::SSlider("font_size", 12.0, 20.0, 8),
+    );
+    y += 48;
     ui.toggle(
         R::new(b.x, y, half, 40),
         "пиксельные значки",

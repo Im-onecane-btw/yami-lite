@@ -87,6 +87,7 @@ fn cap(font: &FontRef<'static>) -> Option<f32> {
 }
 
 pub struct Fonts {
+    ui_size: u16,
     srcs: Vec<Src>,
     // индексы в srcs: порядок поиска глифа для каждого вида
     chain_px: Vec<usize>,
@@ -260,6 +261,7 @@ impl Fonts {
         let chain_px = chain(&[custom, tiny, mono, dot, sans, cjk, emoji]);
         let chain_jp = chain(&[dot, tiny, cjk, sans]);
         let mut f = Fonts {
+            ui_size: PX.px,
             srcs,
             chain_px,
             chain_jp,
@@ -303,6 +305,7 @@ impl Fonts {
             "…"
         };
         Fonts {
+            ui_size: PX.px,
             srcs,
             chain_px,
             chain_jp,
@@ -326,7 +329,21 @@ impl Fonts {
 
     /// размер кегля для вида: Monocraft чёток, когда его пиксель — целый
     fn em(&self, face: Face) -> f32 {
-        face.px as f32
+        if face == PX {
+            self.ui_size as f32
+        } else {
+            face.px as f32
+        }
+    }
+
+    /// Не меняем явные размеры заголовков и часов. Метрики и растры
+    /// обычного текста зависят от одного и того же кегля.
+    pub fn set_ui_size(&mut self, size: u16) {
+        if size != self.ui_size {
+            self.ui_size = size;
+            self.cache.retain(|(face, _), _| *face != PX);
+            self.adv_cache.retain(|(face, _), _| *face != PX);
+        }
     }
 
     fn primary(&self, face: Face) -> Option<&Src> {
@@ -369,6 +386,11 @@ impl Fonts {
         if let Some(a) = self.adv_cache.get(&(face, ch)) {
             return *a;
         }
+        // Ограничиваем и кеш измерений: поиск и длинные тексты могут измерить
+        // намного больше символов, чем дойдёт до растеризации.
+        if self.adv_cache.len() >= 12000 {
+            self.adv_cache.clear();
+        }
         // невидимые части эмодзи: выбор вида (FE0F), склейка (200D), оттенки кожи — без места
         if matches!(ch as u32, 0xFE00..=0xFE0F | 0x200D | 0x200B | 0x1F3FB..=0x1F3FF) {
             self.adv_cache.insert((face, ch), 0);
@@ -391,11 +413,11 @@ impl Fonts {
     pub fn glyph(&mut self, face: Face, ch: char) -> Option<&Glyph> {
         if !self.cache.contains_key(&(face, ch)) {
             let g = self.raster(face, ch);
-            self.cache.insert((face, ch), g);
-            if self.cache.len() > 6000 {
-                // редкие знаки не копим бесконечно
-                self.cache.retain(|k, _| (k.1 as u32) < 0x500);
+            if self.cache.len() >= 6000 {
+                // Не вытеснять только что запрошенный глиф до возврата его вызывающему.
+                self.cache.retain(|k, _| (k.1 as u32) < 0x500 && k.0 == PX);
             }
+            self.cache.insert((face, ch), g);
         }
         self.cache.get(&(face, ch)).and_then(|g| g.as_ref())
     }
@@ -623,6 +645,20 @@ impl Fonts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ui_size_updates_layout_and_rasters_together() {
+        let mut f = Fonts::new();
+        let large = f.line(PX24);
+        let original = f.width(PX, "настройки");
+        let adv = f.glyph(PX, 'Ш').unwrap().adv;
+        f.set_ui_size(20);
+        assert!(f.width(PX, "настройки") > original);
+        assert!(f.glyph(PX, 'Ш').unwrap().adv > adv);
+        assert_eq!(f.line(PX24), large);
+        f.set_ui_size(16);
+        assert_eq!(f.width(PX, "настройки"), original);
+    }
 
     #[test]
     fn ink_skips_trailing_column_and_narrow_one() {

@@ -454,6 +454,8 @@ pub struct Settings {
     // шрифты (вкладка «шрифты»): семейства fontconfig, "" — по умолчанию
     /// шелл: "" — Tiny5 (пиксельный)
     pub font_shell: String,
+    /// Базовый кегль интерфейса в логических пикселях.
+    pub font_size: u16,
     /// виджеты рабочего стола: "" — как у шелла, иначе семейство
     pub font_widgets: String,
 
@@ -831,6 +833,7 @@ impl Default for Settings {
             ovm_desk: false,
             ovm_gap: 10,
             font_shell: String::new(),
+            font_size: crate::font::PX.px,
             font_widgets: String::new(),
             dock_pins: [
                 "yami-files",
@@ -942,6 +945,7 @@ impl Settings {
             }
         };
         name(&mut self.font_shell);
+        self.font_size = self.font_size.clamp(12, 20);
         name(&mut self.font_widgets);
         self.wallhaven_key.retain(|c| c.is_ascii_alphanumeric());
         self.lang = yami_px::i18n::normalize(&self.lang).into();
@@ -1371,6 +1375,17 @@ mod tests {
         s.migrate(raw);
         s.migrate_seps();
         s
+    }
+
+    #[test]
+    fn font_size_roundtrip_and_limits() {
+        assert_eq!(load("{}").font_size, 16);
+        for (input, expected) in [(0, 12), (12, 12), (18, 18), (20, 20), (99, 20)] {
+            let mut s = load(&format!(r#"{{"fontSize":{input}}}"#));
+            s.sanitize();
+            assert_eq!(s.font_size, expected);
+            assert_eq!(load(&s.to_json()).font_size, expected);
+        }
     }
 
     #[test]
