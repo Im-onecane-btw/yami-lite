@@ -481,7 +481,7 @@ pub struct State {
     pub dock_mag: std::cell::Cell<crate::dock::Mag>,
     pub trash_full: bool,
     /// столы-точки: активный стол сейчас, прошлый и когда сменился (анимация в баре)
-    pub ws_anim: std::cell::Cell<(u64, u64, Instant)>,
+    pub ws_anim: std::cell::RefCell<HashMap<String, (u64, u64, Instant)>>,
     /// выбор обоев: папка, клетки, миниатюры видимых строк
     pub walls: crate::walls::Walls,
     /// островок (island.rs): живое событие, ширина, раскрытие; его редактор во вкладке «бар»
@@ -765,7 +765,7 @@ impl State {
             icons_built: None,
             dock_mag: std::cell::Cell::new(crate::dock::Mag::default()),
             trash_full: false,
-            ws_anim: std::cell::Cell::new((0, 0, Instant::now())),
+            ws_anim: Default::default(),
             walls: Default::default(),
             island: Default::default(),
             isl_ed: Default::default(),
@@ -1289,6 +1289,10 @@ impl App {
 
     pub fn ensure_output_surfaces(&mut self) {
         let names = self.output_names();
+        self.st
+            .ws_anim
+            .get_mut()
+            .retain(|out, _| names.contains(out));
         // мониторы, которых больше нет
         let gone: Vec<u32> = self
             .surfs

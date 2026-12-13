@@ -374,13 +374,23 @@ fn attention(ui: &mut Ui, x: i32, y: i32) {
 
 /// столы точками: пустой — тусклая точка, с окнами — светлая, активный — квадрат цвета акцента,
 /// в который точка вырастает ступенями по 2 px (и обратно у прошлого); в обзоре — тире
-pub(crate) fn workspace_dots(ui: &mut Ui, st: &State, list: &[crate::wm::Ws], x: i32, cy: i32) {
+pub(crate) fn workspace_dots(
+    ui: &mut Ui,
+    st: &State,
+    out: &str,
+    list: &[crate::wm::Ws],
+    x: i32,
+    cy: i32,
+) {
     let t = ui.t;
     let active = list.iter().find(|w| w.active).map_or(0, |w| w.id);
-    let (mut cur, mut prev, mut at) = st.ws_anim.get();
+    // У каждого монитора свой активный стол. Общий таймер перезапускался
+    // на каждом кадре при чередовании двух баров.
+    let mut animations = st.ws_anim.borrow_mut();
+    let (mut cur, mut prev, mut at) = animations.get(out).copied().unwrap_or((0, 0, st.started));
     if active != cur {
         (prev, cur, at) = (cur, active, std::time::Instant::now());
-        st.ws_anim.set((cur, prev, at));
+        animations.insert(out.to_owned(), (cur, prev, at));
     }
     let dur = if st.set.anim() {
         180.0 * st.set.anim_speed.max(0.1)
@@ -470,7 +480,7 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
                 return w.max(0);
             }
             if dots {
-                workspace_dots(ui, st, &list, x, cy);
+                workspace_dots(ui, st, out, &list, x, cy);
             } else {
                 let mut wx = x;
                 for ws in list {

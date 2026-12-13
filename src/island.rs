@@ -1036,7 +1036,7 @@ fn live_draw(ui: &mut Ui, st: &State, l: &Live, r: R) {
             );
         }
         // столы точками, активный вырастает в квадрат — та же анимация, что у столов в баре
-        Live::Ws(out) => crate::bar::workspace_dots(ui, st, &st.wm.bar_ws(out), x, cy),
+        Live::Ws(out) => crate::bar::workspace_dots(ui, st, out, &st.wm.bar_ws(out), x, cy),
         Live::Bt(name, on) => {
             ui.cv
                 .icon("bt", x, cy - 7, 2, if *on { t.red } else { t.text_faint });

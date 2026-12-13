@@ -787,6 +787,13 @@ pub fn draw_tile(
     }
 }
 
+// После последнего прозрачного кадра больше не запрашиваем перерисовку всего экрана.
+fn band_alpha(elapsed: Duration, held: bool) -> (f32, bool) {
+    let duration = if held { FADE_IN } else { FADE_OUT };
+    let k = (elapsed.as_secs_f32() / duration).min(1.0);
+    (if held { k } else { 1.0 - k }, k < 1.0)
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let d = &st.desk;
     // фон — весь стол: щелчок мимо значков, рамка, меню по пустому месту
@@ -840,7 +847,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             *e = (on, cur(e), now);
         }
         let a = cur(e);
-        if a > 0.001 && a < 0.999 {
+        if (a - if on { 1.0 } else { 0.0 }).abs() > 0.001 {
             moving = true;
         }
         a
@@ -881,20 +888,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let band = match (d.band, d.band_fade) {
         (Some(b), _) => Some((
             b,
-            d.band_at.map_or(1.0, |t| {
-                (now.duration_since(t).as_secs_f32() / FADE_IN).min(1.0)
-            }),
+            d.band_at
+                .map_or((1.0, false), |t| band_alpha(now.duration_since(t), true)),
         )),
-        (None, Some((b, t))) => Some((
-            b,
-            1.0 - (now.duration_since(t).as_secs_f32() / FADE_OUT).min(1.0),
-        )),
+        (None, Some((b, t))) => Some((b, band_alpha(now.duration_since(t), false))),
         _ => None,
     };
-    if let Some(((x0, y0, x1, y1), a)) = band {
-        if a < 1.0 {
-            moving = true;
-        }
+    if let Some(((x0, y0, x1, y1), (a, animating))) = band {
+        moving |= animating;
         let a = a * a;
         let r = R::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
         ui.cv.fill(r, t.red.alpha(0.18 * a));
@@ -2170,6 +2171,15 @@ mod tests {
             label: n.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn selection_stops_requesting_frames_in_both_directions() {
+        let end = Duration::from_secs(1);
+        assert_eq!(band_alpha(Duration::ZERO, true), (0.0, true));
+        assert_eq!(band_alpha(end, true), (1.0, false));
+        assert_eq!(band_alpha(Duration::ZERO, false), (1.0, true));
+        assert_eq!(band_alpha(end, false), (0.0, false));
     }
 
     #[test]
