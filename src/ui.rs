@@ -26,6 +26,8 @@ pub enum Act {
     PowerDo(usize),
     /// лаунчер: строка списка и сам список (колесо)
     LaunchRow(usize),
+    EmojiCell(usize),
+    EmojiGrid,
     LaunchList,
     /// шапка лаунчера: тащить окно, двойной щелчок — в центр
     LaunchDrag,

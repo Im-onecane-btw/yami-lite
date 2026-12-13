@@ -62,6 +62,8 @@ pub enum Modal {
     Launcher,
     /// буфер обмена (clipboard.rs)
     Clipboard,
+    /// эмодзи-пикер под курсором (emoji.rs)
+    Emoji,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -251,6 +253,8 @@ pub enum Msg {
     /// система собирается спать: запереть экран (sleep.rs)
     PrepareSleep,
     Caffeine(u64, Option<zbus::zvariant::OwnedFd>),
+    /// wtype не смог напечатать эмодзи — в буфер
+    EmojiCopy(&'static str),
     /// значки папок перекрашены (recolor.rs): кеш значков — заново
     IconsRecolored,
     /// прицелом niri выбрали окно: app-id (hide.rs)
@@ -441,6 +445,8 @@ pub struct State {
     pub launch: crate::launcher::Launcher,
     /// буфер обмена: история и окно (clipboard.rs)
     pub clip: crate::clipboard::Clip,
+    /// эмодзи-пикер (emoji.rs)
+    pub emoji: crate::emoji::Picker,
     /// скриншот: открытый оверлей (snap.rs), ждём снимка, `snap screen` — без оверлея; файлы
     /// снимков по уведомлениям (кнопки «открыть», «в папке»)
     pub snap: Option<crate::snap::Snap>,
@@ -747,6 +753,7 @@ impl State {
             reply: Default::default(),
             launch: Default::default(),
             clip: Default::default(),
+            emoji: Default::default(),
             snap: None,
             snap_wait: false,
             snap_instant: false,

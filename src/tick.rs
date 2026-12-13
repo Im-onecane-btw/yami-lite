@@ -18,7 +18,11 @@ impl App {
         let fast = fast
             || matches!(
                 self.st.modal,
-                Some(crate::app::Modal::Launcher | crate::app::Modal::Clipboard)
+                Some(
+                    crate::app::Modal::Launcher
+                        | crate::app::Modal::Clipboard
+                        | crate::app::Modal::Emoji
+                )
             );
         let fast = fast
             || self.st.island.live.is_some()
@@ -108,7 +112,11 @@ impl App {
             }
             if matches!(
                 self.st.modal,
-                Some(crate::app::Modal::Launcher | crate::app::Modal::Clipboard)
+                Some(
+                    crate::app::Modal::Launcher
+                        | crate::app::Modal::Clipboard
+                        | crate::app::Modal::Emoji
+                )
             ) {
                 self.dirty(&SKind::Modal);
             }

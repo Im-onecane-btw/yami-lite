@@ -25,11 +25,12 @@ impl App {
             Modal::Walls => crate::walls::SIZE,
             Modal::Launcher => crate::launcher::size(&self.st),
             Modal::Clipboard => (0, 0),
+            Modal::Emoji => crate::emoji::size(),
         };
         self.st.modal = Some(m);
         match m {
             Modal::Power => self.st.power_cur = 0,
-            Modal::Reply | Modal::Walls | Modal::Launcher | Modal::Clipboard => {}
+            Modal::Reply | Modal::Walls | Modal::Launcher | Modal::Clipboard | Modal::Emoji => {}
         }
         if m == Modal::Clipboard {
             // как в Vortex: без затемнения, щелчок мимо закрывает; бар не перекрывает (зона 0)
@@ -97,7 +98,7 @@ impl App {
             match m {
                 Modal::Power => "yami-power",
                 Modal::Reply => "yami-reply",
-                Modal::Walls | Modal::Launcher | Modal::Clipboard => "yami-walls",
+                Modal::Walls | Modal::Launcher | Modal::Clipboard | Modal::Emoji => "yami-walls",
             },
             Anchor::empty(),
             (w, h + 12),
@@ -139,11 +140,14 @@ impl App {
         if self.st.modal == Some(Modal::Walls) {
             self.walls_free();
         }
-        if matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard)) {
-            if self.st.modal == Some(Modal::Launcher) {
-                self.launcher_closed();
-            } else {
-                self.clip_closed();
+        if matches!(
+            self.st.modal,
+            Some(Modal::Launcher | Modal::Clipboard | Modal::Emoji)
+        ) {
+            match self.st.modal {
+                Some(Modal::Launcher) => self.launcher_closed(),
+                Some(Modal::Emoji) => self.emoji_closed(),
+                _ => self.clip_closed(),
             }
             if self.st.menu.is_none() && self.st.popup.is_none() {
                 self.close_kind(&SKind::Catcher);

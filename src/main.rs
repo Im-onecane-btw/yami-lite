@@ -34,6 +34,7 @@ mod dnd;
 mod dock;
 mod dropdown;
 mod edge;
+mod emoji;
 mod fan;
 mod features;
 mod fileops;

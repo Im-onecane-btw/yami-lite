@@ -147,6 +147,7 @@ impl App {
             Act::LaunchRow(i) if button == RMB && self.mods.shift => self.launcher_to_desk(i),
             Act::LaunchRow(i) if button == RMB => self.launcher_pin(i),
             Act::LaunchRow(i) => self.launcher_click(i),
+            Act::EmojiCell(i) => self.emoji_pick(i, button == RMB),
             Act::ClipCard(i) => self.clip_copy(i),
             Act::ClipPin(i) => self.clip_pin(i),
             // корзина на карточке — нарочно: удаляет и закреплённые
@@ -568,6 +569,7 @@ impl App {
             Act::WatchTime => self.timer_wheel(crate::timer::TAB, up),
             Act::CalcList | Act::CalcHist(_) => self.calc_scroll(up),
             Act::LaunchList | Act::LaunchRow(_) => self.launcher_scroll(up),
+            Act::EmojiGrid | Act::EmojiCell(_) => self.emoji_scroll(up),
             Act::ClipList | Act::ClipCard(_) | Act::ClipPin(_) | Act::ClipDel(_) => {
                 self.clip_scroll(up)
             }

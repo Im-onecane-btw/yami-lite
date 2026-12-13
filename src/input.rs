@@ -96,6 +96,7 @@ impl App {
                 }
                 self.cursor_now = None;
                 self.ptr = Some((sid, x, y));
+                self.emoji_pointer(sid, x, y);
                 let c = self
                     .zone_at(sid, x, y)
                     .map(|z| z.cur)
@@ -148,6 +149,7 @@ impl App {
                     }
                 });
                 self.ptr = Some((sid, x, y));
+                self.emoji_pointer(sid, x, y);
                 if self.press.is_some() {
                     self.on_drag(x, y);
                     return;
@@ -224,7 +226,10 @@ impl App {
                             self.close_popup();
                             self.close_menu();
                             if self.st.walls_anchored
-                                || matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard))
+                                || matches!(
+                                    self.st.modal,
+                                    Some(Modal::Launcher | Modal::Clipboard | Modal::Emoji)
+                                )
                             {
                                 self.close_modal();
                             }
@@ -532,6 +537,7 @@ impl App {
         match a {
             Act::PowerDo(i) => self.st.power_cur = *i,
             Act::LaunchRow(i) => self.launcher_hover(*i),
+            Act::EmojiCell(i) => self.emoji_hover(*i),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);
@@ -555,6 +561,7 @@ impl App {
                 Some(Modal::Walls) => self.walls_key(e),
                 Some(Modal::Launcher) => self.launcher_key(e),
                 Some(Modal::Clipboard) => self.clip_key(e),
+                Some(Modal::Emoji) => self.emoji_key(e),
                 None => {}
             },
             Some(SKind::Settings) => self.settings_key(e),

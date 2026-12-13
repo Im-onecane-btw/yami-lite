@@ -213,7 +213,7 @@ fn help_msg(y: &Sty) {
             "calculator on top of everything, type numbers right away",
         ),
         (
-            "launcher [center]",
+            "launcher [center|--emoji]",
             "лаунчер: приложения, 2+2, курсы, перевод; center — окно в центр",
             "launcher: apps, 2+2, currency, translation; center moves it back",
         ),
@@ -288,7 +288,7 @@ pub fn msg_ok(cmd: &str) -> bool {
         "launcher" => match w.next() {
             None => true,
             Some("query") => true,
-            Some("center") => w.next().is_none(),
+            Some("center") | Some("--emoji") => w.next().is_none(),
             Some("key") => w
                 .next()
                 .is_some_and(|k| matches!(k, "down" | "up" | "enter" | "shift-enter" | "esc")),
@@ -630,6 +630,7 @@ mod tests {
             "caffeine",
             "launcher",
             "launcher query 2+2",
+            "launcher --emoji",
             "launcher key down",
         ] {
             assert!(super::msg_ok(ok), "{ok}");

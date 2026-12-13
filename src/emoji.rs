@@ -1,0 +1,551 @@
+// Эмодзи-пикер (`yami-lite launcher --emoji`): сетка эмодзи с поиском, как rofimoji.
+// Окно открывается под курсором: курсор — в левом верхнем углу окна, у края экрана — в другом
+// углу (окно отражается влево и/или вверх). Выбор печатает эмодзи в поле, где стоял фокус
+// (wtype, виртуальная клавиатура), а без wtype или при его ошибке — кладёт в буфер обмена.
+//   ←/→/↑/↓ — выбор, PgUp/PgDn — страница, Enter или щелчок — вставить,
+//   Shift+Enter или правый щелчок — только скопировать, Esc — закрыть.
+// Позиция курсора: слой-ловец на весь экран получает от компоновщика вход указателя с его
+// координатами; само окно создаётся после этого (или через 150 мс — тогда по центру).
+// Набор — Unicode Emoji 16.0 (assets/emoji.tsv) без составных последовательностей: шрифтовый
+// движок шелла не собирает лигатуры, флаги и семьи через ZWJ вышли бы кусками.
+// i18n: inline pairs
+
+use crate::app::{App, Modal, SKind, State};
+use crate::font::{self, PX};
+use crate::gfx::{BoxStyle, R};
+use crate::ui::{Act, Cur, Ui};
+use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
+use std::sync::OnceLock;
+use std::time::Duration;
+use yami_launch::editor::LineEditor;
+
+const DATA: &str = include_str!("../assets/emoji.tsv");
+/// столбцов и видимых рядов сетки
+pub const COLS: usize = 9;
+const ROWS: usize = 6;
+/// клетка сетки
+const CELL: i32 = 40;
+/// поле поиска
+const HEAD: i32 = 44;
+/// строка с именем выбранного внизу
+const FOOT: i32 = 24;
+/// недавних в начале пустого запроса
+const RECENT: usize = 18;
+/// запас сверху под всплытие окна при открытии (render.rs: рамка опускается на него)
+const RISE: i32 = 12;
+
+pub struct Emo {
+    pub ch: &'static str,
+    group: &'static str,
+    name: &'static str,
+}
+
+fn all() -> &'static [Emo] {
+    static ALL: OnceLock<Vec<Emo>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        DATA.lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| {
+                let mut p = l.split('\t');
+                Some(Emo {
+                    ch: p.next()?,
+                    group: p.next()?,
+                    name: p.next()?,
+                })
+            })
+            .collect()
+    })
+}
+
+#[derive(Default)]
+pub struct Picker {
+    pub field: LineEditor,
+    /// индексы в all() по запросу
+    pub hits: Vec<usize>,
+    pub sel: usize,
+    /// первый видимый ряд
+    pub scroll: usize,
+    /// ждём координат курсора от ловца, окна ещё нет
+    pub waiting: bool,
+    /// окно уходит: ввод не принимается
+    pub leaving: bool,
+}
+
+/// размер окна (с тенью)
+pub fn size() -> (i32, i32) {
+    (
+        COLS as i32 * CELL + 16 + 6,
+        HEAD + ROWS as i32 * CELL + 12 + FOOT + 6,
+    )
+}
+
+/// где поставить окно: курсор в левом верхнем углу; не влезает вправо или вниз — окно по
+/// другую сторону курсора; на совсем маленьком экране — прижать к краю
+pub fn place(cursor: (i32, i32), win: (i32, i32), screen: (i32, i32)) -> (i32, i32) {
+    let axis = |c: i32, w: i32, s: i32| {
+        let p = if c + w <= s { c } else { c - w };
+        p.clamp(0, (s - w).max(0))
+    };
+    (
+        axis(cursor.0, win.0, screen.0),
+        axis(cursor.1, win.1, screen.1),
+    )
+}
+
+/// русская раскладка, набранная вместо английской: «ыьшду» → «smile»
+fn latin(q: &str) -> String {
+    const RU: &str = "йцукенгшщзхъфывапролджэячсмитьбю";
+    const EN: &str = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+    q.chars()
+        .map(|c| match RU.chars().position(|r| r == c) {
+            Some(i) => EN.chars().nth(i).unwrap_or(c),
+            None => c,
+        })
+        .collect()
+}
+
+/// поиск: все слова запроса — началом слов имени или группы; пусто — недавние, потом все
+pub fn search(q: &str, recent: &[String]) -> Vec<usize> {
+    let all = all();
+    let q = latin(&q.trim().to_lowercase());
+    if q.is_empty() {
+        let mut out: Vec<usize> = recent
+            .iter()
+            .filter_map(|r| all.iter().position(|e| e.ch == r))
+            .collect();
+        let rest: Vec<usize> = (0..all.len()).filter(|i| !out.contains(i)).collect();
+        out.extend(rest);
+        return out;
+    }
+    let words: Vec<&str> = q.split_whitespace().collect();
+    let mut scored: Vec<(u8, usize)> = all
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| {
+            let name = e.name.to_lowercase();
+            let group = e.group.to_lowercase();
+            // «smile» находит «smiling»: немое e на конце не мешает
+            let stem = |w: &str| -> String {
+                if w.len() >= 4 && w.ends_with('e') {
+                    w[..w.len() - 1].to_string()
+                } else {
+                    w.to_string()
+                }
+            };
+            let starts = |hay: &str, w: &str| {
+                let s = stem(w);
+                hay.split(|c: char| !c.is_alphanumeric())
+                    .any(|x| x.starts_with(&s))
+            };
+            let in_name = |w: &str| starts(&name, w) || name.contains(w);
+            let in_group = |w: &str| starts(&group, w) || group.contains(w);
+            if !words.iter().all(|w| in_name(w) || in_group(w)) {
+                return None;
+            }
+            // точное имя — первым, затем имя с начала, по словам имени, подстрокой имени;
+            // совпала только группа («smileys») — в самый конец
+            let rank = if name == q {
+                0
+            } else if name.starts_with(&q) {
+                1
+            } else if words.iter().all(|w| starts(&name, w)) {
+                2
+            } else if words.iter().all(|w| in_name(w)) {
+                3
+            } else {
+                4
+            };
+            Some((rank, i))
+        })
+        .collect();
+    scored.sort();
+    scored.into_iter().map(|(_, i)| i).collect()
+}
+
+fn recent_path() -> std::path::PathBuf {
+    yami_px::paths::state_dir().join("emoji-recent")
+}
+
+fn recent() -> Vec<String> {
+    std::fs::read_to_string(recent_path())
+        .map(|t| t.lines().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+fn remember(ch: &str) {
+    let mut r = recent();
+    r.retain(|x| x != ch);
+    r.insert(0, ch.to_string());
+    r.truncate(RECENT);
+    let _ = crate::config::write_atomic(&recent_path(), &(r.join("\n") + "\n"));
+}
+
+// ── рисование ───────────────────────────────────────────────────────────────
+
+pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) -> R {
+    let t = ui.t;
+    let p = &st.emoji;
+    let fw = w - 6;
+    let fr = R::new(0, 0, fw, size().1 - 6);
+    ui.frame(fr, false);
+
+    // поле поиска
+    ui.cv.icon(
+        "search",
+        12,
+        (HEAD - 21) / 2,
+        3,
+        if p.field.text().is_empty() {
+            t.text_faint
+        } else {
+            t.red
+        },
+    );
+    let tx = 44;
+    let inner = R::new(tx, 0, fw - tx - 12, HEAD);
+    let lh = ui.f.line(PX);
+    let ty = (HEAD - lh) / 2;
+    ui.cv.push_clip(inner);
+    let text = p.field.text();
+    let bw = ui.f.width(PX, &text[..p.field.cursor()]);
+    let shift = (bw - (inner.w - 8)).max(0);
+    if text.is_empty() {
+        ui.cv.text_in(
+            ui.f,
+            PX,
+            R::new(tx + 6, 0, inner.w - 6, HEAD),
+            &crate::tf!("эмодзи: smile, heart, cat…", "emoji: smile, heart, cat…"),
+            t.text_faint,
+        );
+    } else {
+        ui.cv.text(ui.f, PX, tx - shift, ty, text, t.text);
+    }
+    if ui.blink && !p.leaving {
+        ui.cv.fill(R::new(tx - shift + bw, ty, 2, lh), t.ember);
+    }
+    ui.cv.pop_clip();
+    ui.cv.fill(R::new(8, HEAD - 1, fw - 16, 1), t.border);
+
+    // сетка
+    let all = all();
+    let gr = R::new(8, HEAD + 6, COLS as i32 * CELL, ROWS as i32 * CELL);
+    ui.zone(gr, Act::EmojiGrid, Cur::Default);
+    let first = p.scroll * COLS;
+    for (k, &i) in p.hits.iter().skip(first).take(ROWS * COLS).enumerate() {
+        let n = first + k;
+        let c = R::new(
+            gr.x + (k % COLS) as i32 * CELL,
+            gr.y + (k / COLS) as i32 * CELL,
+            CELL,
+            CELL,
+        );
+        if n == p.sel {
+            ui.cv.pxbox(
+                R::new(c.x + 1, c.y + 1, c.w - 2, c.h - 2),
+                &BoxStyle::new(t.surface_hi, t.red),
+            );
+        }
+        ui.cv.text_center(ui.f, font::PX24, c, all[i].ch, t.text);
+        ui.zone(c, Act::EmojiCell(n), Cur::Pointer);
+    }
+    if p.hits.is_empty() {
+        ui.cv.text_center(
+            ui.f,
+            PX,
+            gr,
+            &crate::tf!("ничего не нашлось", "nothing found"),
+            t.text_faint,
+        );
+    }
+    // полоса прокрутки
+    let rows_total = p.hits.len().div_ceil(COLS);
+    if rows_total > ROWS {
+        let th = (gr.h * ROWS as i32 / rows_total as i32).max(10);
+        let y = gr.y + (gr.h - th) * p.scroll as i32 / (rows_total - ROWS) as i32;
+        ui.cv.fill(R::new(fw - 6, y, 2, th), t.text_faint);
+    }
+    // имя выбранного
+    if let Some(&i) = p.hits.get(p.sel) {
+        let fy = gr.bottom() + 6;
+        ui.cv.fill(R::new(8, fy - 1, fw - 16, 1), t.border);
+        let name = ui.f.elide(PX, all[i].name, fw - 24);
+        ui.cv
+            .text_in(ui.f, PX, R::new(12, fy, fw - 24, FOOT), &name, t.text_dim);
+    }
+    fr
+}
+
+// ── поведение ───────────────────────────────────────────────────────────────
+
+impl App {
+    /// `yami-lite launcher --emoji`: открыть под курсором; открыт — закрыть
+    pub fn emoji_toggle(&mut self) {
+        if !crate::features::LAUNCHER || self.st.locked {
+            return;
+        }
+        if self.st.modal == Some(Modal::Emoji) {
+            self.close_modal();
+            return;
+        }
+        self.close_all();
+        let p = &mut self.st.emoji;
+        *p = Picker::default();
+        p.hits = search("", &recent());
+        p.waiting = true;
+        self.st.modal = Some(Modal::Emoji);
+        let out = self.focus_out();
+        // ловец: щелчок мимо закрывает, а его вход указателя даёт место курсора
+        self.mk_catcher_on(&out, Layer::Overlay);
+        let _ = self.handle.insert_source(
+            calloop::timer::Timer::from_duration(Duration::from_millis(150)),
+            |_, _, app: &mut App| {
+                app.emoji_open_at(None);
+                calloop::timer::TimeoutAction::Drop
+            },
+        );
+    }
+
+    /// вход или движение указателя над ловцом (координаты экрана): первое — ставит окно
+    pub fn emoji_pointer(&mut self, sid: u32, x: f64, y: f64) {
+        if self.st.modal == Some(Modal::Emoji)
+            && self.st.emoji.waiting
+            && self.surf_kind(sid) == Some(SKind::Catcher)
+        {
+            self.emoji_open_at(Some((x.round() as i32, y.round() as i32)));
+        }
+    }
+
+    fn emoji_open_at(&mut self, cursor: Option<(i32, i32)>) {
+        if self.st.modal != Some(Modal::Emoji) || !self.st.emoji.waiting {
+            return;
+        }
+        self.st.emoji.waiting = false;
+        let out = self
+            .find(&SKind::Catcher)
+            .first()
+            .and_then(|id| self.surfs.get(id))
+            .map(|s| s.output.clone())
+            .unwrap_or_else(|| self.focus_out());
+        let scr = self.output_size(&out);
+        let (w, h) = size();
+        let (x, y) = match cursor {
+            // угол рамки — на курсоре. Рамка рисуется на RISE ниже верха поверхности (запас
+            // всплытия), так что поверхность ставим на RISE выше
+            Some(c) => {
+                let (x, y) = place(c, (w, h), scr);
+                (x, (y - RISE).max(0))
+            }
+            None => (((scr.0 - w) / 2).max(0), ((scr.1 - h) / 2).max(0)),
+        };
+        let id = self.mk(
+            SKind::Modal,
+            &out,
+            Layer::Overlay,
+            "yami-emoji",
+            Anchor::TOP | Anchor::LEFT,
+            // запас под всплытие при открытии, как у лаунчера
+            (w, h + RISE),
+            (y, 0, 0, x),
+            -1,
+            KeyboardInteractivity::Exclusive,
+        );
+        if let Some(s) = self.surfs.get_mut(&id) {
+            s.margin = (x, y);
+            s.applied = (x, y);
+        }
+    }
+
+    pub fn emoji_closed(&mut self) {
+        self.st.emoji = Picker::default();
+    }
+
+    fn emoji_refilter(&mut self) {
+        let p = &mut self.st.emoji;
+        p.hits = search(p.field.text(), &recent());
+        p.sel = 0;
+        p.scroll = 0;
+    }
+
+    fn emoji_move(&mut self, d: isize) {
+        let p = &mut self.st.emoji;
+        if p.hits.is_empty() {
+            return;
+        }
+        let n = p.hits.len() as isize;
+        p.sel = (p.sel as isize + d).clamp(0, n - 1) as usize;
+        let row = p.sel / COLS;
+        if row < p.scroll {
+            p.scroll = row;
+        } else if row >= p.scroll + ROWS {
+            p.scroll = row + 1 - ROWS;
+        }
+    }
+
+    pub fn emoji_scroll(&mut self, up: bool) {
+        let p = &mut self.st.emoji;
+        let max = p.hits.len().div_ceil(COLS).saturating_sub(ROWS);
+        p.scroll = if up {
+            p.scroll.saturating_sub(1)
+        } else {
+            (p.scroll + 1).min(max)
+        };
+        self.dirty(&SKind::Modal);
+    }
+
+    pub fn emoji_hover(&mut self, i: usize) {
+        if self.st.emoji.sel != i {
+            self.st.emoji.sel = i;
+            self.dirty(&SKind::Modal);
+        }
+    }
+
+    /// выбрать: окно закрыть, фокус вернётся окну под ним — туда и напечатать; не вышло — в буфер
+    pub fn emoji_pick(&mut self, i: usize, copy_only: bool) {
+        let Some(&k) = self.st.emoji.hits.get(i) else {
+            return;
+        };
+        let ch = all()[k].ch;
+        remember(ch);
+        self.st.emoji.leaving = true;
+        self.close_modal();
+        if copy_only || !crate::proc::which("wtype") {
+            self.emoji_copied(ch);
+            return;
+        }
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            // окно уходит с анимацией, клавиатура вернётся программе чуть погодя
+            std::thread::sleep(Duration::from_millis(250));
+            let ok = std::process::Command::new("wtype")
+                .arg("--")
+                .arg(ch)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            if !ok {
+                let _ = tx.send(crate::app::Msg::EmojiCopy(ch));
+            }
+        });
+    }
+
+    pub fn emoji_copied(&mut self, ch: &str) {
+        if crate::launcher::copy_text(ch) {
+            self.toast_note(
+                &format!("{ch} {}", crate::tf!("скопировано", "copied")),
+                &crate::tf!("вставь через Ctrl+V", "paste with Ctrl+V"),
+            );
+        }
+    }
+
+    pub fn emoji_key(&mut self, e: &KeyEvent) {
+        if self.st.emoji.leaving {
+            return;
+        }
+        let m = self.mods;
+        let step = match e.keysym {
+            Keysym::Left => Some(-1),
+            Keysym::Right => Some(1),
+            Keysym::Up => Some(-(COLS as isize)),
+            Keysym::Down => Some(COLS as isize),
+            Keysym::Tab => Some(1),
+            Keysym::ISO_Left_Tab => Some(-1),
+            Keysym::Page_Up => Some(-((COLS * ROWS) as isize)),
+            Keysym::Page_Down => Some((COLS * ROWS) as isize),
+            _ => None,
+        };
+        // стрелки влево-вправо в непустом поле — по сетке, а не по тексту: так быстрее выбирать
+        if let Some(d) = step {
+            self.emoji_move(d);
+            self.dirty(&SKind::Modal);
+            return;
+        }
+        match e.keysym {
+            Keysym::Escape => {
+                self.close_modal();
+                return;
+            }
+            Keysym::Return | Keysym::KP_Enter => {
+                let i = self.st.emoji.sel;
+                self.emoji_pick(i, m.shift);
+                return;
+            }
+            _ => {}
+        }
+        let q = &mut self.st.emoji.field;
+        match e.keysym {
+            Keysym::BackSpace if m.ctrl => q.delete_word_back(),
+            Keysym::BackSpace => q.backspace(),
+            Keysym::Delete => q.delete(),
+            Keysym::Home => q.home(false),
+            Keysym::End => q.end(false),
+            _ if m.ctrl => match crate::keys::latin_letter(e) {
+                Some('A') => q.select_all(),
+                Some('U') => q.delete_to_start(),
+                Some('W') => q.delete_word_back(),
+                Some('V') => {
+                    if let Some(t) = yami_px::ui::paste() {
+                        q.insert(t.trim());
+                    }
+                }
+                _ => return,
+            },
+            _ => match e.utf8.as_deref() {
+                Some(t) if !t.is_empty() && !t.chars().any(char::is_control) => q.insert(t),
+                _ => return,
+            },
+        }
+        self.emoji_refilter();
+        self.dirty(&SKind::Modal);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_is_single_glyphs() {
+        assert!(all().len() > 1300);
+        assert!(all()
+            .iter()
+            .all(|e| e.ch.chars().filter(|&c| c != '\u{fe0f}').count() == 1));
+    }
+
+    #[test]
+    fn finds_by_name_and_layout() {
+        let first = |q: &str| search(q, &[]).first().map(|&i| all()[i].ch);
+        assert_eq!(first("red heart"), Some("❤️"));
+        assert!(search("cat", &[]).iter().any(|&i| all()[i].ch == "🐱"));
+        // «ыьшду» на русской раскладке — это smile
+        assert_eq!(search("ыьшду", &[]), search("smile", &[]));
+        assert!(search("zzzqqq", &[]).is_empty());
+        // «smile» — лица с smiling в имени, а не вся группа Smileys по порядку
+        assert!(all()[search("smile", &[])[0]].name.contains("smil"));
+    }
+
+    #[test]
+    fn recent_first_when_empty() {
+        let r = search("", &["🐱".to_string(), "❤️".to_string()]);
+        assert_eq!(all()[r[0]].ch, "🐱");
+        assert_eq!(all()[r[1]].ch, "❤️");
+        assert_eq!(r.len(), all().len());
+    }
+
+    #[test]
+    fn placement_flips_at_edges() {
+        let win = (380, 400);
+        let scr = (1920, 1080);
+        // посреди экрана: курсор — левый верхний угол
+        assert_eq!(place((500, 300), win, scr), (500, 300));
+        // у правого края — окно слева от курсора (курсор в правом верхнем)
+        assert_eq!(place((1800, 300), win, scr), (1420, 300));
+        // у нижнего — выше курсора (левый нижний)
+        assert_eq!(place((500, 1000), win, scr), (500, 600));
+        // в правом нижнем углу — правый нижний угол окна под курсором
+        assert_eq!(place((1900, 1050), win, scr), (1520, 650));
+        // экран меньше окна — к краю
+        assert_eq!(place((10, 10), win, (300, 300)), (0, 0));
+    }
+}

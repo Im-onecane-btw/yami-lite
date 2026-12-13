@@ -274,6 +274,10 @@ impl App {
                         let r = crate::launcher::draw(&mut ui, st, w, h);
                         s.input = Some(vec![R::new(r.x, r.y + ui.cv.oy, r.w + 6, r.h + 6)]);
                     }
+                    Some(Modal::Emoji) => {
+                        let r = crate::emoji::draw(&mut ui, st, w, h);
+                        s.input = Some(vec![R::new(r.x, r.y + ui.cv.oy, r.w + 6, r.h + 6)]);
+                    }
                     Some(Modal::Clipboard) => {
                         let r = crate::clipboard::draw(&mut ui, st, w, h);
                         s.input = Some(vec![R::new(r.x, r.y + ui.cv.oy, r.w + 6, r.h + 6)]);

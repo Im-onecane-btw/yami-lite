@@ -26,7 +26,15 @@ impl App {
                 self.ovmedia_sync();
                 for e in evs {
                     match e {
-                        wm::Ev::KbSwitched => self.show_osd("layout"),
+                        wm::Ev::KbSwitched => {
+                            self.show_osd("layout");
+                            // метка раскладки на экране блокировки
+                            if self.st.locked {
+                                for l in self.lock_surfs.iter_mut() {
+                                    l.dirty = true;
+                                }
+                            }
+                        }
                         wm::Ev::NewWindow(id) => self.on_new_window(id),
                         wm::Ev::Changed => {}
                     }
@@ -205,6 +213,7 @@ impl App {
             Msg::DeskPlaced(names, at, err) => self.desk_placed(names, at, err),
             Msg::DeskInfo(s) => self.desk_info(s),
             Msg::Caffeine(gen, fd) => self.caffeine_ready(gen, fd),
+            Msg::EmojiCopy(ch) => self.emoji_copied(ch),
             Msg::PrepareSleep => self.prepare_sleep(),
             Msg::HidePicked(app) => self.hide_toggle(app),
             Msg::IconsRecolored => {
