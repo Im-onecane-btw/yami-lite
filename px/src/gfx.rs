@@ -372,6 +372,9 @@ impl<'a> Canvas<'a> {
     /// clear только в прямоугольнике (координаты буфера): цвет как есть, без смешивания
     pub fn clear_rect(&mut self, r: R, c: C) {
         let r = r.inter(&R::new(0, 0, self.w, self.h));
+        if r.empty() {
+            return;
+        }
         let (v, w) = (c.premul(), self.w as usize);
         for y in r.y..r.y + r.h {
             let row = y as usize * w;
@@ -1653,6 +1656,13 @@ impl RoundBox {
 #[cfg(test)]
 mod rounded_tests {
     use super::*;
+
+    #[test]
+    fn clearing_a_rectangle_beyond_the_last_row_is_a_noop() {
+        let mut buf = [0; 16];
+        Canvas::new(&mut buf, 4, 4).clear_rect(R::new(10, 3, 2, 3), C::hex(1));
+        assert_eq!(buf, [0; 16]);
+    }
 
     #[test]
     fn blur_stays_inside_round_panel() {

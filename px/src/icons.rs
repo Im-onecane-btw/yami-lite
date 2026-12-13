@@ -13,7 +13,13 @@ struct ThemeDir {
     theme: u16,
 }
 
+struct FileIcon {
+    modified: std::time::SystemTime,
+    image: Option<std::rc::Rc<Img>>,
+}
+
 pub struct Icons {
+    files: HashMap<(PathBuf, i32), FileIcon>,
     dirs: Vec<ThemeDir>,
     found: HashMap<(String, i32), Option<PathBuf>>,
     imgs: HashMap<(String, i32), Option<std::rc::Rc<Img>>>,
@@ -114,6 +120,7 @@ pub fn system_theme() -> String {
 impl Icons {
     pub fn new(theme: &str) -> Icons {
         let mut ic = Icons {
+            files: HashMap::new(),
             dirs: vec![],
             found: HashMap::new(),
             imgs: HashMap::new(),
@@ -287,13 +294,21 @@ impl Icons {
     /// не читать и не декодировать его на каждой перерисовке бара
     pub fn file(&mut self, p: &Path, size: i32) -> Option<std::rc::Rc<Img>> {
         let at = std::fs::metadata(p).ok()?.modified().ok()?;
-        let key = (format!("\u{1}{}\u{1}{at:?}", p.display()), size);
-        if let Some(i) = self.imgs.get(&key) {
-            return i.clone();
+        // Обновляем запись по месту: мигающий значок трея может менять
+        // файл каждую секунду. Не хранить отдельную картинку на каждый mtime.
+        let key = (p.to_path_buf(), size);
+        if let Some(i) = self.files.get(&key).filter(|i| i.modified == at) {
+            return i.image.clone();
         }
-        let img = load_file(p, size).map(std::rc::Rc::new);
-        self.imgs.insert(key, img.clone());
-        img
+        let image = load_file(p, size).map(std::rc::Rc::new);
+        self.files.insert(
+            key,
+            FileIcon {
+                modified: at,
+                image: image.clone(),
+            },
+        );
+        image
     }
 
     /// вид значков программ: тона палитры (ramp), пиксельные ли (iconPixel), в тонах палитры ли (iconTint)
@@ -487,6 +502,8 @@ impl Icons {
     }
 
     pub fn drop_cache(&mut self) {
+        self.files.clear();
+        self.pixeled.clear();
         self.imgs.clear();
         self.found.clear();
     }
@@ -1191,6 +1208,21 @@ pub fn uri_path(u: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tray_file_replaces_previous_version() {
+        let mut icons = super::Icons::new("hicolor");
+        let path = std::path::Path::new("../assets/yami-lite.svg");
+        let first = icons.file(path, 16).unwrap();
+        let key = (path.to_path_buf(), 16);
+        icons.files.get_mut(&key).unwrap().modified = std::time::UNIX_EPOCH;
+        let next = icons.file(path, 16).unwrap();
+        assert!(!std::rc::Rc::ptr_eq(&first, &next));
+        assert!(std::rc::Rc::ptr_eq(&next, &icons.file(path, 16).unwrap()));
+        assert_eq!(icons.files.len(), 1);
+        icons.drop_cache();
+        assert!(icons.files.is_empty());
+    }
+
     /// PNG внутри SVG (так сделан значок Rio): без raster-images у resvg — пустой квадрат
     #[test]
     fn svg_with_embedded_png() {
