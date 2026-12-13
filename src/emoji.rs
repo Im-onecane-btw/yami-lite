@@ -39,6 +39,10 @@ pub struct Emo {
     pub ch: &'static str,
     group: &'static str,
     name: &'static str,
+    /// имя по-русски (CLDR), может быть пустым
+    ru: &'static str,
+    /// ключевые слова CLDR на английском и русском, через ;
+    keys: &'static str,
 }
 
 fn all() -> &'static [Emo] {
@@ -52,6 +56,8 @@ fn all() -> &'static [Emo] {
                     ch: p.next()?,
                     group: p.next()?,
                     name: p.next()?,
+                    ru: p.next().unwrap_or(""),
+                    keys: p.next().unwrap_or(""),
                 })
             })
             .collect()
@@ -105,10 +111,52 @@ fn latin(q: &str) -> String {
         .collect()
 }
 
-/// поиск: все слова запроса — началом слов имени или группы; пусто — недавние, потом все
+/// насколько эмодзи подходит под слова запроса (меньше — лучше), None — не подходит.
+/// Каждое слово ищется где угодно: в начале, середине или конце имени, русского имени,
+/// ключевых слов и группы
+fn rank(e: &Emo, q: &str, words: &[&str]) -> Option<u8> {
+    let name = e.name.to_lowercase();
+    let ru = e.ru;
+    let keys = e.keys;
+    let group = e.group.to_lowercase();
+    let word_start = |hay: &str, w: &str| {
+        hay.split(|c: char| !c.is_alphanumeric())
+            .any(|x| x.starts_with(w))
+    };
+    let named = |w: &str| name.contains(w) || ru.contains(w);
+    let keyed = |w: &str| named(w) || keys.contains(w);
+    if !words.iter().all(|w| keyed(w) || group.contains(w)) {
+        return None;
+    }
+    Some(
+        if name == q || ru == q || keys.split(';').any(|k| k == q) {
+            // имя или ключевое слово целиком: «cat», «кот», «love»
+            0
+        } else if name.starts_with(q) || ru.starts_with(q) {
+            1
+        } else if words
+            .iter()
+            .all(|w| word_start(&name, w) || word_start(ru, w))
+        {
+            2
+        } else if words.iter().all(|w| named(w)) {
+            3
+        } else if words.iter().all(|w| keys.split(';').any(|k| word_start(k, w))) {
+            4
+        } else if words.iter().all(|w| keyed(w)) {
+            5
+        } else {
+            // совпала только группа («smileys»)
+            6
+        },
+    )
+}
+
+/// поиск по имени, русскому имени и ключевым словам; набранное не в той раскладке тоже
+/// находится. Пусто — недавние, потом все
 pub fn search(q: &str, recent: &[String]) -> Vec<usize> {
     let all = all();
-    let q = latin(&q.trim().to_lowercase());
+    let q = q.trim().to_lowercase();
     if q.is_empty() {
         let mut out: Vec<usize> = recent
             .iter()
@@ -118,45 +166,21 @@ pub fn search(q: &str, recent: &[String]) -> Vec<usize> {
         out.extend(rest);
         return out;
     }
+    // как набрано и как было бы в английской раскладке («ыьшду» → «smile»)
+    let alt = latin(&q);
     let words: Vec<&str> = q.split_whitespace().collect();
+    let alt_words: Vec<&str> = alt.split_whitespace().collect();
     let mut scored: Vec<(u8, usize)> = all
         .iter()
         .enumerate()
         .filter_map(|(i, e)| {
-            let name = e.name.to_lowercase();
-            let group = e.group.to_lowercase();
-            // «smile» находит «smiling»: немое e на конце не мешает
-            let stem = |w: &str| -> String {
-                if w.len() >= 4 && w.ends_with('e') {
-                    w[..w.len() - 1].to_string()
-                } else {
-                    w.to_string()
-                }
-            };
-            let starts = |hay: &str, w: &str| {
-                let s = stem(w);
-                hay.split(|c: char| !c.is_alphanumeric())
-                    .any(|x| x.starts_with(&s))
-            };
-            let in_name = |w: &str| starts(&name, w) || name.contains(w);
-            let in_group = |w: &str| starts(&group, w) || group.contains(w);
-            if !words.iter().all(|w| in_name(w) || in_group(w)) {
-                return None;
-            }
-            // точное имя — первым, затем имя с начала, по словам имени, подстрокой имени;
-            // совпала только группа («smileys») — в самый конец
-            let rank = if name == q {
-                0
-            } else if name.starts_with(&q) {
-                1
-            } else if words.iter().all(|w| starts(&name, w)) {
-                2
-            } else if words.iter().all(|w| in_name(w)) {
-                3
-            } else {
-                4
-            };
-            Some((rank, i))
+            let a = rank(e, &q, &words);
+            let b = (alt != q)
+                .then(|| rank(e, &alt, &alt_words))
+                .flatten()
+                // своя раскладка важнее угаданной
+                .map(|r| r + 1);
+            a.into_iter().chain(b).min().map(|r| (r, i))
         })
         .collect();
     scored.sort();
@@ -269,7 +293,12 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) -> R {
     if let Some(&i) = p.hits.get(p.sel) {
         let fy = gr.bottom() + 6;
         ui.cv.fill(R::new(8, fy - 1, fw - 16, 1), t.border);
-        let name = ui.f.elide(PX, all[i].name, fw - 24);
+        let full = if all[i].ru.is_empty() {
+            all[i].name.to_string()
+        } else {
+            format!("{} · {}", all[i].name, all[i].ru)
+        };
+        let name = ui.f.elide(PX, &full, fw - 24);
         ui.cv
             .text_in(ui.f, PX, R::new(12, fy, fw - 24, FOOT), &name, t.text_dim);
     }
@@ -522,7 +551,18 @@ mod tests {
         assert_eq!(search("ыьшду", &[]), search("smile", &[]));
         assert!(search("zzzqqq", &[]).is_empty());
         // «smile» — лица с smiling в имени, а не вся группа Smileys по порядку
-        assert!(all()[search("smile", &[])[0]].name.contains("smil"));
+        let top = &all()[search("smile", &[])[0]];
+        assert!(top.name.contains("smil") || top.keys.split(';').any(|k| k == "smile"));
+        let has = |q: &str, ch: &str| search(q, &[]).iter().any(|&i| all()[i].ch == ch);
+        // по-русски и по ассоциациям
+        assert!(has("кот", "🐱"));
+        assert!(has("любовь", "❤️"));
+        assert!(has("love", "❤️"));
+        assert!(has("kitty", "🐱"));
+        // с середины и с конца слова
+        assert!(has("itte", "🐱"));
+        assert!(has("ерд", "❤️"));
+        assert!(has("eart", "❤️"));
     }
 
     #[test]
