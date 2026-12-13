@@ -137,6 +137,13 @@ case "${1:-}" in
         cat >"$nest/niri.kdl" <<EOF
 hotkey-overlay { skip-at-startup; }
 prefer-no-csd
+input {
+    keyboard {
+        xkb {
+            layout "us,ru"
+        }
+    }
+}
 screenshot-path null
 spawn-at-startup "sh" "-c" "echo \$\$ >'$nest/shell.pid'; RUST_BACKTRACE=1 exec '$bin' >>'$nest/shell.log' 2>&1"
 binds {

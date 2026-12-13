@@ -59,6 +59,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     ui.text_center(PX, R::new(fx, fy + 48, fw, 20), &status, sc);
     ui.zone(R::new(0, 0, w, h), Act::Block, Cur::Default);
     ui.zone(fr, Act::LockField, Cur::Text);
+    // раскладка: при блокировке — английская, но пароль бывает и русским. Хоткеи компоновщика
+    // под замком не работают — метка щелчком и Alt+Shift / Ctrl+Shift / Super+Space
+    if st.wm.kb_names.len() > 1 {
+        let label = st.wm.kb_short();
+        let lw = ui.f.width(PX, &label) + 16;
+        let kr = R::new(fr.right() - lw, fy - 30, lw, 22);
+        ui.cv.pxbox(kr, &BoxStyle::new(t.glass_panel(), t.border));
+        ui.text_center(PX, kr, &label, t.text);
+        ui.zone(kr, Act::Kb, Cur::Pointer);
+    }
     let mut y = fy + 84;
     if !st.media.title.is_empty() {
         player(ui, st, R::new(fx, y, fw, 64));
@@ -191,6 +201,17 @@ fn notes(ui: &mut Ui, st: &State, r: R) {
     }
 }
 
+/// смена раскладки под замком: Super+Space, Alt+Shift, Ctrl+Shift (вторая клавиша при зажатой первой)
+fn lock_layout_combo(k: Keysym, m: &smithay_client_toolkit::seat::keyboard::Modifiers) -> bool {
+    let shift = matches!(k, Keysym::Shift_L | Keysym::Shift_R);
+    let alt = matches!(k, Keysym::Alt_L | Keysym::Alt_R);
+    let ctrl = matches!(k, Keysym::Control_L | Keysym::Control_R);
+    (k == Keysym::space && m.logo)
+        || (shift && (m.alt || m.ctrl))
+        || (alt && m.shift)
+        || (ctrl && m.shift)
+}
+
 impl App {
     pub fn lock_key(&mut self, e: &KeyEvent) {
         if self.st.lock_status == "проверяю…" {
@@ -211,6 +232,9 @@ impl App {
                 });
             }
             Keysym::Escape => self.st.lock_field.clear(),
+            _ if lock_layout_combo(e.keysym, &self.mods) => {
+                self.st.wm.kb(crate::wm::Kb::Next);
+            }
             _ => {
                 let mods = self.mods;
                 App::edit_field(&mut self.st.lock_field, e, &mods);
