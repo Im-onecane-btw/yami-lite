@@ -211,6 +211,10 @@ pub fn drop_spec(st: &State, key: &str) -> Option<(Opts, String)> {
         v
     };
     Some(match key {
+        "launcher.view.style" => (
+            tr_list(&[("list", "список"), ("grid", "сетка")]),
+            get_str(s, "view.style", "list"),
+        ),
         "launcher.view.place" => (
             tr_list(&[
                 ("free", "где оставил"),
@@ -278,6 +282,7 @@ pub fn drop_spec(st: &State, key: &str) -> Option<(Opts, String)> {
 pub fn drop_pick(s: &mut crate::config::Settings, key: &str, v: &str) {
     let num = || v.parse::<i64>().ok().map(|n| json!(n));
     match key {
+        "launcher.view.style" => set(s, "view.style", Some(json!(v))),
         "launcher.view.place" => set(s, "view.place", Some(json!(v))),
         "launcher.convert.yen_symbol" => set(s, "convert.yen_symbol", Some(json!(v))),
         "launcher.convert.refresh_minutes" => set(s, "convert.refresh_minutes", num()),
@@ -592,6 +597,21 @@ fn general(ui: &mut Ui, st: &State, b: R) {
         "строк без прокрутки",
         v.rows.to_string(),
         "view.rows",
+    );
+    y += 34;
+    opt_btn(
+        ui,
+        R::new(lx, y, half, 26),
+        "приложения",
+        if v.grid { "сетка" } else { "список" },
+        Act::Drop("launcher.view.style"),
+    );
+    ui.toggle(
+        R::new(rx, y, half, 26),
+        "описания приложений",
+        "",
+        v.descriptions,
+        Act::LaunchOpt("view", "descriptions"),
     );
     y += 34;
     let place = drop_spec(st, "launcher.view.place")

@@ -30,6 +30,15 @@ impl App {
                 Some(addr) if *yes => self.news_go(addr, true),
                 _ => {}
             },
+            Act::SGame(id) => {
+                if s.game_desktops.contains(id) {
+                    s.game_desktops.retain(|k| k != id);
+                } else {
+                    s.game_desktops.push(id.clone());
+                }
+                self.st.field_focus = None;
+                self.game_sync();
+            }
             Act::SWallPick(i) => self.wall_pick(*i),
             Act::SPreset(i) => {
                 s.palette = PRESETS[*i].id.into();
@@ -113,6 +122,7 @@ impl App {
                     "clock_seconds" => s.clock_seconds = !s.clock_seconds,
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
+                    "bat_time" => s.bat_time = !s.bat_time,
                     "jobs_notify" => s.jobs_notify = !s.jobs_notify,
                     "jobs_pkg" => s.jobs_pkg = !s.jobs_pkg,
                     "jobs_build" => s.jobs_build = !s.jobs_build,
@@ -307,7 +317,7 @@ impl App {
                     let p = self.st.game_field.text.trim().to_string();
                     self.st.set.game_apps = p;
                     self.st.field_focus = None;
-                    self.settings_changed();
+                    self.game_sync();
                 }
                 "do_lock" => {
                     self.close_modal();

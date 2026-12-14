@@ -109,6 +109,10 @@ impl crate::app::App {
         match cmd.trim() {
             "night" => self.night_toggle(),
             "caffeine" => self.toggle_caffeine(),
+            c @ ("touchpad on" | "touchpad off") => {
+                self.st.touchpad_on = c == "touchpad on";
+                self.show_osd("touchpad");
+            }
             "power" => self.toggle_modal(Modal::Power),
             "launcher" => self.launcher_toggle(),
             // скриншот: snap [area|window|screen] [--delay N]; открыт — закрыть

@@ -76,6 +76,7 @@ mod power;
 mod prefs;
 mod privacy;
 mod proc;
+mod profiles;
 mod re;
 mod recolor;
 mod render;

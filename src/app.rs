@@ -190,6 +190,7 @@ pub enum Msg {
     Pam(bool),
     /// яркость и лампочки клавиатуры (leds.rs)
     Leds(crate::leds::Leds),
+    Profiles(Option<crate::profiles::Profiles>, bool),
     /// кто держит камеру (camera.rs)
     Camera(Vec<String>),
     /// Wallhaven: страница найденного (номер запроса), миниатюра, скачанная и поставленная картинка
@@ -348,6 +349,7 @@ pub struct State {
     pub notifs: notif::Notifs,
     pub osd: Option<(&'static str, Instant)>,
     pub leds: crate::leds::Leds,
+    pub touchpad_on: bool,
     pub camera: Vec<String>,
     /// ползунок панели управления тянут: до этого времени на экране — его значение (ответ системы
     /// приходит позже и со старым), и OSD громкости и яркости молчит
@@ -420,6 +422,8 @@ pub struct State {
     pub notes: HashMap<u32, crate::notes::Note>,
     /// о низком заряде уже сказали: 1 — на 10%, 2 — на 5%; сбрасывается на зарядке
     pub bat_warn: u8,
+    pub profiles: Option<crate::profiles::Profiles>,
+    pub profiles_busy: bool,
     pub tray: Vec<dbus::TrayItem>,
     pub locked: bool,
     /// раскладка до блокировки: на экране пароля включается английская, после — эта
@@ -705,6 +709,7 @@ impl State {
             walls_anchored: false,
             notifs: notif::Notifs::default(),
             osd: None,
+            touchpad_on: true,
             leds: Default::default(),
             camera: vec![],
             ctl_hold: None,
@@ -750,6 +755,8 @@ impl State {
             timer_wheel_at: HashMap::new(),
             notes: HashMap::new(),
             bat_warn: 0,
+            profiles: None,
+            profiles_busy: false,
             tray: vec![],
             locked: false,
             lock_kb: None,

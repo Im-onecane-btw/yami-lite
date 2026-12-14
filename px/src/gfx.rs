@@ -113,6 +113,16 @@ pub struct Img {
     pub px: Vec<u32>,
 }
 
+impl Img {
+    fn valid(&self) -> bool {
+        self.w > 0
+            && self.h > 0
+            && (self.w as usize)
+                .checked_mul(self.h as usize)
+                .is_some_and(|n| n <= self.px.len())
+    }
+}
+
 pub struct Canvas<'a> {
     pub buf: &'a mut [u32],
     pub w: i32,
@@ -787,20 +797,30 @@ impl<'a> Canvas<'a> {
 
     pub fn image(&mut self, img: &Img, x: i32, y: i32, k: f32) {
         let k = k * self.opacity;
-        for j in 0..img.h {
-            for i in 0..img.w {
-                let p = img.px[(j * img.w + i) as usize];
-                if p >> 24 == 0 {
-                    continue;
+        if !img.valid() || k <= 0.0 {
+            return;
+        }
+        let (x, y) = (x + self.ox, y + self.oy);
+        let d = self.clip.inter(&R::new(x, y, img.w, img.h));
+        if d.empty() {
+            return;
+        }
+        for row in d.y..d.bottom() {
+            let from = (row - y) as usize * img.w as usize + (d.x - x) as usize;
+            let to = row as usize * self.w as usize + d.x as usize;
+            for (i, &p) in img.px[from..from + d.w as usize].iter().enumerate() {
+                if p >> 24 != 0 {
+                    self.blend_at(to + i, if k >= 1.0 { p } else { scale_premul(p, k) });
                 }
-                let p = if k >= 1.0 { p } else { scale_premul(p, k) };
-                self.put(x + i, y + j, p);
             }
         }
     }
 
     /// непрозрачная картинка 1:1 — построчным копированием (замороженный экран)
     pub fn blit(&mut self, img: &Img, x: i32, y: i32) {
+        if !img.valid() {
+            return;
+        }
         let x = x + self.ox;
         let y = y + self.oy;
         let c = self.clip.inter(&R::new(x, y, img.w, img.h));
@@ -826,44 +846,55 @@ impl<'a> Canvas<'a> {
     /// своей площади (точный box-фильтр, края — долей покрытия). Растущий и плывущий значок дока
     /// меняется на доли пикселя за кадр, а не ступенями по целому — без дрожи при 60 fps
     pub fn image_smooth_at(&mut self, img: &Img, x: f32, y: f32, w: f32, h: f32, k: f32) {
-        if img.w == 0 || img.h == 0 || w < 0.5 || h < 0.5 {
+        let k = k * self.opacity;
+        if !img.valid() || k <= 0.0 || w < 0.5 || h < 0.5 {
             return;
         }
-        let k = k * self.opacity;
         let (sx, sy) = (img.w as f32 / w, img.h as f32 / h);
-        // строки и столбцы исходника, которые покрывает пиксель холста: [доля, индекс] по оси
-        fn spans(d0: i32, d1: i32, o: f32, s: f32, n: i32) -> Vec<(i32, Vec<(i32, f32)>)> {
-            let mut out = Vec::with_capacity((d1 - d0).max(0) as usize);
-            for d in d0..d1 {
-                let a = ((d as f32 - o) * s).max(0.0);
-                let b = ((d as f32 + 1.0 - o) * s).min(n as f32);
-                if b <= a {
-                    continue;
-                }
-                let mut v = vec![];
-                let mut i = a.floor() as i32;
-                while (i as f32) < b && i < n {
-                    let wgt = (b.min(i as f32 + 1.0) - a.max(i as f32)).max(0.0);
-                    if wgt > 0.0 {
-                        v.push((i, wgt));
-                    }
-                    i += 1;
-                }
-                out.push((d, v));
-            }
-            out
+        // Один массив весов на ось вместо выделения памяти на каждый
+        // столбец и каждую строку каждого значка в кадре дока.
+        struct Spans {
+            ranges: Vec<std::ops::Range<usize>>,
+            weights: Vec<(usize, f32)>,
         }
-        let cols = spans(x.floor() as i32, (x + w).ceil() as i32, x, sx, img.w);
-        let rows = spans(y.floor() as i32, (y + h).ceil() as i32, y, sy, img.h);
+        fn spans(d0: i32, d1: i32, o: f32, scale: f32, n: i32) -> Spans {
+            let len = (d1 - d0) as usize;
+            let mut ranges = Vec::with_capacity(len);
+            let mut weights = Vec::with_capacity(len + n as usize);
+            for d in d0..d1 {
+                let a = ((d as f32 - o) * scale).max(0.0);
+                let b = ((d as f32 + 1.0 - o) * scale).min(n as f32);
+                let start = weights.len();
+                for i in a.floor() as i32..(b.ceil() as i32).min(n) {
+                    let weight = b.min(i as f32 + 1.0) - a.max(i as f32);
+                    if weight > 0.0 {
+                        weights.push((i as usize, weight));
+                    }
+                }
+                ranges.push(start..weights.len());
+            }
+            Spans { ranges, weights }
+        }
+        let x0 = (x.floor() as i32).max(self.clip.x - self.ox);
+        let x1 = ((x + w).ceil() as i32).min(self.clip.right() - self.ox);
+        let y0 = (y.floor() as i32).max(self.clip.y - self.oy);
+        let y1 = ((y + h).ceil() as i32).min(self.clip.bottom() - self.oy);
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let cols = spans(x0, x1, x, sx, img.w);
+        let rows = spans(y0, y1, y, sy, img.h);
         // площадь пикселя холста в пикселях исходника: недобор — прозрачный край
         let area = sx * sy;
-        for (dy, rv) in &rows {
-            for (dx, cv) in &cols {
+        for (dy, rv) in rows.ranges.iter().enumerate() {
+            let dst = ((y0 + self.oy) as usize + dy) * self.w as usize + (x0 + self.ox) as usize;
+            for (dx, cv) in cols.ranges.iter().enumerate() {
                 let mut s = [0.0f32; 4];
-                for &(iy, wy) in rv {
-                    let row = (iy * img.w) as usize;
-                    for &(ix, wx) in cv {
-                        let p = img.px[row + ix as usize];
+                let xs = &cols.weights[cv.clone()];
+                for &(iy, wy) in &rows.weights[rv.clone()] {
+                    let row = iy * img.w as usize;
+                    for &(ix, wx) in xs {
+                        let p = img.px[row + ix];
                         if p == 0 {
                             continue;
                         }
@@ -881,27 +912,37 @@ impl<'a> Canvas<'a> {
                 let c = |v: f32| (v.round() as u32).min(255);
                 let p = c(s[0]) << 24 | c(s[1]) << 16 | c(s[2]) << 8 | c(s[3]);
                 let p = if k >= 1.0 { p } else { scale_premul(p, k) };
-                self.put(*dx, *dy, p);
+                self.blend_at(dst + dx, p);
             }
         }
     }
 
     /// картинка, растянутая без сглаживания в прямоугольник (обои, обложки)
     pub fn image_scaled(&mut self, img: &Img, r: R, k: f32) {
-        if img.w == 0 || img.h == 0 || r.empty() {
-            return;
+        if img.w == r.w && img.h == r.h {
+            return self.image(img, r.x, r.y, k);
         }
         let k = k * self.opacity;
-        for j in 0..r.h {
-            let sy = (j as i64 * img.h as i64 / r.h as i64) as i32;
-            for i in 0..r.w {
-                let sx = (i as i64 * img.w as i64 / r.w as i64) as i32;
-                let p = img.px[(sy * img.w + sx) as usize];
-                if p >> 24 == 0 {
-                    continue;
+        if !img.valid() || r.empty() || k <= 0.0 {
+            return;
+        }
+        let o = R::new(r.x + self.ox, r.y + self.oy, r.w, r.h);
+        let d = o.inter(&self.clip);
+        if d.empty() {
+            return;
+        }
+        let xs: Vec<_> = (d.x..d.right())
+            .map(|x| ((x - o.x) as i64 * img.w as i64 / r.w as i64) as usize)
+            .collect();
+        for y in d.y..d.bottom() {
+            let sy = ((y - o.y) as i64 * img.h as i64 / r.h as i64) as usize;
+            let row = sy * img.w as usize;
+            let to = y as usize * self.w as usize + d.x as usize;
+            for (i, &sx) in xs.iter().enumerate() {
+                let p = img.px[row + sx];
+                if p >> 24 != 0 {
+                    self.blend_at(to + i, if k >= 1.0 { p } else { scale_premul(p, k) });
                 }
-                let p = if k >= 1.0 { p } else { scale_premul(p, k) };
-                self.put(r.x + i, r.y + j, p);
             }
         }
     }
@@ -910,11 +951,7 @@ impl<'a> Canvas<'a> {
     /// строка картинки пересчитывается один раз, её повтор — копия готовой строки, при равной
     /// ширине — копия строки целиком. На 1080p это ~1 мс против ~10 у image_scaled
     pub fn image_fast(&mut self, img: &Img, r: R) {
-        if img.w <= 0
-            || img.h <= 0
-            || r.empty()
-            || img.px.len() < (img.w as usize) * (img.h as usize)
-        {
+        if !img.valid() || r.empty() {
             return;
         }
         let o = R::new(r.x + self.ox, r.y + self.oy, r.w, r.h);
@@ -1667,6 +1704,39 @@ impl RoundBox {
 #[cfg(test)]
 mod rounded_tests {
     use super::*;
+
+    #[test]
+    fn images_respect_clip_offset_and_short_buffers() {
+        let mut img = Img {
+            w: 3,
+            h: 2,
+            px: vec![],
+        };
+        let mut buf = [0; 20];
+        let mut cv = Canvas::new(&mut buf, 5, 4);
+        cv.ox = 1;
+        cv.oy = -1;
+        cv.push_clip(R::new(1, 2, 2, 1));
+        let dest = R::new(0, 0, 6, 4);
+        cv.image(&img, 0, 2, 1.0);
+        cv.blit(&img, 0, 2);
+        cv.image_scaled(&img, dest, 1.0);
+        cv.image_smooth(&img, dest, 1.0);
+        assert_eq!(cv.buf, &[0; 20]);
+        img.px = (1..=6).map(|v| 0xff000000 | v).collect();
+        for smooth in [false, true] {
+            cv.buf.fill(0);
+            if smooth {
+                cv.image_smooth(&img, dest, 1.0);
+            } else {
+                cv.image_scaled(&img, dest, 1.0);
+            }
+            assert_eq!(&cv.buf[7..9], &img.px[3..5]);
+            assert_eq!(cv.buf.iter().filter(|&&p| p != 0).count(), 2);
+        }
+        cv.image_scaled(&img, R::new(0, 2, 3, 2), 1.0);
+        assert_eq!(&cv.buf[7..9], &img.px[1..3]);
+    }
 
     #[test]
     fn clearing_a_rectangle_beyond_the_last_row_is_a_noop() {

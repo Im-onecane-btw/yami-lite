@@ -276,6 +276,8 @@ pub struct Settings {
     pub bat_hide_full: bool,
     /// последний релиз, который открыли во вкладке «новое» (news.rs): другой — точка дышит
     pub news_seen: String,
+    /// модуль bat показывает оставшееся время (1ч20м) вместо процентов, когда оно известно
+    pub bat_time: bool,
     /// чужие программы в цветах палитры (recolor::APPS; настройки → цвет → программы); по умолчанию
     /// ни одной: выключенную шелл не трогает
     pub theme_apps: Vec<String>,
@@ -501,6 +503,8 @@ pub struct Settings {
     pub night_off_h: i32,
     /// свои app-id игр: через запятую, `name*` — по началу
     pub game_apps: String,
+    /// Выбранные .desktop без расширения, отдельно от ручных шаблонов.
+    pub game_desktops: Vec<String>,
 
     // службы (agents.rs): что из D-Bus делает сам шелл; выключенное отдаётся другим программам
     /// сервер уведомлений org.freedesktop.Notifications
@@ -732,6 +736,7 @@ impl Default for Settings {
             tray_pinned: vec![],
             bat_hide_full: false,
             news_seen: String::new(),
+            bat_time: false,
             theme_apps: vec![],
             clock_seconds: false,
             clock_date: true,
@@ -891,6 +896,7 @@ impl Default for Settings {
             night_on_h: 20,
             night_off_h: 7,
             game_apps: String::new(),
+            game_desktops: Vec::new(),
             agent_notif: true,
             agent_tray: true,
             notif_max: 4,

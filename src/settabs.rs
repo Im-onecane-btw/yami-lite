@@ -1122,7 +1122,7 @@ pub(crate) fn tab_osd(ui: &mut Ui, st: &State, b: R) {
         );
         ui.toggle(r, name, "", on, Act::SOsd(k));
     }
-    y += 70;
+    y += crate::notif::OSD_KINDS.len().div_ceil(3) as i32 * 32 + 6;
     y = title(ui, b.x, y, b.w, "как");
     ui.slider(
         R::new(lx, y, half, 40),

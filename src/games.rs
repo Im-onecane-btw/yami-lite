@@ -8,24 +8,28 @@ use crate::settings::title;
 use crate::ui::{Act, Ui};
 
 /// свои app-id из настроек: через запятую или пробел; `osu!` — точно, `minecraft*` — начало
-fn user_ids(s: &str) -> Vec<String> {
-    s.split([',', ' '])
-        .map(|x| x.trim())
-        .filter(|x| !x.is_empty())
-        .map(String::from)
-        .collect()
-}
-
-/// это игра? (по app-id)
-pub fn is_game(set: &crate::config::Settings, app_id: &str) -> bool {
+fn is_game(set: &crate::config::Settings, apps: &[crate::icons::App], app_id: &str) -> bool {
+    if app_id.is_empty() {
+        return false;
+    }
     app_id.starts_with("steam_app_")
         || app_id == "gamescope"
-        || user_ids(&set.game_apps)
-            .iter()
-            .any(|u| match u.strip_suffix('*') {
-                Some(p) => app_id.starts_with(p),
-                None => app_id == u,
+        || set
+            .game_apps
+            .split([',', ' '])
+            .map(str::trim)
+            .any(|id| match id.strip_suffix('*') {
+                Some(prefix) => app_id.starts_with(prefix),
+                None => app_id == id,
             })
+        || set
+            .game_desktops
+            .iter()
+            .any(|id| id.eq_ignore_ascii_case(app_id))
+        || (!set.game_desktops.is_empty()
+            && apps.iter().any(|a| {
+                a.wm_class.eq_ignore_ascii_case(app_id) && set.game_desktops.contains(&a.id)
+            }))
 }
 
 /// игровой режим шелла
@@ -34,6 +38,7 @@ pub struct GameMode {
     /// сейчас в фокусе игра / окно на весь экран
     pub game: bool,
     pub fullscreen: bool,
+    pub search: crate::ui::Field,
 }
 
 impl App {
@@ -47,7 +52,7 @@ impl App {
                         .unwrap_or_default();
                 let (ow, oh) = self.output_size(&out);
                 let full = w.layout.size.0 >= ow as f64 && w.layout.size.1 >= oh as f64;
-                (is_game(&self.st.set, &w.app_id), full)
+                (is_game(&self.st.set, &self.st.apps, &w.app_id), full)
             }
             None => (false, false),
         };
@@ -111,4 +116,97 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         ),
         t.text_faint,
     );
+
+    y = title(ui, b.x, y + 30, b.w, "выбрать из приложений");
+    ui.field(
+        R::new(b.x, y, b.w, 26),
+        &st.game.search,
+        "название, .desktop или класс окна",
+        st.field_focus == Some("game_search"),
+        false,
+        Act::SField("game_search"),
+    );
+    y += 34;
+    let q = st.game.search.text.trim().to_lowercase();
+    let matches = |v: &str| q.is_empty() || v.to_lowercase().contains(&q);
+    let top = y;
+    let clip = ui.cv.clip_rect();
+    for app in &st.apps {
+        if !matches(&app.name)
+            && !matches(&app.wm_class)
+            && !matches(&app.id)
+            && !(q.contains('.') && matches(&format!("{}.desktop", app.id)))
+        {
+            continue;
+        }
+        let row = R::new(b.x, y, b.w, 42);
+        y += 44;
+        // Не загружаем значки и не создаём зоны для строк за краем окна.
+        if row.bottom() <= clip.y || row.y >= clip.bottom() {
+            continue;
+        }
+        let hint = if app.wm_class.is_empty() || app.wm_class == app.id {
+            format!("{}.desktop", app.id)
+        } else {
+            format!("{}.desktop · {}", app.id, app.wm_class)
+        };
+        ui.toggle(
+            R::new(row.x, row.y, row.w - 36, row.h),
+            &app.name,
+            &hint,
+            s.game_desktops.contains(&app.id),
+            Act::SGame(app.id.clone()),
+        );
+        if let Some(img) = ui.ic.app(&app.icon, 28) {
+            ui.cv.image(&img, row.right() - 30, row.y + 7, 1.0);
+        }
+        ui.zone(
+            R::new(row.right() - 36, row.y, 36, row.h),
+            Act::SGame(app.id.clone()),
+            crate::ui::Cur::Pointer,
+        );
+    }
+    ui.cv.reach = ui.cv.reach.max(y);
+    if y == top {
+        ui.text_in(
+            crate::font::PX,
+            R::new(b.x, y, b.w, 24),
+            "нет подходящих приложений",
+            t.text_faint,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_selection_keeps_manual_rules_and_matches_window_class() {
+        let mut s = crate::config::Settings {
+            game_apps: "osu!, minecraft*".into(),
+            game_desktops: vec!["org.example.Game".into()],
+            ..Default::default()
+        };
+        let apps = [crate::icons::App {
+            id: "org.example.Game".into(),
+            wm_class: "Game Window".into(),
+            ..Default::default()
+        }];
+        for id in [
+            "org.example.Game",
+            "game window",
+            "osu!",
+            "minecraft-launcher",
+            "steam_app_42",
+            "gamescope",
+        ] {
+            assert!(is_game(&s, &apps, id));
+        }
+        assert!(!is_game(&s, &apps, ""));
+        assert!(!is_game(&s, &apps, "Game"));
+        s.game_desktops.clear();
+        assert!(!is_game(&s, &apps, "game window"));
+        assert!(is_game(&s, &apps, "minecraft"));
+    }
 }
