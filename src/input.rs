@@ -555,6 +555,7 @@ impl App {
             Act::PowerDo(i) => self.st.power_cur = *i,
             Act::LaunchRow(i) => self.launcher_hover(*i),
             Act::EmojiCell(i) => self.emoji_hover(*i),
+            Act::EmojiRecent(k) => self.emoji_recent_hover(*k),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);

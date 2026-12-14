@@ -151,6 +151,8 @@ impl App {
             Act::LaunchRow(i) if button == RMB => self.launcher_pin(i),
             Act::LaunchRow(i) => self.launcher_click(i),
             Act::EmojiCell(i) => self.emoji_pick(i, button == RMB),
+            Act::EmojiRecent(k) => self.emoji_recent_pick(k, button == RMB),
+            Act::EmojiCat(k) => self.emoji_cat(k),
             Act::ClipCard(i) => self.clip_copy(i),
             Act::ClipPin(i) => self.clip_pin(i),
             // корзина на карточке — нарочно: удаляет и закреплённые

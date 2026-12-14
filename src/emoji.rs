@@ -3,7 +3,9 @@
 // углу (окно отражается влево и/или вверх). Выбор печатает эмодзи в поле, где стоял фокус
 // (wtype, виртуальная клавиатура), а без wtype или при его ошибке — кладёт в буфер обмена.
 //   ←/→/↑/↓ — выбор, PgUp/PgDn — страница, Enter или щелчок — вставить,
-//   Shift+Enter или правый щелчок — только скопировать, Esc — закрыть.
+//   Shift+Enter или правый щелчок — только скопировать, Esc — закрыть,
+//   Ctrl+Tab / Ctrl+Shift+Tab — следующая / прошлая категория.
+// Под поиском — строка недавних (между двумя полосками), под ней — ряд категорий.
 // Позиция курсора: слой-ловец на весь экран получает от компоновщика вход указателя с его
 // координатами; само окно создаётся после этого (или через 150 мс — тогда по центру).
 // Набор — Unicode Emoji 16.0 (assets/emoji.tsv) без составных последовательностей: шрифтовый
@@ -30,8 +32,27 @@ const CELL: i32 = 40;
 const HEAD: i32 = 44;
 /// строка с именем выбранного внизу
 const FOOT: i32 = 24;
-/// недавних в начале пустого запроса
-const RECENT: usize = 18;
+/// сколько недавних помнить и показывать в строке под поиском
+const RECENT: usize = COLS;
+/// строка недавних: клетки и полоски по 1 px сверху и снизу
+const RECENT_H: i32 = CELL + 2;
+/// ряд категорий
+const CATS_H: i32 = 30;
+/// категории: значок (эмодзи или пиксельный) и группа Unicode из emoji.tsv; первая — «все»
+pub const CATS: [(&str, &str); 10] = [
+    ("grid", ""),
+    ("😀", "Smileys & Emotion"),
+    ("👋", "People & Body"),
+    ("🐻", "Animals & Nature"),
+    ("🍔", "Food & Drink"),
+    ("🚗", "Travel & Places"),
+    ("⚽", "Activities"),
+    ("💡", "Objects"),
+    ("🔣", "Symbols"),
+    ("🏁", "Flags"),
+];
+/// верх сетки
+const GRID_Y: i32 = HEAD + RECENT_H + CATS_H + 4;
 /// запас сверху под всплытие окна при открытии (render.rs: рамка опускается на него)
 const RISE: i32 = 12;
 
@@ -70,6 +91,12 @@ pub struct Picker {
     /// индексы в all() по запросу
     pub hits: Vec<usize>,
     pub sel: usize,
+    /// выбор стоит в строке недавних (номер в ней), а не в сетке
+    pub rsel: Option<usize>,
+    /// недавние, свежие первыми
+    pub recent: Vec<&'static str>,
+    /// номер в CATS; 0 — все
+    pub cat: usize,
     /// первый видимый ряд
     pub scroll: usize,
     /// ждём координат курсора от ловца, окна ещё нет
@@ -82,7 +109,7 @@ pub struct Picker {
 pub fn size() -> (i32, i32) {
     (
         COLS as i32 * CELL + 16 + 6,
-        HEAD + ROWS as i32 * CELL + 12 + FOOT + 6,
+        GRID_Y + ROWS as i32 * CELL + 6 + FOOT + 6,
     )
 }
 
@@ -152,19 +179,16 @@ fn rank(e: &Emo, q: &str, words: &[&str]) -> Option<u8> {
     )
 }
 
-/// поиск по имени, русскому имени и ключевым словам; набранное не в той раскладке тоже
-/// находится. Пусто — недавние, потом все
-pub fn search(q: &str, recent: &[String]) -> Vec<usize> {
+/// поиск по имени, русскому имени и ключевым словам в категории `cat` (номер в CATS, 0 — все);
+/// набранное не в той раскладке тоже находится. Пусто — вся категория по порядку
+/// (недавние — в своей строке над сеткой)
+pub fn search(q: &str, cat: usize) -> Vec<usize> {
     let all = all();
+    let group = CATS.get(cat).map_or("", |c| c.1);
+    let inside = |e: &Emo| group.is_empty() || e.group == group;
     let q = q.trim().to_lowercase();
     if q.is_empty() {
-        let mut out: Vec<usize> = recent
-            .iter()
-            .filter_map(|r| all.iter().position(|e| e.ch == r))
-            .collect();
-        let rest: Vec<usize> = (0..all.len()).filter(|i| !out.contains(i)).collect();
-        out.extend(rest);
-        return out;
+        return (0..all.len()).filter(|&i| inside(&all[i])).collect();
     }
     // как набрано и как было бы в английской раскладке («ыьшду» → «smile»)
     let alt = latin(&q);
@@ -173,6 +197,7 @@ pub fn search(q: &str, recent: &[String]) -> Vec<usize> {
     let mut scored: Vec<(u8, usize)> = all
         .iter()
         .enumerate()
+        .filter(|(_, e)| inside(e))
         .filter_map(|(i, e)| {
             let a = rank(e, &q, &words);
             let b = (alt != q)
@@ -195,6 +220,19 @@ fn recent() -> Vec<String> {
     std::fs::read_to_string(recent_path())
         .map(|t| t.lines().map(str::to_string).collect())
         .unwrap_or_default()
+}
+
+/// недавние, которые есть в наборе
+fn recent_known() -> Vec<&'static str> {
+    recent()
+        .iter()
+        .filter_map(|r| all().iter().find(|e| e.ch == r).map(|e| e.ch))
+        .take(RECENT)
+        .collect()
+}
+
+fn find(ch: &str) -> Option<&'static Emo> {
+    all().iter().find(|e| e.ch == ch)
 }
 
 fn remember(ch: &str) {
@@ -249,11 +287,53 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) -> R {
         ui.cv.fill(R::new(tx - shift + bw, ty, 2, lh), t.ember);
     }
     ui.cv.pop_clip();
-    ui.cv.fill(R::new(8, HEAD - 1, fw - 16, 1), t.border);
+
+    // недавние: одна строка между двумя тонкими полосками, без подписи
+    let ry = HEAD;
+    ui.cv.fill(R::new(8, ry, fw - 16, 1), t.border);
+    ui.cv.fill(R::new(8, ry + RECENT_H - 1, fw - 16, 1), t.border);
+    for (k, ch) in p.recent.iter().enumerate() {
+        let c = R::new(8 + k as i32 * CELL, ry + 1, CELL, CELL);
+        if p.rsel == Some(k) {
+            ui.cv.pxbox(
+                R::new(c.x + 1, c.y + 1, c.w - 2, c.h - 2),
+                &BoxStyle::new(t.surface_hi, t.red),
+            );
+        }
+        ui.cv.text_center(ui.f, font::PX24, c, ch, t.text);
+        ui.zone(c, Act::EmojiRecent(k), Cur::Pointer);
+    }
+
+    // категории
+    let cy = ry + RECENT_H + 2;
+    let cw = (COLS as i32 * CELL) / CATS.len() as i32;
+    let cx0 = 8 + (COLS as i32 * CELL - cw * CATS.len() as i32) / 2;
+    for (k, (icon, _)) in CATS.iter().enumerate() {
+        let c = R::new(cx0 + k as i32 * cw, cy, cw, CATS_H);
+        let on = k == p.cat;
+        if on {
+            ui.cv.pxbox(
+                R::new(c.x + 2, c.y + 1, c.w - 4, c.h - 2),
+                &BoxStyle::new(t.surface_hi, t.red),
+            );
+        }
+        if k == 0 {
+            ui.cv.icon(
+                icon,
+                c.x + (c.w - 14) / 2,
+                c.y + (c.h - 14) / 2,
+                2,
+                if on { t.red } else { t.text_dim },
+            );
+        } else {
+            ui.cv.text_center(ui.f, PX, c, icon, t.text);
+        }
+        ui.zone(c, Act::EmojiCat(k), Cur::Pointer);
+    }
 
     // сетка
     let all = all();
-    let gr = R::new(8, HEAD + 6, COLS as i32 * CELL, ROWS as i32 * CELL);
+    let gr = R::new(8, GRID_Y, COLS as i32 * CELL, ROWS as i32 * CELL);
     ui.zone(gr, Act::EmojiGrid, Cur::Default);
     let first = p.scroll * COLS;
     for (k, &i) in p.hits.iter().skip(first).take(ROWS * COLS).enumerate() {
@@ -264,7 +344,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) -> R {
             CELL,
             CELL,
         );
-        if n == p.sel {
+        if n == p.sel && p.rsel.is_none() {
             ui.cv.pxbox(
                 R::new(c.x + 1, c.y + 1, c.w - 2, c.h - 2),
                 &BoxStyle::new(t.surface_hi, t.red),
@@ -290,13 +370,17 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) -> R {
         ui.cv.fill(R::new(fw - 6, y, 2, th), t.text_faint);
     }
     // имя выбранного
-    if let Some(&i) = p.hits.get(p.sel) {
+    let cur = match p.rsel {
+        Some(k) => p.recent.get(k).and_then(|ch| find(ch)),
+        None => p.hits.get(p.sel).map(|&i| &all[i]),
+    };
+    if let Some(e) = cur {
         let fy = gr.bottom() + 6;
         ui.cv.fill(R::new(8, fy - 1, fw - 16, 1), t.border);
-        let full = if all[i].ru.is_empty() {
-            all[i].name.to_string()
+        let full = if e.ru.is_empty() {
+            e.name.to_string()
         } else {
-            format!("{} · {}", all[i].name, all[i].ru)
+            format!("{} · {}", e.name, e.ru)
         };
         let name = ui.f.elide(PX, &full, fw - 24);
         ui.cv
@@ -320,7 +404,8 @@ impl App {
         self.close_all();
         let p = &mut self.st.emoji;
         *p = Picker::default();
-        p.hits = search("", &recent());
+        p.recent = recent_known();
+        p.hits = search("", 0);
         p.waiting = true;
         self.st.modal = Some(Modal::Emoji);
         let out = self.focus_out();
@@ -391,13 +476,65 @@ impl App {
 
     fn emoji_refilter(&mut self) {
         let p = &mut self.st.emoji;
-        p.hits = search(p.field.text(), &recent());
+        p.hits = search(p.field.text(), p.cat);
         p.sel = 0;
+        p.rsel = None;
         p.scroll = 0;
     }
 
-    fn emoji_move(&mut self, d: isize) {
+    /// категория по номеру; щелчок или Ctrl+Tab. Запрос остаётся
+    pub fn emoji_cat(&mut self, k: usize) {
+        if k < CATS.len() && self.st.emoji.cat != k {
+            self.st.emoji.cat = k;
+            self.emoji_refilter();
+            self.dirty(&SKind::Modal);
+        }
+    }
+
+    fn emoji_cat_step(&mut self, d: isize) {
+        let n = CATS.len() as isize;
+        let k = (self.st.emoji.cat as isize + d).rem_euclid(n) as usize;
+        self.emoji_cat(k);
+    }
+
+    pub fn emoji_recent_hover(&mut self, k: usize) {
+        if self.st.emoji.rsel != Some(k) {
+            self.st.emoji.rsel = Some(k);
+            self.dirty(&SKind::Modal);
+        }
+    }
+
+    /// щелчок по недавнему
+    pub fn emoji_recent_pick(&mut self, k: usize, copy_only: bool) {
+        if let Some(ch) = self.st.emoji.recent.get(k).copied() {
+            self.emoji_put(ch, copy_only);
+        }
+    }
+
+    /// ход клавиатурой внутри строки недавних; вниз — в сетку
+    fn emoji_move_recent(&mut self, k: usize, d: isize) {
         let p = &mut self.st.emoji;
+        let n = p.recent.len() as isize;
+        if d >= COLS as isize {
+            p.rsel = None;
+            p.sel = k.min(p.hits.len().saturating_sub(1));
+            p.scroll = 0;
+        } else if d.abs() < COLS as isize && n > 0 {
+            p.rsel = Some((k as isize + d).clamp(0, n - 1) as usize);
+        }
+    }
+
+    fn emoji_move(&mut self, d: isize) {
+        if let Some(k) = self.st.emoji.rsel {
+            self.emoji_move_recent(k, d);
+            return;
+        }
+        let p = &mut self.st.emoji;
+        // вверх из первого ряда сетки — в строку недавних
+        if d == -(COLS as isize) && p.sel < COLS && !p.recent.is_empty() {
+            p.rsel = Some(p.sel.min(p.recent.len() - 1));
+            return;
+        }
         if p.hits.is_empty() {
             return;
         }
@@ -423,8 +560,9 @@ impl App {
     }
 
     pub fn emoji_hover(&mut self, i: usize) {
-        if self.st.emoji.sel != i {
+        if self.st.emoji.sel != i || self.st.emoji.rsel.is_some() {
             self.st.emoji.sel = i;
+            self.st.emoji.rsel = None;
             self.dirty(&SKind::Modal);
         }
     }
@@ -434,7 +572,10 @@ impl App {
         let Some(&k) = self.st.emoji.hits.get(i) else {
             return;
         };
-        let ch = all()[k].ch;
+        self.emoji_put(all()[k].ch, copy_only);
+    }
+
+    fn emoji_put(&mut self, ch: &'static str, copy_only: bool) {
         remember(ch);
         self.st.emoji.leaving = true;
         self.close_modal();
@@ -473,6 +614,11 @@ impl App {
             return;
         }
         let m = self.mods;
+        if m.ctrl && matches!(e.keysym, Keysym::Tab | Keysym::ISO_Left_Tab) {
+            let back = m.shift || e.keysym == Keysym::ISO_Left_Tab;
+            self.emoji_cat_step(if back { -1 } else { 1 });
+            return;
+        }
         let step = match e.keysym {
             Keysym::Left => Some(-1),
             Keysym::Right => Some(1),
@@ -496,8 +642,13 @@ impl App {
                 return;
             }
             Keysym::Return | Keysym::KP_Enter => {
-                let i = self.st.emoji.sel;
-                self.emoji_pick(i, m.shift);
+                match self.st.emoji.rsel {
+                    Some(k) => self.emoji_recent_pick(k, m.shift),
+                    None => {
+                        let i = self.st.emoji.sel;
+                        self.emoji_pick(i, m.shift);
+                    }
+                }
                 return;
             }
             _ => {}
@@ -544,16 +695,16 @@ mod tests {
 
     #[test]
     fn finds_by_name_and_layout() {
-        let first = |q: &str| search(q, &[]).first().map(|&i| all()[i].ch);
+        let first = |q: &str| search(q, 0).first().map(|&i| all()[i].ch);
         assert_eq!(first("red heart"), Some("❤️"));
-        assert!(search("cat", &[]).iter().any(|&i| all()[i].ch == "🐱"));
+        assert!(search("cat", 0).iter().any(|&i| all()[i].ch == "🐱"));
         // «ыьшду» на русской раскладке — это smile
-        assert_eq!(search("ыьшду", &[]), search("smile", &[]));
-        assert!(search("zzzqqq", &[]).is_empty());
+        assert_eq!(search("ыьшду", 0), search("smile", 0));
+        assert!(search("zzzqqq", 0).is_empty());
         // «smile» — лица с smiling в имени, а не вся группа Smileys по порядку
-        let top = &all()[search("smile", &[])[0]];
+        let top = &all()[search("smile", 0)[0]];
         assert!(top.name.contains("smil") || top.keys.split(';').any(|k| k == "smile"));
-        let has = |q: &str, ch: &str| search(q, &[]).iter().any(|&i| all()[i].ch == ch);
+        let has = |q: &str, ch: &str| search(q, 0).iter().any(|&i| all()[i].ch == ch);
         // по-русски и по ассоциациям
         assert!(has("кот", "🐱"));
         assert!(has("любовь", "❤️"));
@@ -566,11 +717,18 @@ mod tests {
     }
 
     #[test]
-    fn recent_first_when_empty() {
-        let r = search("", &["🐱".to_string(), "❤️".to_string()]);
-        assert_eq!(all()[r[0]].ch, "🐱");
-        assert_eq!(all()[r[1]].ch, "❤️");
-        assert_eq!(r.len(), all().len());
+    fn categories_filter() {
+        assert_eq!(search("", 0).len(), all().len());
+        // у каждой категории есть эмодзи, и все они из её группы
+        for (k, (_, g)) in CATS.iter().enumerate().skip(1) {
+            let r = search("", k);
+            assert!(!r.is_empty(), "{g}");
+            assert!(r.iter().all(|&i| all()[i].group == *g));
+        }
+        // поиск внутри категории: кот среди животных есть, среди еды — нет
+        let has = |q: &str, k: usize, ch: &str| search(q, k).iter().any(|&i| all()[i].ch == ch);
+        assert!(has("cat", 3, "🐱"));
+        assert!(!has("cat", 4, "🐱"));
     }
 
     #[test]

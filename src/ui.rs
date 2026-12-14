@@ -27,6 +27,10 @@ pub enum Act {
     /// лаунчер: строка списка и сам список (колесо)
     LaunchRow(usize),
     EmojiCell(usize),
+    /// строка недавних под поиском
+    EmojiRecent(usize),
+    /// категория эмодзи (номер в emoji::CATS)
+    EmojiCat(usize),
     EmojiGrid,
     LaunchList,
     /// шапка лаунчера: тащить окно, двойной щелчок — в центр
