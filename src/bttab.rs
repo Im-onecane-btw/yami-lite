@@ -29,14 +29,14 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     ui.toggle(
         R::new(b.x, y, half, 40),
         "bluetooth",
-        if s.powered { "включён" } else { "выключен" },
+        "",
         s.powered,
         Act::BtPower(!s.powered),
     );
     ui.toggle(
         R::new(x2, y, half, 40),
         "подключать при включении",
-        "доверенные — сами",
+        "к доверенным устройствам — само",
         st.set.bt_connect_on,
         Act::BtConnectOn,
     );

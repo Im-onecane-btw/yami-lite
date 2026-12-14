@@ -86,13 +86,13 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     // палитра из обоев (#26): акцент из картинки, от него фон, панели, рамки и 16 цветов терминала;
     // та же галочка, что во вкладке «обои», пресет её снимает
     ui.toggle(
-        R::new(b.x, y, b.w, 40),
+        R::new(b.x, y, b.w, 26),
         "палитра из обоев",
-        "акцент из картинки, с новыми обоями — заново",
+        "",
         s.wall_accent,
         Act::SWall("accent"),
     );
-    y += 50;
+    y += 36;
     // цвета обоев по весу: щелчок — этот акцент (и тот же номер на следующих обоях); справа — второй
     if !st.wall_cands.is_empty() {
         ui.text_in(PX, R::new(b.x, y, 150, 30), "цвета обоев", t.text_dim);
@@ -194,13 +194,13 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     );
     y += 50;
     ui.toggle(
-        R::new(b.x, y, b.w, 40),
+        R::new(b.x, y, b.w, 26),
         "без прозрачности",
-        "панели, док и буфер сплошные — для компоновщиков без размытия",
+        "",
         s.opaque,
         Act::SBool("opaque"),
     );
-    y += 50;
+    y += 36;
     ui.slider(
         R::new(lx, y, hw, 40),
         "яркость панелей",
@@ -579,20 +579,20 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     );
     y += 48;
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "пиксельные значки",
-        "значки программ — 16×16 в тонах палитры",
+        "",
         s.icon_pixel,
         Act::SBool("icon_pixel"),
     );
     ui.toggle(
-        R::new(b.x + half + 20, y, half, 40),
+        R::new(b.x + half + 20, y, half, 26),
         "значки в цвет палитры",
         "",
         s.icon_tint,
         Act::SBool("icon_tint"),
     );
-    y += 50;
+    y += 36;
     // стиль значков на плитке (как Dux Icons) и живой образец на привычных программах
     let style = match s.icon_style.as_str() {
         "color" => "цветные",
@@ -630,7 +630,7 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     } else if s.icon_style == "orig" {
         ""
     } else {
-        "и во всей системе — тема значков yami-icons"
+        ""
     };
     if s.icon_pixel && s.icon_style != "orig" {
         y += 30;
@@ -717,17 +717,17 @@ pub(crate) fn tab_anim(ui: &mut Ui, st: &State, b: R) {
     y = title(ui, b.x, y, b.w, "панели");
     // размытие рисует компоновщик (ext-background-effect), если оно включено в его конфиге
     ui.toggle(
-        R::new(b.x, y, b.w, 40),
+        R::new(b.x, y, b.w, 26),
         "размытие под панелями",
-        "если включено в компоновщике",
+        "",
         s.blur_shell,
         Act::SBool("blur_shell"),
     );
-    y += 48;
+    y += 34;
     ui.toggle(
-        R::new(b.x, y, b.w, 40),
+        R::new(b.x, y, b.w, 26),
         "строки развёртки",
-        "как на старом мониторе",
+        "",
         s.scanlines,
         Act::SBool("scanlines"),
     );
@@ -807,7 +807,7 @@ pub(crate) fn tab_place(ui: &mut Ui, st: &State, b: R) {
         R::new(lx, y, half, 40),
         "теплее вечером",
         if has {
-            "wlsunset"
+            "ночной режим экрана через wlsunset"
         } else {
             "нужен wlsunset"
         },
@@ -896,9 +896,9 @@ pub(crate) fn tab_media(ui: &mut Ui, st: &State, b: R) {
     let half = (b.w - 20) / 2;
     let mut y = title(ui, b.x, b.y, b.w, "плееры");
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "обложки из сети",
-        "если плеер не дал свою",
+        "",
         s.media_art_net,
         Act::SBool("media_art_net"),
     );
@@ -930,20 +930,20 @@ pub(crate) fn tab_svc(ui: &mut Ui, st: &State, b: R) {
     y += 40;
     y = title(ui, b.x, y, b.w, "службы");
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "сервер уведомлений",
-        "выключи, если пользуешься mako или dunst",
+        "",
         s.agent_notif,
         Act::SBool("agent_notif"),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
+        R::new(rx, y, half, 26),
         "трей",
-        "выключи, если трей держит другая программа",
+        "",
         s.agent_tray,
         Act::SBool("agent_tray"),
     );
-    y += 52;
+    y += 36;
     // для тех, кто правит руками: файл открывается в редакторе, справка — yami-lite config
     y = title(ui, b.x, y, b.w, "файл настроек");
     ui.button(
@@ -954,12 +954,6 @@ pub(crate) fn tab_svc(ui: &mut Ui, st: &State, b: R) {
         false,
         true,
         Act::SCycle("open_config"),
-    );
-    ui.text_in(
-        PX,
-        R::new(rx, y, half, 28),
-        "или: yami-lite config list",
-        ui.t.text_faint,
     );
 }
 
@@ -972,7 +966,7 @@ fn smart_pause(ui: &mut Ui, st: &State, b: R, half: i32) -> i32 {
     let hint = match (s.smart_pause, st.spause) {
         (true, Run::Busy) => "занята: работает другой шелл или демон",
         (true, Run::NoBus) => "нет сессионной шины",
-        _ => "играет один плеер, остальные на паузе",
+        _ => "",
     };
     ui.toggle(
         R::new(rx, y, half, 40),
@@ -1009,20 +1003,20 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = title(ui, b.x, b.y, b.w, "когда показывать");
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "не беспокоить",
-        "показываются только срочные",
+        "",
         s.dnd,
         Act::SBool("dnd"),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
+        R::new(rx, y, half, 26),
         "тихо при демонстрации",
-        "пока показываешь экран — сразу в историю",
+        "",
         s.cast_dnd,
         Act::SBool("cast_dnd"),
     );
-    y += 48;
+    y += 34;
     y = title(ui, b.x, y, b.w, "сколько висят");
     ui.slider(
         R::new(lx, y, half, 40),
@@ -1033,28 +1027,28 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
         Act::SSlider("notif_timeout", 2.0, 30.0, 14),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
+        R::new(rx, y, half, 26),
         "пауза под курсором",
-        "навёл — карточка не уходит",
+        "",
         s.notif_hover_pause,
         Act::SBool("notif_hover_pause"),
     );
     y += 48;
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "срочные — до закрытия",
-        "иначе уходят по тому же времени",
+        "",
         s.notif_critical_stay,
         Act::SBool("notif_critical_stay"),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
+        R::new(rx, y, half, 26),
         "время от программы",
-        "если программа просит своё (до минуты)",
+        "",
         s.notif_app_timeout,
         Act::SBool("notif_app_timeout"),
     );
-    y += 52;
+    y += 36;
     y = title(ui, b.x, y, b.w, "карточки");
     opt_btn(
         ui,
@@ -1162,62 +1156,61 @@ pub(crate) fn tab_osd(ui: &mut Ui, st: &State, b: R) {
 
 pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
-    let t = ui.t;
     let half = (b.w - 20) / 2;
     let mut y = title(ui, b.x, b.y, b.w, "док");
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "показывать док",
-        "закреплённое и открытые окна",
+        "",
         s.dock,
         Act::SBool("dock"),
     );
     ui.toggle(
-        R::new(b.x + half + 20, y, half, 40),
+        R::new(b.x + half + 20, y, half, 26),
         "анимировать запуск",
-        "прыгает, пока не появится окно",
+        "",
         s.dock_bounce,
         Act::SBool("dock_bounce"),
     );
-    y += 46;
+    y += 34;
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "открытые программы",
-        "не только закреплённые",
+        "",
         s.dock_running,
         Act::SBool("dock_running"),
     );
     ui.toggle(
-        R::new(b.x + half + 20, y, half, 40),
-        "подписи",
-        "имя или заголовок окна",
+        R::new(b.x + half + 20, y, half, 26),
+        "названия",
+        "",
         s.dock_labels,
         Act::SBool("dock_labels"),
     );
-    y += 46;
+    y += 34;
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "кнопка лаунчера",
-        "команда — в настройках модуля «лаунчер»",
+        "",
         s.dock_launcher,
         Act::SBool("dock_launcher"),
     );
     ui.toggle(
-        R::new(b.x + half + 20, y, half, 40),
+        R::new(b.x + half + 20, y, half, 26),
         "корзина",
-        "в конце дока",
+        "",
         s.dock_trash,
         Act::SBool("dock_trash"),
     );
-    y += 46;
+    y += 34;
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "индикаторы открытых программ",
-        "огоньки окон под значками",
+        "",
         s.dock_dots,
         Act::SBool("dock_dots"),
     );
-    y += 48;
+    y += 36;
     let side = match s.dock_side.as_str() {
         "top" => "сверху",
         "left" => "слева",
@@ -1335,7 +1328,7 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     opt_btn(
         ui,
         R::new(b.x, y, half, 26),
-        "огоньки окон",
+        "",
         dots,
         Act::Drop("dock_dot_style"),
     );
@@ -1351,7 +1344,7 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     ui.toggle(
         R::new(b.x, y, third, 40),
         "размытие",
-        "под панелью",
+        "как в «анимациях»",
         s.dock_blur,
         Act::SBool("dock_blur"),
     );
@@ -1457,62 +1450,27 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     );
     y += 50;
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "разделитель",
-        "закреплённые | открытые",
+        "",
         s.dock_sep,
         Act::SBool("dock_sep"),
     );
     ui.toggle(
-        R::new(b.x + half + 20, y, half, 40),
+        R::new(b.x + half + 20, y, half, 26),
         "прыжок при запросе внимания",
-        "огонёк окрашивается всегда",
+        "",
         s.dock_urgent_bounce,
         Act::SBool("dock_urgent_bounce"),
     );
-    y += 50;
+    y += 36;
     y = title(ui, b.x, y, b.w, "закреплённые");
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "запретить изменения",
-        "закреплённые не двигать и не откреплять",
+        "",
         s.dock_locked,
         Act::SBool("dock_locked"),
-    );
-    y += 50;
-    let mut x = b.x;
-    for id in s.dock_pins.iter() {
-        let Some(a) = st.apps.iter().find(|a| &a.id == id) else {
-            continue;
-        };
-        let r = R::new(x, y, 30, 30);
-        if x + 30 > b.right() {
-            break;
-        }
-        // запертый док: значки не убираются — и не подсвечиваются, будто убираются
-        let hov = ui.hover(r) && !s.dock_locked;
-        ui.cv.pxbox(
-            r,
-            &BoxStyle::new(
-                if hov { t.surface_hi } else { t.surface },
-                if hov { t.red } else { t.border },
-            ),
-        );
-        ui.app_icon(&a.icon, r.x + 3, r.y + 3, 24, 1.0);
-        if !s.dock_locked {
-            ui.zone(r, Act::DockPin(id.clone(), 0), Cur::Pointer);
-        }
-        x += 36;
-    }
-    ui.text_in(
-        PX,
-        R::new(b.x, y + 36, b.w, 18),
-        if s.dock_locked {
-            "док заперт — снимите замок, чтобы менять"
-        } else {
-            "щелчок — убрать · порядок — перетащи значок в доке, за черту — закрепить"
-        },
-        t.text_faint,
     );
 }
 
@@ -1523,58 +1481,58 @@ pub(crate) fn tab_ovm(ui: &mut Ui, st: &State, b: R) {
     let mut y = title(ui, b.x, b.y, b.w, "плеер в обзоре");
     let (lx, rx) = (b.x, b.x + half + 20);
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "показывать",
-        "плашка плеера, пока открыт обзор",
+        "",
         s.ovm,
         Act::SBool("ovm"),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
-        "и на паузе",
-        "иначе — только пока играет",
+        R::new(rx, y, half, 26),
+        "оставлять на паузе",
+        "",
         s.ovm_paused,
         Act::SBool("ovm_paused"),
     );
-    y += 46;
+    y += 34;
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "обложка",
-        "щелчок — окно плеера",
+        "",
         s.ovm_art,
         Act::SBool("ovm_art"),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
+        R::new(rx, y, half, 26),
         "перемотка",
-        "полоса и время трека",
+        "",
         s.ovm_seek,
         Act::SBool("ovm_seek"),
     );
-    y += 46;
+    y += 34;
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "громкость",
-        "шкала справа",
+        "",
         s.ovm_vol,
         Act::SBool("ovm_vol"),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
+        R::new(rx, y, half, 26),
         "выбор плеера",
-        "кнопка «плеер 1/2», если их несколько",
+        "",
         s.ovm_players,
         Act::SBool("ovm_players"),
     );
-    y += 46;
+    y += 34;
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "на пустом рабочем столе",
-        "окон нет или только плавающие",
+        "",
         s.ovm_desk,
         Act::SBool("ovm_desk"),
     );
-    y += 48;
+    y += 34;
     let name =
         |l: &[(&str, &'static str)], v: &str| l.iter().find(|x| x.0 == v).map_or(l[0].1, |x| x.1);
     opt_btn(

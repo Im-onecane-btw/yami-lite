@@ -1179,14 +1179,14 @@ impl App {
                 d.sel = vec![n.clone()];
             }
             d.anchor = Some(n.clone());
-            self.st.desk.open_on_release = double && !self.st.set.desk_single;
+            self.st.desk.open_on_release = double;
             self.st.desk.press = Some(n);
         }
         self.dirty(&SKind::Desk);
     }
 
-    /// отпустили без перетаскивания: одиночный щелчок открывает (если так настроено), щелчок по
-    /// одному из нескольких выделенных — оставляет только его
+    /// отпустили без перетаскивания: двойной щелчок открывает, щелчок по одному из нескольких
+    /// выделенных — оставляет только его
     pub fn desk_release(&mut self, a: &Act, button: u32) {
         let Some(n) = self.st.desk.press.take() else {
             return;
@@ -1198,9 +1198,6 @@ impl App {
         if open {
             let sel = self.st.desk.sel.clone();
             self.desk_open(&sel);
-        } else if self.st.set.desk_single {
-            self.st.desk.sel = vec![n.clone()];
-            self.desk_open(&[n]);
         } else if self.st.desk.sel.len() > 1 {
             self.st.desk.sel = vec![n];
         }
@@ -2031,7 +2028,7 @@ fn video_thumb(it: &Item) -> Option<PathBuf> {
 }
 
 // ── вкладка настроек ────────────────────────────────────────────────────────
-/// значки файлов; визуализатор — своя вкладка (edge::tab)
+/// значки файлов
 pub fn tab(ui: &mut Ui, st: &State, b: R) {
     tab_icons(ui, st, b);
 }
@@ -2043,35 +2040,28 @@ fn tab_icons(ui: &mut Ui, st: &State, b: R) -> i32 {
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = crate::settings::title(ui, b.x, b.y, b.w, "значки файлов на обоях");
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "рабочий стол",
-        "файлы и папки из папки стола",
+        "",
         s.desk,
         Act::SBool("desk"),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
+        R::new(rx, y, half, 26),
         "скрытые файлы",
-        "имена с точки",
+        "",
         s.desk_hidden,
         Act::SBool("desk_hidden"),
     );
-    y += 50;
+    y += 36;
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "миниатюры",
-        "картинки и видео (ffmpegthumbnailer)",
+        "",
         s.desk_thumbs,
         Act::SBool("desk_thumbs"),
     );
-    ui.toggle(
-        R::new(rx, y, half, 40),
-        "открывать одним щелчком",
-        "иначе — двойным",
-        s.desk_single,
-        Act::SBool("desk_single"),
-    );
-    y += 50;
+    y += 36;
     crate::settings::opt_btn(
         ui,
         R::new(lx, y, half, 26),

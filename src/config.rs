@@ -144,14 +144,6 @@ pub struct Settings {
     pub anim_close: bool,
     /// строки развёртки поверх панелей шелла
     pub scanlines: bool,
-    /// визуализатор звука по краям экрана (edge.rs): толщина каймы и размер клетки в пикселях,
-    /// ступеней цвета от края к верхушке, прозрачность у края, плавность спада
-    pub edge_viz: bool,
-    pub edge_viz_h: i32,
-    pub edge_viz_cell: i32,
-    pub edge_viz_steps: i32,
-    pub edge_viz_alpha: f32,
-    pub edge_viz_smooth: f32,
     /// снегопад на столе (snow.rs): когда (off | winter | always), скин, плотность 0.1–1,
     /// скорость 0.3–2, цвет (white | accent), над значками и виджетами, кадров в секунду (0 — как у монитора)
     pub snow_mode: String,
@@ -199,10 +191,6 @@ pub struct Settings {
     pub wclock_weather: bool,
     #[serde(skip_serializing)]
     pub wclock_seconds: bool,
-    /// ореол вокруг объекта обоев (halo.rs): ширина s | m | l, дышит ли с басом
-    pub halo: bool,
-    pub halo_size: String,
-    pub halo_bass: bool,
     /// вырезка объектов на обоях (cutout.rs): искать ли и каким уровнем моделей (potato | normal | quality)
     pub cut_on: bool,
     /// сам отключать неудачную вырезку (cutout::quality): узор, пусто, нейросеть не уверена
@@ -500,10 +488,9 @@ pub struct Settings {
     pub desk: bool,
     pub desk_size: i32,
     pub desk_hidden: bool,
-    /// строк в подписи, миниатюры картинок и видео, открывать одним щелчком
+    /// строк в подписи, миниатюры картинок и видео
     pub desk_lines: i32,
     pub desk_thumbs: bool,
-    pub desk_single: bool,
     /// стиль большого эквалайзера во вкладке музыки панели (ЛКМ по нему — следующий; off — выключен)
     pub ctl_viz: String,
     pub weather_units: String,
@@ -629,8 +616,6 @@ pub const NUMS: &[(&str, i32, i32, i32)] = &[
     ("notif_offset_x", 0, 800, 2),
     ("osd_offset", 0, 400, 4),
     ("wall_fade_cell", 2, 48, 2),
-    ("edge_viz_cell", 2, 16, 1),
-    ("edge_viz_steps", 1, 12, 1),
 ];
 
 impl Default for Settings {
@@ -654,12 +639,6 @@ impl Default for Settings {
             reveal_grain: 1,
             anim_close: true,
             scanlines: false,
-            edge_viz: true,
-            edge_viz_h: 72,
-            edge_viz_cell: 6,
-            edge_viz_steps: 5,
-            edge_viz_alpha: 0.9,
-            edge_viz_smooth: 0.5,
             snow_mode: "season".into(),
             snow_skin: "pixel".into(),
             snow_density: 0.5,
@@ -683,9 +662,6 @@ impl Default for Settings {
             wclock_date: true,
             wclock_weather: true,
             wclock_seconds: false,
-            halo: false,
-            halo_size: "m".into(),
-            halo_bass: true,
             cut_on: true,
             cut_auto: true,
             cut_over: Default::default(),
@@ -903,7 +879,6 @@ impl Default for Settings {
             desk_hidden: false,
             desk_lines: 2,
             desk_thumbs: true,
-            desk_single: false,
             ctl_viz: "bars".into(),
             weather_units: "c".into(),
             night_on_h: 20,
@@ -1044,9 +1019,6 @@ impl Settings {
             &mut self.fx_sakura,
         ] {
             p.clamp();
-        }
-        if !crate::halo::SIZES.iter().any(|t| t.0 == self.halo_size) {
-            self.halo_size = "m".into();
         }
         if !crate::cutout::TIERS.iter().any(|t| t.id == self.cut_tier) {
             self.cut_tier = "normal".into();
@@ -1224,8 +1196,6 @@ impl Settings {
             "notif_offset_x" => self.notif_offset_x,
             "osd_offset" => self.osd_offset,
             "wall_fade_cell" => self.wall_fade_cell,
-            "edge_viz_cell" => self.edge_viz_cell,
-            "edge_viz_steps" => self.edge_viz_steps,
             _ => 0,
         };
         NUMS.iter()
@@ -1260,8 +1230,6 @@ impl Settings {
             "notif_offset_x" => self.notif_offset_x = v,
             "osd_offset" => self.osd_offset = v,
             "wall_fade_cell" => self.wall_fade_cell = v,
-            "edge_viz_cell" => self.edge_viz_cell = v,
-            "edge_viz_steps" => self.edge_viz_steps = v,
             _ => {}
         }
     }

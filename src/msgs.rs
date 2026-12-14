@@ -70,12 +70,8 @@ impl App {
                 });
             }
             Msg::Viz(v) => {
-                self.halo_viz(&v);
                 // ~30 раз в секунду: перерисовать только то, где эквалайзер (всплывашка с плеером,
                 // виджет музыки, бар с модулем media), а не все бары и виджеты на всех мониторах
-                // кайма по краям — от любого звука; эквалайзеры плеера — пока он играет
-                let edge =
-                    crate::edge::on(&self.st) && self.st.edge.feed(&v, self.st.set.edge_viz_smooth);
                 self.st.viz = v;
                 let isl = crate::island::shows_viz(&self.st);
                 let (s, pop) = (
@@ -104,7 +100,6 @@ impl App {
                     SKind::Popup => pop && playing,
                     SKind::Bar => bar,
                     SKind::Widget(id) => ws.contains(id),
-                    SKind::Edge => edge,
                     _ => false,
                 });
             }

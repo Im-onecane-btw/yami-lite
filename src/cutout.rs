@@ -635,7 +635,6 @@ impl App {
         }
         self.st.cut.data = want;
         self.sync_wallclock();
-        self.sync_halo();
     }
 
     /// скачать модели выбранного уровня (curl, по файлу; ход — по размеру обрывка)
@@ -777,13 +776,13 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
         return y + 20;
     }
     ui.toggle(
-        R::new(b.x, y, b.w, 40),
+        R::new(b.x, y, b.w, 26),
         "искать объекты",
-        "нейросеть один раз находит объект и глубину на картинке — для эффектов ниже",
+        "",
         s.cut_on,
         Act::SBool("cut_on"),
     );
-    y += 50;
+    y += 36;
     let tr = tier(&s.cut_tier);
     opt_btn(
         ui,
@@ -939,8 +938,8 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
             );
         }
         y += 34;
-        ui.toggle(R::new(b.x, y, b.w, 40), "сам отключать неудачную вырезку", "узор вместо предмета, пустая или неуверенная маска — эффекты по объекту на таких обоях не включаются", s.cut_auto, Act::SBool("cut_auto"));
-        y += 40;
+        ui.toggle(R::new(b.x, y, b.w, 26), "сам отключать неудачную вырезку", "", s.cut_auto, Act::SBool("cut_auto"));
+        y += 26;
     }
     y
 }

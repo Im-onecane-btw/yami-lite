@@ -9,6 +9,20 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.1.1 — 2026-12-14
+
+### Настройки · Settings
+- ru: Убраны лишние подписи под пунктами — вкладки стали короче и чище | en: Removed redundant hints under options, tabs are shorter and cleaner
+- ru: Из настроек дока убран ряд закреплённых значков — закрепы меняются перетаскиванием в самом доке | en: The pinned icons row is gone from the dock settings, pin and reorder by dragging in the dock
+
+### Убрано · Removed
+- ru: Ореол вокруг объекта на обоях | en: The halo around the wallpaper object
+- ru: Визуализатор звука по краям экрана (и модуль --visualizer) | en: The edge sound visualizer (and the --visualizer module)
+- ru: Открытие значков стола одним щелчком — только двойным | en: Single-click opening of desktop icons, double-click only
+
+### Виджеты · Widgets
+- ru: Плашка плеера прячется, пока расставляешь виджеты, и не закрывает их кнопки | en: The player strip hides while you arrange widgets, so it no longer covers their controls
+
 ## 1.1.0 — 2026-12-14
 
 ### Док · Dock
@@ -55,7 +69,7 @@
 - ru: [Значки на столе](tab.desktop) из ~/Desktop | en: [Desktop icons](tab.desktop) from ~/Desktop
 - ru: [Эффекты обоев](tab.wallfx): вырезка объекта, погода, часы за объектом, [снег](wallfx.snow) | en: [Wallpaper effects](tab.wallfx): object cutout, weather, clock behind object, [snow](wallfx.snow)
 - ru: Пиксельная [смена обоев](tab.wallpaper) и Wallhaven прямо в выборе | en: Pixel [wallpaper transition](tab.wallpaper) and Wallhaven in the picker
-- ru: [Визуализатор](tab.viz) по краям экрана | en: Edge [visualizer](tab.viz)
+- ru: Визуализатор по краям экрана | en: Edge visualizer
 
 ### Инструменты · Tools
 - ru: Встроенный [лаунчер](tab.launcher) и [эмодзи](launcher.emoji) с поиском по-русски и по-английски | en: Built-in [launcher](tab.launcher) and [emoji picker](launcher.emoji) with ru/en search

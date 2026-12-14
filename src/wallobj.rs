@@ -182,7 +182,6 @@ impl App {
         let order = [
             SKind::Atmo,
             SKind::WallClock,
-            SKind::Halo,
             SKind::WallObj,
             SKind::Snow,
             SKind::Desk,
@@ -203,7 +202,6 @@ impl App {
         for k in above {
             match k {
                 SKind::WallClock => self.sync_wallclock(),
-                SKind::Halo => self.sync_halo(),
                 SKind::WallObj => self.sync_wallobj(),
                 SKind::Atmo => self.sync_atmo(),
                 SKind::Snow => self.sync_snow(),

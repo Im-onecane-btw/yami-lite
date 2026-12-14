@@ -190,7 +190,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     ui.toggle(
         R::new(b.x, y, half, 40),
         "копия раз в сутки",
-        "сама, в фоне",
+        "",
         s.backup_daily,
         Act::SBool("backup_daily"),
     );

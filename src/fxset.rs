@@ -543,14 +543,14 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             ui.toggle(
                 R::new(lx, y, half, 40),
                 "брызги",
-                "о верх объекта, виджетов и бара",
+                "о верхний край объекта, виджетов и бара",
                 p.splash,
                 Act::SBool(k.splash),
             );
             ui.toggle(
                 R::new(rx, y, half, 40),
                 "капли по бокам",
-                "стекают по краю объекта",
+                "",
                 p.runs,
                 Act::SBool(k.runs),
             );
@@ -597,7 +597,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             ui.toggle(
                 R::new(lx, y, half, 40),
                 "ложатся вниз",
-                "на низ экрана и бар",
+                "оседают на краю экрана и на баре",
                 p.ground,
                 Act::SBool(k.ground),
             );

@@ -312,7 +312,6 @@ pub enum Act {
     DockItem(usize),
     DockLauncher,
     DockTrash,
-    DockPin(String, i32),
     LockField,
 }
 

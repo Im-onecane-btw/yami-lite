@@ -1609,30 +1609,24 @@ pub fn tab(ui: &mut crate::ui::Ui, st: &crate::app::State, b: R) {
     );
     y += 30;
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         select("лупа у курсора", "magnifier at the cursor"),
-        select("пробел переключает", "space toggles it"),
+        "",
         s.shot_loupe,
         Act::SBool("shot_loupe"),
     );
     ui.toggle(
-        R::new(rx, y, half, 40),
+        R::new(rx, y, half, 26),
         select("курсор на снимке", "pointer in the shot"),
-        select(
-            "стрелка мыши попадает в кадр",
-            "the mouse arrow is captured",
-        ),
+        "",
         s.shot_pointer,
         Act::SBool("shot_pointer"),
     );
-    y += 48;
+    y += 34;
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         select("уведомление", "notification"),
-        select(
-            "с миниатюрой и кнопкой «открыть»",
-            "with a thumbnail and an open button",
-        ),
+        "",
         s.shot_notify,
         Act::SBool("shot_notify"),
     );

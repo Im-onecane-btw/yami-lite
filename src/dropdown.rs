@@ -168,7 +168,6 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
                 },
             )
         }
-        "halo_size" => (list(crate::halo::SIZES), s.halo_size.clone()),
         "cut_tier" => (
             crate::cutout::TIERS
                 .iter()
@@ -424,7 +423,6 @@ impl App {
             k if k.ends_with(".mode") => {
                 crate::atmo::set_mode(s, k, &v);
             }
-            "halo_size" => s.halo_size = v,
             "cut_tier" => s.cut_tier = v,
             "snow_skin" => s.snow_skin = v,
             "snow_fps" => s.snow_fps = num,

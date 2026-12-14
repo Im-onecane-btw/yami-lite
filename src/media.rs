@@ -408,13 +408,9 @@ impl App {
             || crate::island::shows_viz(&self.st)
     }
 
-    /// захват звука для эквалайзера — пока тот где-то виден и музыка играет; для каймы по краям —
-    /// всегда, кроме окна на весь экран (она под ним не видна, пока не открыт обзор)
+    /// захват звука для эквалайзера — пока тот где-то виден и музыка играет
     pub fn viz_sync(&self) {
-        let edge = crate::edge::on(&self.st) && (!self.st.game.fullscreen || self.st.wm.overview);
-        // ореол дышит с басом любого звука — как и кайма
-        let halo = crate::halo::breathing(&self.st) && !self.st.game.fullscreen;
-        viz_wanted((self.media_visible() && self.st.media.playing()) || edge || halo);
+        viz_wanted(self.media_visible() && self.st.media.playing());
     }
 
     /// поправить показанный плеер и его запись в списке плееров

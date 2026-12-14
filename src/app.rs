@@ -82,8 +82,6 @@ pub enum SKind {
     Settings,
     /// большие часы на обоях за объектом (wallclock.rs)
     WallClock,
-    /// ореол вокруг объекта обоев (halo.rs)
-    Halo,
     /// туман и свет над обоями (atmo.rs)
     Atmo,
     /// объект с обоев своим слоем над часами (wallobj.rs)
@@ -103,8 +101,6 @@ pub enum SKind {
     DockDrag,
     /// полоса у верхнего края над полноэкранным окном: подержать курсор — бар поверх (peek.rs)
     PeekEdge,
-    /// визуализатор по краям экрана: одна поверхность на монитор, на слое обоев (edge.rs)
-    Edge,
     /// плашка плеера над баром, пока открыт обзор niri (ovmedia.rs)
     OvMedia,
     /// снегопад на столе: одна поверхность на монитор (snow.rs)
@@ -387,8 +383,6 @@ pub struct State {
     pub themes: Vec<crate::bundle::Card>,
     pub theme_note: String,
     pub viz: Vec<f32>,
-    /// визуализатор по краям: уровни вдоль кольца (edge.rs)
-    pub edge: crate::edge::Edge,
     /// когда эквалайзеры плеера перерисованы последний раз: спектр идёт 60 fps, им хватит 30
     pub viz_at: Instant,
     /// куда тянут полосу позиции (доля трека); перемотка — когда отпустят
@@ -536,8 +530,6 @@ pub struct State {
     /// подвкладка «эффектов обоев» и поле своего hex-цвета погоды
     pub fx_tab: &'static str,
     pub fx_hex: Field,
-    /// ореол объекта обоев: запечённый свет и бас (halo.rs)
-    pub halo: crate::halo::Halo,
     pub atmo: crate::atmo::Atmo,
     pub wallobj: crate::wallobj::WallObj,
     /// задачи: задачи, законченные, вспышка (jobs.rs)
@@ -741,7 +733,6 @@ impl State {
             themes: vec![],
             theme_note: String::new(),
             viz: vec![],
-            edge: Default::default(),
             viz_at: Instant::now(),
             seek: None,
             net: net::NetState::default(),
@@ -836,7 +827,6 @@ impl State {
             wclock: Default::default(),
             fx_tab: "general",
             fx_hex: Field::default(),
-            halo: Default::default(),
             atmo: Default::default(),
             wallobj: Default::default(),
             jobs: Default::default(),
@@ -1399,11 +1389,9 @@ impl App {
                         s.output == n
                             && matches!(
                                 s.kind,
-                                SKind::Edge
-                                    | SKind::Snow
+                                SKind::Snow
                                     | SKind::Atmo
                                     | SKind::WallClock
-                                    | SKind::Halo
                                     | SKind::WallObj
                             )
                     })
@@ -1435,11 +1423,9 @@ impl App {
         self.sync_bar_outputs();
         // монитор сменил размер: ширина бара в процентах — от новой
         self.sync_bar();
-        self.sync_edge();
         self.sync_widgets();
         self.sync_snow();
         self.sync_wallclock();
-        self.sync_halo();
         self.sync_atmo();
         self.sync_desk();
         self.sync_dock();

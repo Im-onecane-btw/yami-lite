@@ -98,7 +98,6 @@ pub const TARGETS: &[Target] = &[
     t("tab.wallfx", "wallfx", None, None, "настройки › эффекты обоев", "settings › wallpaper effects"),
     t("wallfx.snow", "wallfx", None, None, "эффекты обоев › осадки", "wallpaper effects › weather"),
     t("tab.wallpaper", "wall", None, None, "настройки › обои", "settings › wallpaper"),
-    t("tab.viz", "edge", None, None, "настройки › визуализатор", "settings › visualizer"),
     t("tab.launcher", "launcher", None, None, "настройки › лаунчер", "settings › launcher"),
     t("launcher.emoji", "launcher", None, None, "лаунчер › эмодзи", "launcher › emoji"),
     t("tab.clipboard", "clipboard", None, None, "настройки › буфер обмена", "settings › clipboard"),

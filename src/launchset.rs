@@ -21,14 +21,14 @@ const TABS: &[(&str, &str)] = &[
     ("history", "история"),
 ];
 
-/// что ищет лаунчер: секция настроек и подпись
-const PROVIDERS: &[(&str, &str, &str)] = &[
-    ("apps", "приложения", ".desktop, вкл. flatpak"),
-    ("calc", "калькулятор", "2+2, sqrt(2), 20% от 300"),
-    ("convert", "курсы и единицы", "100 usd в rub, 5 км в милях"),
-    ("translate", "перевод", "привет на латышском"),
-    ("power", "питание", "сон, перезагрузка, выход"),
-    ("shell", "выполнить команду", "ничего не нашлось — в $SHELL"),
+/// что ищет лаунчер: секция настроек
+const PROVIDERS: &[(&str, &str)] = &[
+    ("apps", "приложения"),
+    ("calc", "калькулятор"),
+    ("convert", "курсы и единицы"),
+    ("translate", "перевод"),
+    ("power", "питание"),
+    ("shell", "выполнить команду"),
 ];
 
 /// сервисы перевода: ключ, имя, что нужно
@@ -568,17 +568,17 @@ fn general(ui: &mut Ui, st: &State, b: R) {
     let half = (b.w - 20) / 2;
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = title(ui, b.x, b.y, b.w, "что искать");
-    for (i, (id, name, hint)) in PROVIDERS.iter().enumerate() {
+    for (i, (id, name)) in PROVIDERS.iter().enumerate() {
         let x = if i % 2 == 0 { lx } else { rx };
         ui.toggle(
-            R::new(x, y, half, 40),
+            R::new(x, y, half, 26),
             name,
-            hint,
+            "",
             get_bool(s, &format!("{id}.enabled"), true),
             Act::LaunchOpt(id, "enabled"),
         );
         if i % 2 == 1 {
-            y += 44;
+            y += 34;
         }
     }
     y += 6;
@@ -635,18 +635,18 @@ fn general(ui: &mut Ui, st: &State, b: R) {
     );
     y += 34;
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "анимации",
-        "проявление и уход окна",
+        "",
         v.anim,
         Act::LaunchOpt("view", "animations"),
     );
-    y += 50;
+    y += 36;
     y = title(ui, b.x, y, b.w, "команды");
     ui.toggle(
-        R::new(lx, y, half, 40),
+        R::new(lx, y, half, 26),
         "подтверждать вторым Enter",
-        "перезагрузка, выключение, выход",
+        "",
         get_bool(s, "power.confirm", true),
         Act::LaunchOpt("power", "confirm"),
     );

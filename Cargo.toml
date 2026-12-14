@@ -1,6 +1,6 @@
 [package]
 name = "yami-lite"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2021"
 description = "A personal, single-binary cut of the yami pixel shell for niri"
 keywords = ["wayland", "niri", "shell", "layer-shell", "desktop"]
@@ -45,14 +45,13 @@ wallhaven = []
 desktop = []
 recolor = []
 privacy = []
-visualizer = []
 # эффекты обоев: погода (осадки, туман, свет), часы за объектом, вырезка нейросетью
 weather = ["dep:ort"]
 launcher = []
 clipboard = []
 snap = []
 # fan (вентилятор ThinkPad) в full не входит — только отдельно, --fan
-full = ["wallhaven", "desktop", "recolor", "privacy", "visualizer", "weather", "launcher", "clipboard", "snap"]
+full = ["wallhaven", "desktop", "recolor", "privacy", "weather", "launcher", "clipboard", "snap"]
 # компоновщик (install.sh --sway / --hyprland / --umbriel / --labwc); без них — niri. Вместе нельзя
 sway = []
 hyprland = []

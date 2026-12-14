@@ -57,10 +57,8 @@ impl App {
         self.apply_cut(false);
         self.setup_idle();
         self.sync_bar_outputs();
-        self.sync_edge();
         self.sync_widgets();
         self.sync_wallclock();
-        self.sync_halo();
         self.sync_atmo();
         self.sync_snow();
         self.smart_pause_sync();
@@ -254,9 +252,6 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         "dock_pad" => s.dock_pad = v.round() as i32,
         "dock_margin" => s.dock_margin = v.round() as i32,
         "ovm_gap" => s.ovm_gap = ((v / 2.0).round() * 2.0) as i32,
-        "edge_viz_h" => s.edge_viz_h = ((v / 4.0).round() * 4.0) as i32,
-        "edge_viz_alpha" => s.edge_viz_alpha = (v * 100.0).round() / 100.0,
-        "edge_viz_smooth" => s.edge_viz_smooth = (v * 100.0).round() / 100.0,
         "lock_after" => s.lock_after = v.round() as u32,
         "smart_pause_delay" => s.smart_pause_delay = (v * 10.0).round() / 10.0,
         "clip_opacity" => s.clip_opacity = (v * 20.0).round() / 20.0,
@@ -291,9 +286,6 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "dock_pad" => s.dock_pad as f32,
         "dock_margin" => s.dock_margin as f32,
         "ovm_gap" => s.ovm_gap as f32,
-        "edge_viz_h" => s.edge_viz_h as f32,
-        "edge_viz_alpha" => s.edge_viz_alpha,
-        "edge_viz_smooth" => s.edge_viz_smooth,
         "lock_after" => s.lock_after as f32,
         "smart_pause_delay" => s.smart_pause_delay,
         "clip_opacity" => s.clip_opacity,

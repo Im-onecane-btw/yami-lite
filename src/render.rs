@@ -21,15 +21,12 @@ impl App {
         } else {
             None
         };
-        // в обзоре окно уже не на весь экран: кайма в его фоне видна
-        let overview = self.st.wm.overview;
         // бар поднят поверх полноэкранного (peek.rs) — виден, рисуется
         let peek = self.st.peek.on;
         let under = |s: &Surf| {
             covered.as_deref() == Some(s.output.as_str())
                 && ((s.kind == SKind::Bar && !peek)
-                    || matches!(s.kind, SKind::Widget(_) | SKind::Dock | SKind::Wall)
-                    || (matches!(s.kind, SKind::Edge) && !overview))
+                    || matches!(s.kind, SKind::Widget(_) | SKind::Dock | SKind::Wall))
         };
         // всплывашка перерисовывается — значит, её данные поменялись, и размер (строки сетей, устройств,
         // программ трея, время трека) мог тоже; resize_popup ничего не делает, если он тот же
@@ -133,7 +130,6 @@ impl App {
             .map(|p| p.sid == id && p.button == 0x110)
             .unwrap_or(false);
         let mut done_closing = false;
-        let band = (s.kind == SKind::Edge).then(|| crate::edge::thick(&self.st).min(bh / 2));
         let blur: Vec<R>;
         let text_layer;
         let widget = matches!(s.kind, SKind::Widget(_) | SKind::WallClock);
@@ -155,15 +151,7 @@ impl App {
                 blink: self.st.blink,
                 tr: crate::i18n::tr,
             };
-            // кайма по краям (edge.rs): середина не рисуется никогда — чистить только кайму
-            match band {
-                Some(t) => {
-                    for q in band_rects(bw, bh, t) {
-                        ui.cv.clear_rect(q, CLEAR);
-                    }
-                }
-                None => ui.cv.clear(CLEAR),
-            }
+            ui.cv.clear(CLEAR);
             let st = &self.st;
             // появление: пиксельное проявление по Байеру + плавное всплытие
             let (k, finished) = match s.kind {
@@ -248,7 +236,6 @@ impl App {
                 }
                 SKind::Wall => crate::wall::draw(&mut ui, st, w, h),
                 SKind::WallClock => crate::wallclock::draw(&mut ui, st, w, h),
-                SKind::Halo => crate::halo::draw(&mut ui, st, w, h),
                 SKind::WallObj => crate::wallobj::draw(&mut ui, st, w, h),
                 SKind::Bar => {
                     s.input = crate::bar::draw(&mut ui, st, &s.output, w, h).map(|r| vec![r])
@@ -313,7 +300,6 @@ impl App {
                 }
                 SKind::DockEdge | SKind::PeekEdge => {}
                 SKind::DockDrag => crate::dock::draw_drag(&mut ui, st, w, h),
-                SKind::Edge => crate::edge::draw(&mut ui, st, w, h),
                 SKind::OvMedia => crate::ovmedia::draw(&mut ui, st, w, h),
                 // снег рисует себя сам (snow.rs)
                 SKind::Snow | SKind::Atmo => {}
@@ -345,13 +331,11 @@ impl App {
                         | SKind::Catcher
                         | SKind::Wall
                         | SKind::WallClock
-                        | SKind::Halo
                         | SKind::WallObj
                         | SKind::EditGrid
                         | SKind::DockEdge
                         | SKind::DockDrag
                         | SKind::PeekEdge
-                        | SKind::Edge
                         | SKind::Snap
                 )
             {
@@ -399,11 +383,9 @@ impl App {
         }
         // тот же кадр, что уже у композитора (часы без секунд, датчики не сдвинулись): не отдавать —
         // композитору нечего пересобирать. Обои рисуются один раз и так
-        // кайму будят только новые уровни (Edge::feed): кадр всегда новый, весь экран не считаем
         let hash = if s.anim
             || done_closing
             || matches!(s.kind, SKind::Wall | SKind::Snap)
-            || band.is_some()
         {
             0
         } else {
@@ -439,14 +421,7 @@ impl App {
         if let Some(vp) = &s.viewport {
             vp.set_destination(s.w.max(1), s.h.max(1));
         }
-        match band {
-            Some(t) if !up => {
-                for q in band_rects(bw, bh, t) {
-                    surf.damage_buffer(q.x, q.y, q.w, q.h);
-                }
-            }
-            _ => surf.damage_buffer(0, 0, pw, ph),
-        }
+        surf.damage_buffer(0, 0, pw, ph);
         // поверхность ввода (заголовки окон: только видимые куски)
         if s.input != s.input_set {
             if let Ok(r) = Region::new(&self.compositor) {
@@ -501,16 +476,6 @@ impl App {
             self.destroy(id);
         }
     }
-}
-
-/// кайма толщиной t по краям холста: верх и низ во всю ширину, бока между ними
-fn band_rects(w: i32, h: i32, t: i32) -> [R; 4] {
-    [
-        R::new(0, 0, w, t),
-        R::new(0, h - t, w, t),
-        R::new(0, t, t, h - 2 * t),
-        R::new(w - t, t, t, h - 2 * t),
-    ]
 }
 
 /// отпечаток кадра: размер и пиксели (FNV по 64-битным словам — на бар ~30 мкс)

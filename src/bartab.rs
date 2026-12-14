@@ -636,9 +636,9 @@ fn bar_layout(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     let cw = (b.w - 24) / 3;
     let col = |i: i32| b.x + i * (cw + 12);
     ui.toggle(
-        R::new(col(0), y, cw, 40),
+        R::new(col(0), y, cw, 26),
         "плавает",
-        "отступ от краёв, тень",
+        "",
         s.bar_float,
         Act::SBool("bar_float"),
     );

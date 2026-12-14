@@ -54,21 +54,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
 
 fn general(ui: &mut Ui, st: &State, b: R) {
     let y = mode(ui, st, b) + 46;
-    let y = crate::cutout::tab(ui, st, R::new(b.x, y, b.w, b.h)) + 46;
-    // часы за объектом — теперь виджет
-    let msg = if crate::wallclock::on(st) {
-        "часы за объектом — виджет: настройки во вкладке «виджеты»"
-    } else {
-        "часы за объектом — виджет: добавь во вкладке «виджеты»"
-    };
-    ui.text_in(
-        crate::font::PX,
-        R::new(b.x, y, b.w, 18),
-        msg,
-        ui.t.text_faint,
-    );
-    let y = y + 18 + 46;
-    crate::halo::tab(ui, st, R::new(b.x, y, b.w, b.h));
+    crate::cutout::tab(ui, st, R::new(b.x, y, b.w, b.h));
 }
 
 /// что идёт и сколько кадров; возвращает низ
@@ -115,11 +101,5 @@ fn mode(ui: &mut Ui, st: &State, b: R) -> i32 {
         );
         y += 24;
     }
-    ui.text_in(
-        crate::font::PX,
-        R::new(b.x, y, b.w, 18),
-        &crate::i18n::tr("у каждой погоды свои настройки — на её подвкладке"),
-        ui.t.text_faint,
-    );
-    y + 18
+    y
 }

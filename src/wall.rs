@@ -784,13 +784,13 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     y += 54;
     y = title(ui, b.x, y, b.w, "цвета");
     ui.toggle(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, half, 26),
         "палитра из обоев",
-        "акцент из картинки",
+        "",
         s.wall_accent,
         Act::SWall("accent"),
     );
-    y += 50;
+    y += 36;
     y = title(ui, b.x, y, b.w, "смена обоев");
     opt_btn(
         ui,
@@ -987,7 +987,6 @@ impl App {
         self.widget_contrast();
         // большие часы: заплатка объекта — с новой картинки
         self.sync_wallclock();
-        self.sync_halo();
     }
 
     /// акцент — i-й по весу цвет обоев (номер запоминается для следующих), второй — к нему

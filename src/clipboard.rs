@@ -1786,7 +1786,6 @@ pub fn clear_offline(all: bool) -> i32 {
 pub fn tab(ui: &mut Ui, st: &State, b: R) {
     use crate::settings::{opt_btn, title};
     let s = &st.set;
-    let t = ui.t;
     let half = (b.w - 20) / 2;
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = title(ui, b.x, b.y, b.w, select("панель", "panel"));
@@ -1807,16 +1806,13 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     );
     y += 48;
     ui.toggle(
-        R::new(lx, y, b.w, 40),
+        R::new(lx, y, b.w, 26),
         select("размытие под панелью", "blur behind the panel"),
-        select(
-            "если включено размытие шелла (вкладка «вид»)",
-            "when the shell's blur is on (look tab)",
-        ),
+        "",
         s.clip_blur,
         Act::SBool("clip_blur"),
     );
-    y += 52;
+    y += 36;
     y = title(ui, b.x, y, b.w, select("история", "history"));
     opt_btn(
         ui,
@@ -1839,26 +1835,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         true,
         Act::SCycle("clip_clear"),
     );
-    y += 32;
-    let n = st.clip.store.as_ref().map_or(0, |s| s.items().len());
-    let pinned = st
-        .clip
-        .store
-        .as_ref()
-        .map_or(0, |s| s.items().iter().filter(|e| e.pinned).count());
-    ui.cv.text_in(
-        ui.f,
-        PX,
-        R::new(lx, y, b.w, 20),
-        &crate::tf!(
-            "записей: {} · закреплённых: {} (они вне лимита)",
-            "items: {} · pinned: {} (outside the limit)",
-            n,
-            pinned
-        ),
-        t.text_faint,
-    );
-    y += 34;
+    y += 36;
     y = title(ui, b.x, y, b.w, select("приватность", "privacy"));
     ui.toggle(
         R::new(lx, y, half, 40),
@@ -1870,7 +1847,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     ui.toggle(
         R::new(rx, y, half, 40),
         select("звёздочки в приват режиме", "stars in private mode"),
-        select("карточка видна при наведении", "a card shows on hover"),
+        "",
         s.clip_blur_private,
         Act::SBool("clip_blur_private"),
     );

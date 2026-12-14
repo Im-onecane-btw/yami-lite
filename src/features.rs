@@ -19,8 +19,6 @@ pub const NIRI: bool = !SWAY && !HYPRLAND && !UMBRIEL && !LABWC;
 /// приватность окон: скрытие из трансляции экрана — правилами окон компоновщика (block-out-from у
 /// niri, block_capture у umbriel)
 pub const PRIVACY: bool = cfg!(feature = "privacy") && (NIRI || UMBRIEL);
-/// визуализатор звука по краям экрана (edge.rs)
-pub const VISUALIZER: bool = cfg!(feature = "visualizer");
 /// эффекты обоев (wallfx.rs): осадки, туман, свет, часы за объектом, вырезка нейросетью (onnxruntime)
 pub const WEATHER: bool = cfg!(feature = "weather");
 /// встроенный лаунчер (launcher.rs): приложения, калькулятор, курсы, перевод
@@ -62,7 +60,6 @@ pub fn list() -> Vec<&'static str> {
         ("desktop", DESKTOP),
         ("recolor", RECOLOR),
         ("privacy", PRIVACY),
-        ("visualizer", VISUALIZER),
         ("weather", WEATHER),
         ("launcher", LAUNCHER),
         ("clipboard", CLIPBOARD),

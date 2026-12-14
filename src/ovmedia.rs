@@ -27,7 +27,7 @@ fn width(st: &State) -> i32 {
 }
 
 /// плашка нужна: обзор открыт, плеер есть, экран не заперт и не открыто ничего своего
-/// (всплывашка, меню, окно поверх): уступает им место и возвращается, когда их закроют
+/// (всплывашка, меню, окно поверх, расстановка виджетов): уступает им место и возвращается, когда их закроют
 fn wanted(st: &State, out: &str) -> bool {
     let s = &st.set;
     s.ovm
@@ -35,6 +35,8 @@ fn wanted(st: &State, out: &str) -> bool {
         && !st.media.title.is_empty()
         && (s.ovm_paused || st.media.playing())
         && !st.locked
+        // расстановка виджетов: плашка закрыла бы их кнопки
+        && !st.editing
         && st.popup.is_none()
         && st.modal.is_none()
         && st.menu.is_none()

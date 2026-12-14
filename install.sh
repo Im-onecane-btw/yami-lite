@@ -16,7 +16,6 @@ yami-lite installer
   --desktop     desktop icons from ~/Desktop, drag and drop, file clipboard
   --recolor     recolor folder icons to the accent (Papirus, Neuwaita)
   --privacy     hide app windows from screencasts (bar lock)
-  --visualizer  pixel sound visualizer along the screen edges
   --weather     wallpaper effects: weather (snow, rain, fog, light), clock behind
                 an object, AI object cutout (needs onnxruntime)
   --launcher    built-in launcher: apps, calculator, currency, translation (curl, wl-copy)
@@ -49,7 +48,6 @@ while [ $# -gt 0 ]; do
         --desktop) add desktop ;;
         --recolor) add recolor ;;
         --privacy) add privacy ;;
-        --visualizer) add visualizer ;;
         --weather | --walldepth) add weather ;;
         --launcher) add launcher ;;
         --clipboard) add clipboard ;;

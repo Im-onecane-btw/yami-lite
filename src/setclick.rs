@@ -107,9 +107,6 @@ impl App {
                     "animations" => s.animations = !s.animations,
                     "anim_close" => s.anim_close = !s.anim_close,
                     "scanlines" => s.scanlines = !s.scanlines,
-                    "edge_viz" => s.edge_viz = !s.edge_viz,
-                    "halo" => s.halo = !s.halo,
-                    "halo_bass" => s.halo_bass = !s.halo_bass,
                     "cut_on" => s.cut_on = !s.cut_on,
                     "cut_auto" => s.cut_auto = !s.cut_auto,
                     "icon_pixel" => s.icon_pixel = !s.icon_pixel,
@@ -159,7 +156,6 @@ impl App {
                     "game_dnd" => s.game_dnd = !s.game_dnd,
                     "desk" => s.desk = !s.desk,
                     "desk_thumbs" => s.desk_thumbs = !s.desk_thumbs,
-                    "desk_single" => s.desk_single = !s.desk_single,
                     "desk_hidden" => {
                         s.desk_hidden = !s.desk_hidden;
                         self.desk_watch();
@@ -455,14 +451,6 @@ impl App {
                     w.y = -1;
                     w.auto = true;
                 }
-                self.settings_changed();
-            }
-            Act::DockPin(id, _) => {
-                if self.st.set.dock_locked {
-                    return true;
-                }
-                let id = id.clone();
-                self.st.set.dock_pins.retain(|p| *p != id);
                 self.settings_changed();
             }
             Act::SField(k) => {
