@@ -110,6 +110,7 @@ pub enum Act {
     SThemeApp(&'static str),
     SSlider(&'static str, f32, f32, i32),
     SCycle(&'static str),
+    SGame(String),
     /// число в пикселях (config::NUMS): на шаг вниз (-1) или вверх (+1); колесо — тоже
     SNum(&'static str, i32),
     /// вкладка «обои» (wall.rs)

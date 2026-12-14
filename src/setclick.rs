@@ -20,6 +20,15 @@ impl App {
                 self.st.bar_ed.add = None;
                 self.tab_probe();
             }
+            Act::SGame(id) => {
+                if s.game_desktops.contains(id) {
+                    s.game_desktops.retain(|k| k != id);
+                } else {
+                    s.game_desktops.push(id.clone());
+                }
+                self.st.field_focus = None;
+                self.game_sync();
+            }
             Act::SWallPick(i) => self.wall_pick(*i),
             Act::SPreset(i) => {
                 s.palette = PRESETS[*i].id.into();
@@ -289,7 +298,7 @@ impl App {
                     let p = self.st.game_field.text.trim().to_string();
                     self.st.set.game_apps = p;
                     self.st.field_focus = None;
-                    self.settings_changed();
+                    self.game_sync();
                 }
                 "do_lock" => {
                     self.close_modal();

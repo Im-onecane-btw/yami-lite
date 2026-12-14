@@ -492,6 +492,8 @@ pub struct Settings {
     pub night_off_h: i32,
     /// свои app-id игр: через запятую, `name*` — по началу
     pub game_apps: String,
+    /// Выбранные .desktop без расширения, отдельно от ручных шаблонов.
+    pub game_desktops: Vec<String>,
 
     // службы (agents.rs): что из D-Bus делает сам шелл; выключенное отдаётся другим программам
     /// сервер уведомлений org.freedesktop.Notifications
@@ -877,6 +879,7 @@ impl Default for Settings {
             night_on_h: 20,
             night_off_h: 7,
             game_apps: String::new(),
+            game_desktops: Vec::new(),
             agent_notif: true,
             agent_tray: true,
             notif_max: 4,

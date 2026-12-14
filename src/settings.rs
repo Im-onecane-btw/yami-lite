@@ -518,6 +518,9 @@ pub(crate) fn cycle<'a>(list: &[(&'a str, &'a str)], cur: &str) -> &'a str {
 impl App {
     /// при открытии вкладки: свои темы читаются с диска
     pub fn tab_probe(&mut self) {
+        if self.st.stab == "games" {
+            self.st.game_field.set(&self.st.set.game_apps);
+        }
         if self.st.stab == "color" && self.st.color_page == 1 {
             self.theme_do("list", 0);
         }
@@ -557,6 +560,8 @@ impl App {
                         self.apply_hex();
                     } else if f == "fx_hex" {
                         self.settings_click(&Act::SCycle("fx_hex_apply"));
+                    } else if f == "game_search" {
+                        self.st.field_focus = None;
                     } else if f == "game_apps" {
                         self.settings_click(&Act::SCycle("game_apply"));
                     } else if f == "night_geo" {
@@ -585,6 +590,7 @@ impl App {
                         "hex" => &mut self.st.hex,
                         "fx_hex" => &mut self.st.fx_hex,
                         "game_apps" => &mut self.st.game_field,
+                        "game_search" => &mut self.st.game.search,
                         "night_geo" => &mut self.st.geo_field,
                         "weather_city" => &mut self.st.weather_field,
                         "launcher_cmd" => &mut self.st.launcher_field,
@@ -598,6 +604,9 @@ impl App {
                     };
                     App::edit_field(field, e, &mods);
                     // поиск сменился — список с начала
+                    if f == "game_search" {
+                        self.st.sscroll = (0, "games");
+                    }
                     if f == "font_search" {
                         self.st.font_scroll = 0;
                     }
