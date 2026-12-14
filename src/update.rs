@@ -26,6 +26,11 @@ const RESTART_IN: Duration = Duration::from_secs(10);
 /// строк лога в памяти
 const LOG_MAX: usize = 600;
 
+/// модули, которые включает кнопка «all» и install.sh --all: все, кроме вентилятора
+fn in_all() -> impl Iterator<Item = &'static str> {
+    MODS.iter().map(|m| m.0).filter(|m| *m != "fan")
+}
+
 /// модули сборки (фичи Cargo, флаги install.sh): ключ и подпись
 pub const MODS: &[(&str, &str)] = &[
     ("launcher", "лаунчер"),
@@ -291,11 +296,8 @@ impl App {
         if u.wm != "niri" {
             flags.push(format!("--{}", u.wm));
         }
-        if MODS.iter().all(|m| u.mods.contains(&m.0)) {
-            flags.push("--all".into());
-        } else {
-            flags.extend(u.mods.iter().map(|m| format!("--{m}")));
-        }
+        // всегда по одному флагу: --all не включает fan
+        flags.extend(u.mods.iter().map(|m| format!("--{m}")));
         let src = src_dir();
         let mut cmd = std::process::Command::new("sh");
         cmd.arg("-c")
@@ -571,10 +573,12 @@ impl App {
                 "rollback" => self.upd_rollback(),
                 "all" => {
                     let u = &mut self.st.upd;
-                    if MODS.iter().all(|m| u.mods.contains(&m.0)) {
-                        u.mods.clear();
+                    // «all» — как install.sh --all: всё, кроме вентилятора
+                    if in_all().all(|m| u.mods.contains(&m)) {
+                        u.mods.retain(|m| *m == "fan");
                     } else {
-                        u.mods = MODS.iter().map(|m| m.0).collect();
+                        u.mods.retain(|m| *m == "fan");
+                        u.mods.extend(in_all());
                     }
                 }
                 "as_built" => {
@@ -784,7 +788,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         );
     }
     y += 36;
-    let all = MODS.iter().all(|m| u.mods.contains(&m.0));
+    let all = in_all().all(|m| u.mods.contains(&m));
     ui.text_in(PX, R::new(b.x, y, b.w / 2, 20), "модули", t.text_dim);
     let small = 110;
     ui.button(

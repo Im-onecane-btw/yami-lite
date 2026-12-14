@@ -2,7 +2,7 @@
 # Сборка yami-lite с нужными модулями и установка в ~/.local/bin.
 #   ./install.sh                         — только ядро
 #   ./install.sh --fan --desktop         — ядро и выбранные модули
-#   ./install.sh --all                   — всё
+#   ./install.sh --all                   — всё, кроме --fan (его — отдельно)
 #   ./install.sh --sway --all            — под sway (--hyprland, --umbriel, --labwc — под них; без них — niri)
 #   ./install.sh --all --no-install      — только собрать (target/release/yami-lite)
 set -eu
@@ -22,7 +22,7 @@ yami-lite installer
   --launcher    built-in launcher: apps, calculator, currency, translation (curl, wl-copy)
   --clipboard   clipboard history: text, code, colours, images, files, pins, private mode
   --snap        screenshots: area with markup, window with frame and shadow, text and QR (wl-copy)
-  --all         every module above
+  --all         every module above except --fan (enable it separately)
 
   --sway        build for sway instead of niri
   --hyprland    build for Hyprland instead of niri

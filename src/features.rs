@@ -56,6 +56,7 @@ pub fn list() -> Vec<&'static str> {
         ("sway", SWAY),
         ("hyprland", HYPRLAND),
         ("umbriel", UMBRIEL),
+        ("labwc", LABWC),
         ("fan", FAN),
         ("wallhaven", WALLHAVEN),
         ("desktop", DESKTOP),
