@@ -1,6 +1,6 @@
 [package]
 name = "yami-lite"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 description = "A personal, single-binary cut of the yami pixel shell for niri"
 keywords = ["wayland", "niri", "shell", "layer-shell", "desktop"]

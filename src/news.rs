@@ -88,6 +88,7 @@ pub const TARGETS: &[Target] = &[
     t("bar.smartclock", "bar", Some("jobs"), Some("jobs_pct"), "бар › задачи", "bar › tasks"),
     t("dock.magnify", "dock", None, Some("dock_anim"), "док › при наведении", "dock › on hover"),
     t("dock.look", "dock", None, Some("dock_bg"), "док › вид панели", "dock › panel look"),
+    t("dock.lock", "dock", None, Some("dock_locked"), "док › запретить изменения", "dock › lock the dock"),
     t("tab.widgets", "widgets", None, None, "настройки › виджеты", "settings › widgets"),
     t("widget.timer", "widgets", None, None, "виджеты › таймер", "widgets › timer"),
     t("widget.notes", "widgets", None, None, "виджеты › заметки", "widgets › notes"),

@@ -2,18 +2,30 @@
 
 <!--
 Журнал вшит в шелл (src/news.rs) и показан во вкладке «новое» настроек.
-  ## 1.0.1 — 2026-12-14
-
-### Обновление · Update
-- ru: Вентилятор больше не входит в «all» и install.sh --all — его включают отдельно | en: The fan module is no longer part of «all» or install.sh --all, enable it separately
-- ru: «О шелле» показывает сборку под labwc | en: «About» lists the labwc build
-
-## 1.0.0 — 2026-12-14          — релиз (новые сверху)
+  ## 1.0.0 — 2026-12-14          — релиз (новые сверху)
   ### Бар · Bar                  — раздел: русское · английское
   - ru: текст | en: text         — строка
 Ссылка: [слово](адрес) — видно только подчёркнутое слово, при наведении подсказка «куда
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
+
+## 1.1.0 — 2026-12-14
+
+### Док · Dock
+- ru: Значки перетаскиваются курсором: соседи расходятся, за черту — закрепить, унести от дока — открепить | en: Drag icons with the cursor: neighbours make room, past the line pins, dragging away unpins
+- ru: Пункты «левее» и «правее» в меню значка убраны — порядок теперь задаёт перетаскивание | en: The «move left / right» menu items are gone, drag to reorder instead
+- ru: [Запретить изменения](dock.lock): закреплённые не двигаются и не открепляются | en: [Lock the dock](dock.lock): pinned icons can't be moved or unpinned
+- ru: Щелчок по значку больше не попадает в соседний, если только что открылось окно | en: A click no longer hits the neighbouring icon right after a window opens
+
+### Уведомления · Notifications
+- ru: Кнопки действий переносятся в несколько рядов и растягиваются по ширине, ровные отступы | en: Action buttons wrap into rows and stretch to fill, with even padding
+- ru: Кнопка «Прочитано» | en: «Mark as read» button
+
+## 1.0.1 — 2026-12-14
+
+### Обновление · Update
+- ru: Вентилятор больше не входит в «all» и install.sh --all — его включают отдельно | en: The fan module is no longer part of «all» or install.sh --all, enable it separately
+- ru: «О шелле» показывает сборку под labwc | en: «About» lists the labwc build
 
 ## 1.0.0 — 2026-12-14
 
