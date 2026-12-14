@@ -9,6 +9,11 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.1.2 — 2026-12-14
+
+### Обновление · Update
+- ru: Обновление со старых версий снова собирается: убранный модуль визуализатора больше не ломает сборку | en: Updating from older versions builds again: the removed visualizer module no longer breaks the build
+
 ## 1.1.1 — 2026-12-14
 
 ### Настройки · Settings

@@ -52,6 +52,8 @@ while [ $# -gt 0 ]; do
         --launcher) add launcher ;;
         --clipboard) add clipboard ;;
         --snap) add snap ;;
+        # модуль убран в 1.1.1; старые шеллы ещё передают его при обновлении
+        --visualizer) ;;
         --all) add full ;;
         --sway | --hyprland | --umbriel | --labwc)
             if [ -n "$wm" ] && [ "$wm" != "${1#--}" ]; then
