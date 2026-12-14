@@ -95,7 +95,14 @@ fn base_size(kind: &str, st: &State) -> (i32, i32) {
                 .clamp(1, 12) as i32
                 * 32,
         ),
-        "bat" => (340, 44 + 40),
+        "bat" => (
+            340,
+            84 + if st.profiles.is_some() && st.sys.bat.is_some() {
+                68
+            } else {
+                0
+            },
+        ),
         "wallhaven" => (crate::wallhaven::SIZE.0 + 38, crate::wallhaven::SIZE.1 + 30),
         "fan" => (crate::fan::SIZE.0 + 38, crate::fan::SIZE.1 + 30),
         "hidden" => {
@@ -1525,6 +1532,9 @@ fn battery(ui: &mut Ui, st: &State, b: R) {
             crate::tf!("{} мин", "{} min", m)
         };
         ui.text_right(PX, R::new(b.x, y, b.w, 20), &left, t.text_faint);
+    }
+    if let Some(profiles) = &st.profiles {
+        profiles.draw(ui, R::new(b.x, y + 32, b.w, 58), st.profiles_busy);
     }
 }
 

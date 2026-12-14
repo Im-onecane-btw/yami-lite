@@ -172,6 +172,19 @@ impl App {
                 self.st.camera = u;
                 self.dirty(&SKind::Bar);
             }
+            Msg::Profiles(profiles, failed) => {
+                self.st.profiles_busy = false;
+                self.st.profiles = profiles;
+                if failed {
+                    self.toast_note(
+                        crate::i18n::tr("батарея"),
+                        crate::i18n::tr("не удалось сменить профиль питания"),
+                    );
+                }
+                if self.st.popup_is("bat") {
+                    self.dirty(&SKind::Popup);
+                }
+            }
             Msg::Leds(mut l) => {
                 if self.ctl_holding() {
                     l.bright = self.st.leds.bright;

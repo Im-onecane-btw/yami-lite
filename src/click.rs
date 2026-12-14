@@ -158,6 +158,7 @@ impl App {
             Act::ClipClear => self.clip_clear_click(),
             Act::LaunchDrag => self.launcher_header_click(),
             Act::Caffeine => self.toggle_caffeine(),
+            Act::PowerProfile(id) => self.power_profiles(Some(id)),
             Act::NightToggle => self.night_toggle(),
             Act::BarWalls => self.walls_at(&out, ax),
             Act::CtlTile(k) => self.control_tile(&k),

@@ -133,6 +133,7 @@ pub enum Act {
     SBarClose,
     NightToggle,
     Caffeine,
+    PowerProfile(&'static str),
     /// бар под модулями (ПКМ — панель управления)
     BarBg,
     /// модуль «обои»: выбор обоев у курсора
