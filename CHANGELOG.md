@@ -9,6 +9,13 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.2.0 — 2026-12-14
+
+### Новое имя · New name
+- ru: Шелл теперь называется Hikari (光, «свет») — новое имя, команда `hikari` и пиксельный значок | en: The shell is now called Hikari (光, "light"): new name, the `hikari` command and a pixel icon
+- ru: Настройки, кеш и данные переезжают из yami-lite сами при первом запуске, старые бинарник и ярлык убираются | en: Settings, cache and data move over from yami-lite by themselves on first start, the old binary and shortcut are removed
+- ru: Если в ваших конфигах осталось yami-lite, откроется терминал со списком строк — замените их на hikari | en: If your configs still mention yami-lite, a terminal opens listing those lines, replace them with hikari
+
 ## 1.1.2 — 2026-12-14
 
 ### Обновление · Update
