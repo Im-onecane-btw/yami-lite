@@ -98,7 +98,7 @@ fn base_size(kind: &str, st: &State) -> (i32, i32) {
         "bat" => (
             340,
             84 + if st.profiles.is_some() && st.sys.bat.is_some() {
-                68
+                40
             } else {
                 0
             },
@@ -1534,7 +1534,7 @@ fn battery(ui: &mut Ui, st: &State, b: R) {
         ui.text_right(PX, R::new(b.x, y, b.w, 20), &left, t.text_faint);
     }
     if let Some(profiles) = &st.profiles {
-        profiles.draw(ui, R::new(b.x, y + 32, b.w, 58), st.profiles_busy);
+        profiles.draw(ui, R::new(b.x, y + 32, b.w, 28), st.profiles_busy);
     }
 }
 

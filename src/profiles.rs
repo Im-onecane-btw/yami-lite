@@ -1,16 +1,15 @@
 // power-profiles-daemon и совместимые реализации (например, tuned-ppd).
 use crate::app::{App, Msg};
-use crate::font::PX;
 use crate::gfx::R;
 use crate::ui::{Act, Tone, Ui};
 use std::collections::HashMap;
 use zbus::{blocking::Proxy, zvariant::OwnedValue};
 
-type Mode = (&'static str, &'static str, &'static str);
+type Mode = (&'static str, &'static str);
 const MODES: &[Mode] = &[
-    ("power-saver", "низкий", "меньше шума и расхода энергии"),
-    ("balanced", "стандарт", "баланс мощности и расхода"),
-    ("performance", "максимум", "выше мощность и расход энергии"),
+    ("power-saver", "низкий"),
+    ("balanced", "стандарт"),
+    ("performance", "максимум"),
 ];
 
 pub struct Profiles {
@@ -24,7 +23,7 @@ impl Profiles {
         let available: Vec<_> = MODES
             .iter()
             .copied()
-            .filter(|(id, _, _)| {
+            .filter(|(id, _)| {
                 rows.iter().any(|row| {
                     row.get("Profile").and_then(|s| <&str>::try_from(s).ok()) == Some(*id)
                 })
@@ -40,14 +39,13 @@ impl Profiles {
     }
 
     pub fn draw(&self, ui: &mut Ui, r: R, busy: bool) {
-        let mut hint = "";
         let n = self.available.len() as i32;
-        for (i, &(id, label, desc)) in self.available.iter().enumerate() {
+        for (i, &(id, label)) in self.available.iter().enumerate() {
             let col = i as i32;
             let x = r.x + col * (r.w + 6) / n;
             let right = r.x + (col + 1) * (r.w + 6) / n - 6;
             let active = self.active == id;
-            let hover = ui.button(
+            ui.button(
                 R::new(x, r.y, right - x, 28),
                 label,
                 "",
@@ -56,11 +54,7 @@ impl Profiles {
                 !busy,
                 Act::PowerProfile(id),
             );
-            if hover || (hint.is_empty() && active) {
-                hint = desc;
-            }
         }
-        ui.text_in(PX, R::new(r.x, r.y + 34, r.w, 22), hint, ui.t.text_dim);
     }
 }
 
