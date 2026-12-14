@@ -61,6 +61,7 @@ mod media;
 mod menu;
 mod msgs;
 mod news;
+mod update;
 mod net;
 mod night;
 mod notes;

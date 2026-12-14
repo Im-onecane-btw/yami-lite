@@ -91,6 +91,11 @@ pub enum Act {
     NewsLink(&'static str),
     NewsOld,
     NewsAsk(bool),
+    /// «обновление»: команда, модуль сборки, компоновщик, лог (колесо)
+    Upd(&'static str),
+    UpdMod(&'static str),
+    UpdWm(&'static str),
+    UpdLog,
     /// колесо над содержимым вкладки и над списком вкладок
     SScroll,
     SSideScroll,

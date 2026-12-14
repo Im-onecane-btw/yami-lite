@@ -37,6 +37,8 @@ sandbox_env() {
     export XDG_STATE_HOME="$nest/state"
     export XDG_CACHE_HOME="$nest/cache"
     export XDG_DATA_HOME="$nest/data"
+    # «обновление» шелла ставит сюда, а не в ~/.local/bin (update.rs)
+    export YAMI_PREFIX="$nest/bin"
 }
 
 niri_sock() {

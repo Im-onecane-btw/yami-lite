@@ -276,6 +276,12 @@ pub struct Settings {
     pub bat_hide_full: bool,
     /// последний релиз, который открыли во вкладке «новое» (news.rs): другой — точка дышит
     pub news_seen: String,
+    /// «обновление» (update.rs): канал release — теги vX.Y.Z, main — каждый коммит; проверка сама
+    /// раз в день (day) или только по кнопке (off); перезапуск после установки; когда проверяли
+    pub upd_channel: String,
+    pub upd_check: String,
+    pub upd_restart: bool,
+    pub upd_last: u64,
     /// модуль bat показывает оставшееся время (1ч20м) вместо процентов, когда оно известно
     pub bat_time: bool,
     /// чужие программы в цветах палитры (recolor::APPS; настройки → цвет → программы); по умолчанию
@@ -736,6 +742,10 @@ impl Default for Settings {
             tray_pinned: vec![],
             bat_hide_full: false,
             news_seen: String::new(),
+            upd_channel: "release".into(),
+            upd_check: "day".into(),
+            upd_restart: true,
+            upd_last: 0,
             bat_time: false,
             theme_apps: vec![],
             clock_seconds: false,

@@ -538,6 +538,8 @@ pub struct State {
     pub wallobj: crate::wallobj::WallObj,
     /// задачи: задачи, законченные, вспышка (jobs.rs)
     pub jobs: crate::jobs::Jobs,
+    /// обновление шелла с GitHub (update.rs)
+    pub upd: crate::update::Upd,
 }
 
 pub struct Press {
@@ -630,6 +632,8 @@ pub struct App {
     pub quit: bool,
     /// выйти и запустить себя заново (тот же путь: после обновления — новый бинарь)
     pub restart: bool,
+    /// перезапуститься другим бинарником (обновление поставило новый — update.rs)
+    pub restart_exe: Option<std::path::PathBuf>,
     /// где открыть меню программы трея: монитор, x, y
     /// где открыть меню программы трея: монитор, x, y и вверх ли от y (из списка трея — над курсором)
     pub tray_anchor: Option<(String, i32, i32, bool)>,
@@ -831,6 +835,7 @@ impl State {
             atmo: Default::default(),
             wallobj: Default::default(),
             jobs: Default::default(),
+            upd: Default::default(),
             set,
         }
     }
@@ -979,6 +984,7 @@ pub fn run() {
         wall_reload: false,
         quit: false,
         restart: false,
+        restart_exe: None,
         tray_anchor: None,
         tray_sub: None,
         cursor_applied: None,
@@ -1060,8 +1066,12 @@ pub fn run() {
         // exec вместо выхода: петля автозапуска niri после чистого выхода не перезапускает
         use std::os::unix::process::CommandExt;
         let args: Vec<String> = std::env::args().skip(1).collect();
+        let exe = app
+            .restart_exe
+            .take()
+            .unwrap_or_else(yami_px::paths::self_exe);
         drop(app);
-        let e = std::process::Command::new(yami_px::paths::self_exe())
+        let e = std::process::Command::new(exe)
             .args(args)
             .env("YAMI_RESTARTED", "1")
             .exec();

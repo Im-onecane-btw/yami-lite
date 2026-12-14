@@ -1,0 +1,935 @@
+// «Обновление»: шелл обновляет себя с GitHub без терминала. Своя копия репозитория в
+// ~/.cache/yami-lite/src (рабочую папку разработчика не трогает), сборка — его же install.sh
+// --no-install с выбранными модулями и компоновщиком, установка — сюда, на место работающего
+// бинарника, старый остаётся рядом (yami-lite.old: «вернуть прошлую версию»).
+//
+// Проверка: канал «релизы» — теги vX.Y.Z новее этой версии; канал «main» — последний коммит main
+// не тот, из которого собран шелл (build.rs → YAMI_COMMIT). Сама — раз в день или только по кнопке.
+// Сборка идёт в фоне: строки лога — во вкладке, задача — в модуле «задачи» бара, конец — уведомление
+// и через 10 с перезапуск (если не выключен).
+
+use crate::app::{App, SKind, State};
+use crate::font::PX;
+use crate::gfx::{BoxStyle, R};
+use crate::ui::{Act, Cur, Tone, Ui};
+use std::io::BufRead;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
+
+pub const REPO: &str = "https://github.com/wioletowa/yami-lite.git";
+/// коммит сборки (build.rs); пусто — собран не из git
+pub const COMMIT: &str = env!("YAMI_COMMIT");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// после удачной установки — столько ждём и перезапускаемся
+const RESTART_IN: Duration = Duration::from_secs(10);
+/// строк лога в памяти
+const LOG_MAX: usize = 600;
+
+/// модули сборки (фичи Cargo, флаги install.sh): ключ и подпись
+pub const MODS: &[(&str, &str)] = &[
+    ("launcher", "лаунчер"),
+    ("clipboard", "буфер обмена"),
+    ("snap", "скриншоты"),
+    ("desktop", "значки на столе"),
+    ("weather", "эффекты обоев"),
+    ("visualizer", "визуализатор"),
+    ("wallhaven", "Wallhaven"),
+    ("privacy", "приватность окон"),
+    ("recolor", "цвет папок"),
+    ("fan", "вентилятор"),
+];
+
+pub const WMS: &[(&str, &str)] = &[
+    ("niri", "niri"),
+    ("sway", "sway"),
+    ("hyprland", "Hyprland"),
+    ("umbriel", "umbriel"),
+    ("labwc", "labwc"),
+];
+
+/// с какими модулями собран этот шелл
+fn built_mods() -> Vec<&'static str> {
+    [
+        ("launcher", cfg!(feature = "launcher")),
+        ("clipboard", cfg!(feature = "clipboard")),
+        ("snap", cfg!(feature = "snap")),
+        ("desktop", cfg!(feature = "desktop")),
+        ("weather", cfg!(feature = "weather")),
+        ("visualizer", cfg!(feature = "visualizer")),
+        ("wallhaven", cfg!(feature = "wallhaven")),
+        ("privacy", cfg!(feature = "privacy")),
+        ("recolor", cfg!(feature = "recolor")),
+        ("fan", cfg!(feature = "fan")),
+    ]
+    .into_iter()
+    .filter(|m| m.1)
+    .map(|m| m.0)
+    .collect()
+}
+
+fn built_wm() -> &'static str {
+    use crate::features::*;
+    if SWAY {
+        "sway"
+    } else if HYPRLAND {
+        "hyprland"
+    } else if UMBRIEL {
+        "umbriel"
+    } else if LABWC {
+        "labwc"
+    } else {
+        "niri"
+    }
+}
+
+enum Line {
+    Out(String),
+    /// сборка кончилась: код выхода (None — убита)
+    Exit(Option<i32>),
+}
+
+pub struct Upd {
+    /// выбор во вкладке; по умолчанию — как собран этот шелл
+    pub mods: Vec<&'static str>,
+    pub wm: &'static str,
+    /// идёт проверка
+    check: Option<Receiver<Result<Option<String>, String>>>,
+    /// нашлось: «v0.3.0» или «main 1a2b3c4»
+    pub avail: Option<String>,
+    /// итог последней проверки
+    pub status: String,
+    rx: Option<Receiver<Line>>,
+    pub pid: u32,
+    pub log: Vec<String>,
+    pub started: Option<Instant>,
+    pub took: Option<Duration>,
+    /// чем кончилась сборка и установка: Ok — куда поставили, Err — что не так
+    pub result: Option<Result<PathBuf, String>>,
+    pub restart_at: Option<Instant>,
+    /// задача для модуля «задачи» бара
+    pub job: Option<crate::jobs::Job>,
+    compiled: u32,
+    total: u32,
+    /// листание лога вверх от хвоста, строк
+    pub scroll: i32,
+}
+
+impl Default for Upd {
+    fn default() -> Self {
+        Upd {
+            mods: built_mods(),
+            wm: built_wm(),
+            check: None,
+            avail: None,
+            status: String::new(),
+            rx: None,
+            pid: 0,
+            log: vec![],
+            started: None,
+            took: None,
+            result: None,
+            restart_at: None,
+            job: None,
+            compiled: 0,
+            total: 0,
+            scroll: 0,
+        }
+    }
+}
+
+impl Upd {
+    pub fn building(&self) -> bool {
+        self.rx.is_some()
+    }
+    pub fn checking(&self) -> bool {
+        self.check.is_some()
+    }
+    /// нужны частые кадры: сборка, проверка или отсчёт до перезапуска
+    pub fn busy(&self) -> bool {
+        self.building() || self.checking() || self.restart_at.is_some()
+    }
+}
+
+fn src_dir() -> PathBuf {
+    yami_px::paths::cache_dir().join("yami-lite/src")
+}
+
+/// куда ставить: на место работающего бинарника; запущен из target/ (разработка) — ~/.local/bin
+pub fn install_path() -> PathBuf {
+    // песочница (nest.sh) ставит в свою папку — не на место настоящего шелла
+    if let Some(p) = std::env::var_os("YAMI_PREFIX").filter(|p| !p.is_empty()) {
+        return PathBuf::from(p).join("yami-lite");
+    }
+    let me = yami_px::paths::self_exe();
+    if me.components().any(|c| c.as_os_str() == "target") || !me.is_absolute() {
+        yami_px::paths::home().join(".local/bin/yami-lite")
+    } else {
+        me
+    }
+}
+
+fn old_path() -> PathBuf {
+    install_path().with_file_name("yami-lite.old")
+}
+
+pub fn can_rollback() -> bool {
+    old_path().is_file()
+}
+
+fn ver(s: &str) -> Option<(u32, u32, u32)> {
+    let mut it = s.trim_start_matches('v').split('.').map(|p| p.parse::<u32>().ok());
+    Some((it.next()??, it.next()??, it.next()??))
+}
+
+fn git(args: &[&str]) -> Result<String, String> {
+    let o = std::process::Command::new("git")
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| crate::tf!("нет git: {}", "git is missing: {}", e))?;
+    if !o.status.success() {
+        let e = String::from_utf8_lossy(&o.stderr);
+        return Err(e.lines().last().unwrap_or("git").trim().to_string());
+    }
+    Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+}
+
+/// что новее на GitHub (в нити): None — ничего
+fn probe(main: bool) -> Result<Option<String>, String> {
+    if main {
+        let out = git(&["ls-remote", REPO, "refs/heads/main"])?;
+        let head = out.split_whitespace().next().unwrap_or("").to_string();
+        if head.is_empty() {
+            return Err("main не найден".into());
+        }
+        Ok((head != COMMIT).then(|| format!("main {}", &head[..7.min(head.len())])))
+    } else {
+        let out = git(&["ls-remote", "--tags", "--refs", REPO])?;
+        let me = ver(VERSION).unwrap_or_default();
+        let best = out
+            .lines()
+            .filter_map(|l| l.split("refs/tags/").nth(1))
+            .filter_map(|t| ver(t).map(|v| (v, t.trim().to_string())))
+            .max_by_key(|x| x.0);
+        Ok(best.filter(|b| b.0 > me).map(|b| b.1))
+    }
+}
+
+/// сборка: копия репозитория, нужная версия, install.sh --no-install с флагами
+const SCRIPT: &str = r#"exec 2>&1
+src="$1"; url="$2"; refs="$3"; shift 3
+command -v cargo >/dev/null || { echo "cargo не найден: нужен Rust (https://rustup.rs)"; exit 3; }
+command -v git >/dev/null || { echo "git не найден"; exit 4; }
+if [ -d "$src/.git" ]; then
+    echo "git fetch $url"
+    git -C "$src" fetch -q --tags --force origin || exit 1
+else
+    echo "git clone $url"
+    mkdir -p "$(dirname "$src")"
+    git clone -q "$url" "$src" || exit 1
+fi
+ok=""
+for r in $refs; do
+    if git -C "$src" checkout -q -f --detach "$r" 2>/dev/null; then ok="$r"; break; fi
+done
+[ -n "$ok" ] || { echo "нет такой версии: $refs"; exit 1; }
+echo "версия: $(git -C "$src" log -1 --format='%h %s')"
+cd "$src" || exit 1
+export CARGO_TERM_COLOR=never CARGO_TERM_PROGRESS_WHEN=never
+exec ./install.sh --no-install "$@"
+"#;
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// mm:ss
+fn mmss(d: Duration) -> String {
+    let s = d.as_secs();
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+impl App {
+    pub fn upd_check(&mut self) {
+        if self.st.upd.checking() {
+            return;
+        }
+        let main = self.st.set.upd_channel == "main";
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(probe(main));
+        });
+        self.st.upd.check = Some(rx);
+        self.st.set.upd_last = unix_now();
+        self.settings_changed();
+    }
+
+    /// собрать и поставить: найденное обновление или (rebuild) ту же версию с другим выбором
+    pub fn upd_build(&mut self, rebuild: bool) {
+        if self.st.upd.building() {
+            return;
+        }
+        let u = &self.st.upd;
+        let refs = if rebuild {
+            [COMMIT.to_string(), format!("v{VERSION}"), "origin/main".into()]
+                .into_iter()
+                .filter(|r| !r.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        } else {
+            match &u.avail {
+                Some(a) if a.starts_with("main") => "origin/main".into(),
+                Some(tag) => tag.clone(),
+                None => return,
+            }
+        };
+        let mut flags: Vec<String> = vec![];
+        if u.wm != "niri" {
+            flags.push(format!("--{}", u.wm));
+        }
+        if MODS.iter().all(|m| u.mods.contains(&m.0)) {
+            flags.push("--all".into());
+        } else {
+            flags.extend(u.mods.iter().map(|m| format!("--{m}")));
+        }
+        let src = src_dir();
+        let mut cmd = std::process::Command::new("sh");
+        cmd.arg("-c")
+            .arg(SCRIPT)
+            .arg("sh")
+            .arg(&src)
+            .arg(REPO)
+            .arg(&refs)
+            .args(&flags)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        // своя группа: «остановить» гасит и cargo со всеми rustc
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+        let u = &mut self.st.upd;
+        u.log.clear();
+        u.scroll = 0;
+        u.result = None;
+        u.restart_at = None;
+        u.took = None;
+        u.compiled = 0;
+        // сколько единиц соберёт cargo: примерно все пакеты из Cargo.lock
+        u.total = std::fs::read_to_string(src.join("Cargo.lock"))
+            .map(|t| t.matches("[[package]]").count() as u32)
+            .unwrap_or(0);
+        u.log.push(format!(
+            "$ install.sh --no-install {}   ({})",
+            flags.join(" "),
+            refs.split(' ').next().unwrap_or("")
+        ));
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                u.result = Some(Err(e.to_string()));
+                return;
+            }
+        };
+        let pid = child.id();
+        let out = child.stdout.take();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            if let Some(out) = out {
+                for l in std::io::BufReader::new(out).lines() {
+                    let Ok(l) = l else { break };
+                    // git и cargo рисуют прогресс через \r — берём последнее состояние
+                    let l = l.rsplit('\r').next().unwrap_or("").to_string();
+                    if tx.send(Line::Out(l)).is_err() {
+                        break;
+                    }
+                }
+            }
+            let code = child.wait().ok().and_then(|s| s.code());
+            let _ = tx.send(Line::Exit(code));
+        });
+        u.rx = Some(rx);
+        u.pid = pid;
+        u.started = Some(Instant::now());
+        u.job = Some(crate::jobs::Job {
+            key: "upd".into(),
+            kind: crate::jobs::Kind::Build,
+            name: crate::i18n::select("сборка yami-lite", "building yami-lite").into(),
+            detail: String::new(),
+            pid,
+            chain: vec![pid],
+            start: unix_now(),
+            progress: None,
+            file: None,
+        });
+        self.dirty(&SKind::Bar);
+    }
+
+    pub fn upd_stop(&mut self) {
+        if self.st.upd.building() && self.st.upd.pid > 0 {
+            unsafe { libc::kill(-(self.st.upd.pid as i32), libc::SIGTERM) };
+        }
+    }
+
+    pub fn upd_restart(&mut self) {
+        self.restart_exe = Some(install_path());
+        self.restart = true;
+    }
+
+    /// вернуть прошлую версию: поменять местами с yami-lite.old и перезапуститься
+    pub fn upd_rollback(&mut self) {
+        let (cur, old) = (install_path(), old_path());
+        let tmp = cur.with_file_name("yami-lite.swap");
+        let r = std::fs::rename(&cur, &tmp)
+            .and_then(|_| std::fs::rename(&old, &cur))
+            .and_then(|_| std::fs::rename(&tmp, &old));
+        match r {
+            Ok(()) => self.upd_restart(),
+            Err(e) => {
+                self.toast_note(crate::i18n::select("не вернулось", "rollback failed"), &e.to_string())
+            }
+        }
+    }
+
+    /// собранное — на место работающего, прошлое — в .old
+    fn upd_install(&mut self) -> Result<PathBuf, String> {
+        let built = src_dir().join("target/release/yami-lite");
+        let dst = install_path();
+        if let Some(d) = dst.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        if dst.is_file() {
+            std::fs::copy(&dst, old_path()).map_err(|e| e.to_string())?;
+        }
+        // заменить файл, а не писать в него: работающий шелл держит старый
+        let new = dst.with_file_name("yami-lite.new");
+        std::fs::copy(&built, &new).map_err(|e| e.to_string())?;
+        std::fs::rename(&new, &dst).map_err(|e| e.to_string())?;
+        Ok(dst)
+    }
+
+    pub(crate) fn upd_tick(&mut self) {
+        let mut dirty = false;
+        // проверка
+        if let Some(rx) = &self.st.upd.check {
+            let r = match rx.try_recv() {
+                Ok(r) => Some(r),
+                Err(TryRecvError::Empty) => None,
+                Err(_) => Some(Err("проверка оборвалась".into())),
+            };
+            if let Some(r) = r {
+                self.st.upd.check = None;
+                dirty = true;
+                match r {
+                    Ok(Some(v)) => {
+                        let fresh = self.st.upd.avail.as_deref() != Some(&v);
+                        self.st.upd.status = crate::tf!("есть {}", "{} is out", v);
+                        self.st.upd.avail = Some(v.clone());
+                        if fresh && !self.st.settings_shown {
+                            self.toast_note(
+                                crate::i18n::select("есть обновление шелла", "shell update available"),
+                                &crate::tf!(
+                                    "{} — настройки › обновление",
+                                    "{} — settings › update",
+                                    v
+                                ),
+                            );
+                        }
+                    }
+                    Ok(None) => {
+                        self.st.upd.avail = None;
+                        self.st.upd.status =
+                            crate::i18n::select("обновлений нет", "up to date").into();
+                    }
+                    Err(e) => self.st.upd.status = crate::tf!("не вышло: {}", "failed: {}", e),
+                }
+            }
+        }
+        // сборка: строки лога и конец
+        let mut exit = None;
+        if let Some(rx) = self.st.upd.rx.take() {
+            loop {
+                match rx.try_recv() {
+                    Ok(Line::Out(l)) => {
+                        let u = &mut self.st.upd;
+                        if l.trim_start().starts_with("Compiling") {
+                            u.compiled += 1;
+                        }
+                        u.log.push(l.trim_start().to_string());
+                        if u.log.len() > LOG_MAX {
+                            u.log.drain(..u.log.len() - LOG_MAX);
+                        }
+                        dirty = true;
+                    }
+                    Ok(Line::Exit(c)) => {
+                        exit = Some(c);
+                        break;
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(_) => {
+                        exit = Some(None);
+                        break;
+                    }
+                }
+            }
+            let u = &mut self.st.upd;
+            if exit.is_none() {
+                u.rx = Some(rx);
+            }
+            if let Some(j) = &mut u.job {
+                let p = if u.total > 0 {
+                    (u.compiled as f32 / u.total as f32).min(0.97)
+                } else {
+                    0.0
+                };
+                j.progress = (u.total > 0).then_some(p);
+                j.detail = if u.total > 0 {
+                    format!("{}/{}", u.compiled.min(u.total), u.total)
+                } else {
+                    format!("{}", u.compiled)
+                };
+            }
+            self.dirty(&SKind::Bar);
+        }
+        if let Some(code) = exit {
+            self.upd_finish(code);
+            dirty = true;
+        }
+        // отсчёт до перезапуска
+        if let Some(at) = self.st.upd.restart_at {
+            dirty = true;
+            if Instant::now() >= at {
+                self.st.upd.restart_at = None;
+                self.upd_restart();
+            }
+        }
+        // сама раз в день
+        if self.st.set.upd_check == "day"
+            && !self.st.upd.busy()
+            && unix_now().saturating_sub(self.st.set.upd_last) > 86_400
+            && self.st.started.elapsed() > Duration::from_secs(60)
+        {
+            self.upd_check();
+        }
+        if dirty || (self.st.settings_shown && self.st.upd.busy()) {
+            self.dirty_where(|k| matches!(k, SKind::Settings));
+        }
+    }
+
+    fn upd_finish(&mut self, code: Option<i32>) {
+        let u = &mut self.st.upd;
+        u.rx = None;
+        u.job = None;
+        u.took = u.started.map(|s| s.elapsed());
+        let took = u.took.map(mmss).unwrap_or_default();
+        let r = match code {
+            Some(0) => self.upd_install(),
+            Some(3) => Err(crate::i18n::select("нужен Rust: https://rustup.rs", "Rust is needed: https://rustup.rs").into()),
+            None => Err(crate::i18n::select("остановлено", "stopped").into()),
+            Some(c) => Err(crate::tf!("сборка упала (код {})", "build failed (code {})", c)),
+        };
+        let ok = r.is_ok();
+        match &r {
+            Ok(p) => {
+                self.st.upd.log.push(crate::tf!("установлено: {}", "installed: {}", p.display()));
+                self.st.upd.avail = None;
+                if self.st.set.upd_restart {
+                    self.st.upd.restart_at = Some(Instant::now() + RESTART_IN);
+                }
+                self.toast_note(
+                    crate::i18n::select("шелл собран", "shell built"),
+                    &if self.st.set.upd_restart {
+                        crate::tf!("за {}, перезапуск через 10 с", "in {}, restarting in 10 s", took)
+                    } else {
+                        crate::tf!("за {} — перезапусти, когда удобно", "in {}: restart when ready", took)
+                    },
+                );
+            }
+            Err(e) => {
+                self.st.upd.log.push(e.clone());
+                self.toast_note(crate::i18n::select("сборка не удалась", "build failed"), e);
+            }
+        }
+        self.st.jobs.flash = Some((ok, Instant::now()));
+        self.st.upd.result = Some(r);
+        self.dirty(&SKind::Bar);
+    }
+
+    pub fn upd_click(&mut self, a: &Act) -> bool {
+        match a {
+            Act::Upd(c) => match *c {
+                "check" => self.upd_check(),
+                "install" => self.upd_build(false),
+                "rebuild" => self.upd_build(true),
+                "stop" => self.upd_stop(),
+                "restart" => self.upd_restart(),
+                "cancel_restart" => self.st.upd.restart_at = None,
+                "rollback" => self.upd_rollback(),
+                "all" => {
+                    let u = &mut self.st.upd;
+                    if MODS.iter().all(|m| u.mods.contains(&m.0)) {
+                        u.mods.clear();
+                    } else {
+                        u.mods = MODS.iter().map(|m| m.0).collect();
+                    }
+                }
+                "as_built" => {
+                    self.st.upd.mods = built_mods();
+                    self.st.upd.wm = built_wm();
+                }
+                "restart_toggle" => {
+                    self.st.set.upd_restart = !self.st.set.upd_restart;
+                    if !self.st.set.upd_restart {
+                        self.st.upd.restart_at = None;
+                    }
+                    self.settings_changed();
+                }
+                "ch_release" | "ch_main" => {
+                    self.st.set.upd_channel = if *c == "ch_main" { "main" } else { "release" }.into();
+                    self.st.upd.avail = None;
+                    self.st.upd.status.clear();
+                    self.settings_changed();
+                }
+                "auto_day" | "auto_off" => {
+                    self.st.set.upd_check = if *c == "auto_day" { "day" } else { "off" }.into();
+                    self.settings_changed();
+                }
+                _ => return false,
+            },
+            Act::UpdMod(m) => {
+                let u = &mut self.st.upd;
+                if let Some(i) = u.mods.iter().position(|x| x == m) {
+                    u.mods.remove(i);
+                } else {
+                    u.mods.push(m);
+                }
+            }
+            Act::UpdWm(w) => self.st.upd.wm = w,
+            Act::UpdLog => {}
+            _ => return false,
+        }
+        self.dirty_panels();
+        true
+    }
+
+    /// колесо над логом
+    pub fn upd_log_scroll(&mut self, d: i32) {
+        let u = &mut self.st.upd;
+        u.scroll = (u.scroll - d * 3).clamp(0, u.log.len() as i32);
+        self.dirty_panels();
+    }
+}
+
+// ── вкладка ─────────────────────────────────────────────────────────────────
+
+/// кнопка «обновление» под «новым»; есть обновление — точка
+pub fn side_button(ui: &mut Ui, st: &State, r: R) {
+    let t = ui.t;
+    let sel = st.stab == "update";
+    let hov = ui.hover(r);
+    if sel {
+        ui.cv.fill(r, t.selection);
+        ui.cv.fill(R::new(r.x - 8, r.y, 3, r.h), t.red);
+    } else if hov {
+        ui.cv.fill(r, t.selection.alpha(0.5));
+    }
+    let fg = if sel {
+        t.text_hi
+    } else if hov {
+        t.text
+    } else {
+        t.text_dim
+    };
+    ui.cv.icon("down", r.x + 8, r.y + (r.h - 14) / 2, 2, t.red);
+    let w = ui.text_in(PX, R::new(r.x + 30, r.y, r.w - 34, r.h), "обновление", fg);
+    let u = &st.upd;
+    if u.avail.is_some() || u.building() {
+        let x = (r.x + 30 + w + 8).min(r.right() - 12);
+        // сборка — точка мигает, найдено обновление — горит
+        let on = !u.building() || (st.started.elapsed().as_millis() / 400) % 2 == 0;
+        if on {
+            ui.cv.fill(R::new(x + 1, r.cy() - 2, 4, 4), t.red);
+        }
+    }
+    ui.zone(r, Act::STab("update"), Cur::Pointer);
+}
+
+pub fn tab(ui: &mut Ui, st: &State, b: R) {
+    let t = ui.t;
+    let s = &st.set;
+    let u = &st.upd;
+    // шапка: версия и как собран
+    let face = crate::font::px(24);
+    ui.cv.text(ui.f, face, b.x, b.y, &format!("v{VERSION}"), t.red);
+    let vw = ui.f.width(face, &format!("v{VERSION}"));
+    let short = if COMMIT.len() >= 7 { &COMMIT[..7] } else { "" };
+    let sub = crate::tf!(
+        "под {} · {}",
+        "for {} · {}",
+        WMS.iter().find(|w| w.0 == built_wm()).map_or("niri", |w| w.1),
+        short
+    );
+    ui.cv
+        .text_in(ui.f, PX, R::new(b.x + vw + 12, b.y + 4, b.w - vw - 12, 20), &sub, t.text_faint);
+    let mut y = b.y + 40;
+    // канал и как часто проверять — кнопки рядом
+    let half = (b.w - 12) / 2;
+    let seg = |ui: &mut Ui, x: i32, y: i32, w: i32, label: &str, opts: [(&str, bool, Act); 2]| {
+        ui.text_in(PX, R::new(x, y, w, 20), label, t.text_dim);
+        let bw = (w - 6) / 2;
+        for (i, (name, on, act)) in opts.into_iter().enumerate() {
+            ui.button(
+                R::new(x + i as i32 * (bw + 6), y + 22, bw, 26),
+                name,
+                "",
+                Tone::Plain,
+                on,
+                true,
+                act,
+            );
+        }
+    };
+    let main = s.upd_channel == "main";
+    seg(
+        ui,
+        b.x,
+        y,
+        half,
+        "что считать обновлением",
+        [
+            ("релизы", !main, Act::Upd("ch_release")),
+            ("коммиты main", main, Act::Upd("ch_main")),
+        ],
+    );
+    let day = s.upd_check == "day";
+    seg(
+        ui,
+        b.x + half + 12,
+        y,
+        half,
+        "проверять",
+        [
+            ("раз в день", day, Act::Upd("auto_day")),
+            ("только по кнопке", !day, Act::Upd("auto_off")),
+        ],
+    );
+    y += 60;
+    // проверка и установка
+    let checking = u.checking();
+    ui.button(
+        R::new(b.x, y, half, 30),
+        if checking {
+            "проверяю…"
+        } else {
+            "проверить обновление"
+        },
+        "search",
+        Tone::Plain,
+        false,
+        !checking && !u.building(),
+        Act::Upd("check"),
+    );
+    let status = if u.status.is_empty() {
+        crate::i18n::select("ещё не проверяли", "not checked yet").to_string()
+    } else {
+        u.status.clone()
+    };
+    ui.cv.text_in(
+        ui.f,
+        PX,
+        R::new(b.x + half + 12, y + 5, half, 20),
+        &status,
+        if u.avail.is_some() { t.red } else { t.text_dim },
+    );
+    y += 38;
+    if let Some(a) = &u.avail {
+        ui.button(
+            R::new(b.x, y, half, 30),
+            &crate::tf!("установить {}", "install {}", a),
+            "down",
+            Tone::Primary,
+            false,
+            !u.building(),
+            Act::Upd("install"),
+        );
+        y += 38;
+    }
+    ui.toggle(
+        R::new(b.x, y, b.w, 26),
+        "перезапустить после установки",
+        "через 10 секунд, если не отменить",
+        s.upd_restart,
+        Act::Upd("restart_toggle"),
+    );
+    y += 44;
+    // сборка: компоновщик, модули
+    y = crate::settings::title(ui, b.x, y, b.w, "сборка");
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "компоновщик", t.text_dim);
+    y += 22;
+    let n = WMS.len() as i32;
+    let bw = (b.w - 6 * (n - 1)) / n;
+    for (i, (id, name)) in WMS.iter().enumerate() {
+        ui.button(
+            R::new(b.x + i as i32 * (bw + 6), y, bw, 26),
+            name,
+            "",
+            Tone::Plain,
+            u.wm == *id,
+            !u.building(),
+            Act::UpdWm(id),
+        );
+    }
+    y += 36;
+    let all = MODS.iter().all(|m| u.mods.contains(&m.0));
+    ui.text_in(PX, R::new(b.x, y, b.w / 2, 20), "модули", t.text_dim);
+    let small = 110;
+    ui.button(
+        R::new(b.right() - small, y - 3, small, 24),
+        "all",
+        "",
+        Tone::Plain,
+        all,
+        !u.building(),
+        Act::Upd("all"),
+    );
+    ui.button(
+        R::new(b.right() - small * 2 - 6, y - 3, small, 24),
+        "как сейчас",
+        "",
+        Tone::Plain,
+        false,
+        !u.building(),
+        Act::Upd("as_built"),
+    );
+    y += 26;
+    let cols = 4;
+    let mw = (b.w - 6 * (cols - 1)) / cols;
+    for (i, (id, name)) in MODS.iter().enumerate() {
+        let (c, r) = (i as i32 % cols, i as i32 / cols);
+        ui.button(
+            R::new(b.x + c * (mw + 6), y + r * 32, mw, 26),
+            name,
+            "",
+            Tone::Plain,
+            u.mods.contains(id),
+            !u.building(),
+            Act::UpdMod(id),
+        );
+    }
+    y += ((MODS.len() as i32 + cols - 1) / cols) * 32 + 6;
+    let third = (b.w - 12) / 3;
+    if u.building() {
+        ui.button(
+            R::new(b.x, y, third, 30),
+            "остановить",
+            "stop",
+            Tone::Danger,
+            false,
+            true,
+            Act::Upd("stop"),
+        );
+    } else {
+        ui.button(
+            R::new(b.x, y, third, 30),
+            "пересобрать текущую",
+            "reboot",
+            Tone::Plain,
+            false,
+            true,
+            Act::Upd("rebuild"),
+        );
+    }
+    if can_rollback() {
+        ui.button(
+            R::new(b.x + third + 6, y, third, 30),
+            "вернуть прошлую версию",
+            "left",
+            Tone::Plain,
+            false,
+            !u.building(),
+            Act::Upd("rollback"),
+        );
+    }
+    y += 42;
+    // лог сборки
+    if u.started.is_some() {
+        y = log_pane(ui, st, b, y);
+    }
+    ui.zone(R::new(b.x, y, b.w, 1), Act::Block, Cur::Default);
+}
+
+fn log_pane(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
+    let t = ui.t;
+    let u = &st.upd;
+    let el = u.took.or(u.started.map(|s| s.elapsed())).unwrap_or_default();
+    let (head, hc) = match (&u.result, u.building()) {
+        (_, true) => (crate::tf!("сборка · {}", "building · {}", mmss(el)), t.text),
+        (Some(Ok(_)), _) => (crate::tf!("готово за {}", "done in {}", mmss(el)), t.red),
+        (Some(Err(e)), _) => (crate::tf!("не вышло · {} · {}", "failed · {} · {}", mmss(el), e), t.text),
+        _ => (String::new(), t.text),
+    };
+    ui.cv.text_in(ui.f, PX, R::new(b.x, y, b.w - 260, 20), &head, hc);
+    // отсчёт и перезапуск
+    if let Some(at) = u.restart_at {
+        let left = at.saturating_duration_since(Instant::now()).as_secs() + 1;
+        let bw = 120;
+        ui.button(
+            R::new(b.right() - bw, y - 4, bw, 26),
+            "отмена",
+            "close",
+            Tone::Plain,
+            false,
+            true,
+            Act::Upd("cancel_restart"),
+        );
+        ui.button(
+            R::new(b.right() - bw * 2 - 6, y - 4, bw, 26),
+            &crate::tf!("сейчас ({})", "now ({})", left),
+            "reboot",
+            Tone::Primary,
+            false,
+            true,
+            Act::Upd("restart"),
+        );
+    } else if matches!(u.result, Some(Ok(_))) {
+        let bw = 170;
+        ui.button(
+            R::new(b.right() - bw, y - 4, bw, 26),
+            "перезапустить",
+            "reboot",
+            Tone::Primary,
+            false,
+            true,
+            Act::Upd("restart"),
+        );
+    }
+    let y = y + 28;
+    let lh = ui.f.line(PX) + 1;
+    let rows = 12;
+    let box_r = R::new(b.x, y, b.w, rows * lh + 12);
+    ui.cv
+        .pxbox(box_r, &BoxStyle::new(t.bg.alpha(0.85), t.border));
+    ui.zone(box_r, Act::UpdLog, Cur::Default);
+    let n = u.log.len() as i32;
+    let end = (n - u.scroll).max(0);
+    let start = (end - rows).max(0);
+    ui.cv.push_clip(R::new(box_r.x + 6, box_r.y + 4, box_r.w - 12, box_r.h - 8));
+    for (i, l) in u.log[start as usize..end as usize].iter().enumerate() {
+        let lo = l.to_lowercase();
+        let c = if lo.starts_with("error") || lo.contains("не найден") || lo.contains("упала") {
+            t.red
+        } else if lo.trim_start().starts_with("compiling") {
+            t.text_faint
+        } else {
+            t.text_dim
+        };
+        ui.cv
+            .text(ui.f, PX, box_r.x + 8, box_r.y + 6 + i as i32 * lh, l, c);
+    }
+    ui.cv.pop_clip();
+    box_r.bottom() + 8
+}

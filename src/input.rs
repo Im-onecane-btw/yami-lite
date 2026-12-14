@@ -278,6 +278,8 @@ impl App {
                         || (settings && matches!(z.act, Act::SFont(_) | Act::SFontScroll))
                     {
                         self.on_wheel(z.act, d);
+                    } else if settings && z.act == Act::UpdLog {
+                        self.upd_log_scroll(d);
                     } else if settings && matches!(z.act, Act::SSideScroll | Act::STab(_)) {
                         self.settings_side_scroll(d);
                     } else if !(settings && self.settings_scroll(d)) {

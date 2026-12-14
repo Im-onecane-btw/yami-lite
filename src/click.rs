@@ -90,7 +90,7 @@ impl App {
         if self.plug_click(&a, button) {
             return;
         }
-        if self.settings_click(&a) || self.island_click(&a) || self.wh_click(&a) {
+        if self.upd_click(&a) || self.settings_click(&a) || self.island_click(&a) || self.wh_click(&a) {
             return;
         }
         let (out, ax, ay) = self.anchor(sid, zone);

@@ -110,6 +110,8 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
 /// «новое» — не в группах: своя кнопка внизу списка (news.rs)
 pub const NEWS: Tab = tab("news", "новое", "spark", crate::news::tab, "новое, что нового, изменения, релиз, версия");
 
+pub const UPDATE: Tab = tab("update", "обновление", "down", crate::update::tab, "обновление, обновить, версия, github, пересобрать, модули сборки, компоновщик, откат");
+
 /// все вкладки подряд
 pub fn tabs() -> impl Iterator<Item = &'static Tab> {
     GROUPS
@@ -150,7 +152,7 @@ pub fn visible(st: &State) -> Vec<&'static Tab> {
 
 /// вкладка по ключу (из IPC)
 pub fn find(id: &str) -> Option<&'static Tab> {
-    tabs().chain(std::iter::once(&NEWS)).find(|t| t.id == id)
+    tabs().chain([&NEWS, &UPDATE]).find(|t| t.id == id)
 }
 
 /// где рисовать содержимое (видимая часть) — общее для рисования и колеса
@@ -167,7 +169,7 @@ fn side_rect(h: i32) -> R {
 const SEARCH_H: i32 = 42;
 
 /// кнопка «новое» под списком
-const NEWS_H: i32 = 38;
+const NEWS_H: i32 = 66;
 
 /// список вкладок под полем поиска (листается)
 fn list_rect(h: i32) -> R {
@@ -325,6 +327,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let nb = R::new(side.x, list.bottom(), side.w, NEWS_H);
     ui.cv.fill(R::new(nb.x, nb.y, nb.w, 1), t.border);
     crate::news::side_button(ui, st, R::new(nb.x + 8, nb.y + 6, nb.w - 16, ROW_H));
+    crate::update::side_button(ui, st, R::new(nb.x + 8, nb.y + 6 + ROW_H + 2, nb.w - 16, ROW_H));
     // содержимое: фон-зона для колеса, вкладка со сдвигом, полоса прокрутки справа
     let body = body_rect(w, h);
     let tb = find(st.stab).unwrap_or(&GROUPS[0].1[0]);

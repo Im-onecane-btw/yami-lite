@@ -40,7 +40,8 @@ impl App {
         // «новое»: точка дышит, рамка мигает (news.rs) — только пока окно настроек открыто
         let fast = fast
             || (self.st.settings_shown
-                && (crate::news::unread(&self.st) || self.st.flash.is_some()));
+                && (crate::news::unread(&self.st) || self.st.flash.is_some()))
+            || self.st.upd.busy();
         // смена обоев: свой темп кадров (обои под окнами niri будит редко); скриншот — вспышка и
         // курсор в горячем углу (snap_tick)
         let ms = if self.st.wall_fade.is_some() {
@@ -97,6 +98,7 @@ impl App {
         self.bak_tick();
         self.icons_poll();
         self.news_tick();
+        self.upd_tick();
         let now = Instant::now();
         // старт позади (конфиги, темы значков, шрифты, все модули) или окно закрыто полминуты
         // назад: их код больше не исполняется — из памяти; нужное вернётся из кеша страниц

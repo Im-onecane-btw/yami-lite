@@ -161,8 +161,13 @@ pub fn active(st: &State) -> Vec<Item<'_>> {
         .list
         .iter()
         .filter(|j| kind_on(&st.set, j.kind))
+        // сборка обновления шелла — своей задачей (ниже), её cargo не повторять
+        .filter(|j| st.upd.job.as_ref().is_none_or(|u| !j.chain.contains(&u.pid)))
         .map(Item::Job)
         .collect();
+    if let Some(j) = &st.upd.job {
+        v.insert(0, Item::Job(j));
+    }
     if st.set.jobs_timers {
         let mut ts: Vec<(&u32, &crate::timer::Timer)> = st
             .timers
