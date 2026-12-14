@@ -104,6 +104,7 @@ pub const TARGETS: &[Target] = &[
     t("tab.snap", "snap", None, None, "настройки › скриншоты", "settings › screenshots"),
     t("tab.smartpause", "media", None, Some("smart_pause"), "звук и плееры › умная пауза", "sound and players › smart pause"),
     t("tab.plugins", "plugins", None, None, "настройки › плагины", "settings › plugins"),
+    t("tab.update", "update", None, None, "настройки › обновление", "settings › update"),
     t("tab.backups", "backups", None, None, "настройки › копии", "settings › backups"),
     t("tab.osd", "osd", None, Some("osd_pos"), "настройки › OSD", "settings › OSD"),
     t("tab.lock", "system", None, None, "настройки › блокировка", "settings › lock"),

@@ -2,14 +2,14 @@
 
 <!--
 Журнал вшит в шелл (src/news.rs) и показан во вкладке «новое» настроек.
-  ## 0.2.0 — 2026-12-14          — релиз (новые сверху)
+  ## 1.0.0 — 2026-12-14          — релиз (новые сверху)
   ### Бар · Bar                  — раздел: русское · английское
   - ru: текст | en: text         — строка
 Ссылка: [слово](адрес) — видно только подчёркнутое слово, при наведении подсказка «куда
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
-## 0.2.0 — 2026-12-14
+## 1.0.0 — 2026-12-14
 
 ### Бар · Bar
 - ru: [Батарея](bar.battery.time) показывает оставшееся время (4ч42м) вместо процентов | en: [Battery](bar.battery.time) shows time left (4h42m) instead of percent
@@ -45,6 +45,7 @@
 - ru: [Скриншоты](tab.snap) встроены в шелл | en: Built-in [screenshots](tab.snap)
 - ru: [Умная пауза](tab.smartpause) плееров | en: Player [smart pause](tab.smartpause)
 - ru: [Плагины](tab.plugins) на любых скриптах | en: Script [plugins](tab.plugins)
+- ru: [Обновление](tab.update) шелла с GitHub прямо из настроек: модули, компоновщик, лог сборки, откат | en: Shell [updates](tab.update) from GitHub right in settings: modules, compositor, build log, rollback
 - ru: [Резервные копии](tab.backups) настроек | en: Settings [backups](tab.backups)
 
 ### Уведомления и OSD · Notifications & OSD
