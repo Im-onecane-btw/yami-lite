@@ -17,6 +17,87 @@ use std::time::Instant;
 
 /// место над панелью: подсказка и подъём значка
 pub const SPARE: i32 = 34;
+/// щель между соседями раскрывается и закрывается за столько мс
+const GAP_MS: f32 = 170.0;
+
+/// значок, который тащат курсором (как в macOS): за ним расходятся соседи
+#[derive(Clone, Debug)]
+pub struct Drag {
+    pub id: String,
+    pub icon: String,
+    /// где поверхность дока на мониторе и курсор на ней: значок рисуется на своей поверхности во
+    /// весь экран (DockDrag), а курсор держит док — менять док посреди протяжки нельзя, niri
+    /// сдвинул бы отсчёт курсора
+    pub org: (i32, i32),
+    pub at: (f32, f32),
+    /// размер значка сейчас: у дока — как под увеличением, вдали — обычный
+    pub size: f32,
+    /// размер, с которым значок нарисован на своей поверхности (сменился — перерисовать)
+    pub drawn: f32,
+    /// куда встанет, если отпустить; None — унесли от дока: отпустить — открепить
+    pub target: Option<Slot>,
+    /// щели в ряду: место, к чему идёт (0/1), откуда и когда пошла
+    pub gaps: Vec<(Slot, f32, f32, Instant)>,
+}
+
+/// место в ряду: перед каким значком (None — в конце своей стороны) и сторона черты
+/// (закреплённые?). По id, а не по номеру: окна открываются и закрываются посреди протяжки, номера
+/// сдвигаются, а сосед остаётся тем же
+pub type Slot = (Option<String>, bool);
+
+/// номер места среди остальных значков (без перетаскиваемого); сосед пропал — конец стороны
+fn slot_index(list: &[Item], skip: Option<usize>, slot: &Slot) -> usize {
+    let rest = || (0..list.len()).filter(|&j| Some(j) != skip);
+    let by_id = slot
+        .0
+        .as_ref()
+        .and_then(|id| rest().position(|j| list[j].id == *id && list[j].pinned == slot.1));
+    by_id.unwrap_or_else(|| {
+        if slot.1 {
+            rest().filter(|&j| list[j].pinned).count()
+        } else {
+            rest().count()
+        }
+    })
+}
+
+impl Drag {
+    fn gap_now(g: &(Slot, f32, f32, Instant), speed: f32, anim: bool) -> f32 {
+        if !anim {
+            return g.1;
+        }
+        let k = g.3.elapsed().as_secs_f32() * 1000.0 / (GAP_MS * speed);
+        g.2 + (g.1 - g.2) * smoother(k)
+    }
+
+    /// щель — сюда: прежняя закрывается с того места, где была, новая раскрывается
+    fn aim(&mut self, to: Option<Slot>, speed: f32, anim: bool) {
+        if self.target == to {
+            return;
+        }
+        self.target = to.clone();
+        let now = Instant::now();
+        let mut found = false;
+        for g in self.gaps.iter_mut() {
+            let cur = Drag::gap_now(g, speed, anim);
+            let goal = if to.as_ref() == Some(&g.0) {
+                found = true;
+                1.0
+            } else {
+                0.0
+            };
+            if g.1 != goal {
+                *g = (g.0.clone(), goal, cur, now);
+            }
+        }
+        if let (Some(k), false) = (to, found) {
+            self.gaps.push((k, 1.0, 0.0, now));
+        }
+        // закрывшиеся — убрать
+        self.gaps
+            .retain(|g| g.1 > 0.0 || Drag::gap_now(g, speed, anim) > 0.001);
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -358,8 +439,86 @@ fn launcher(st: &State) -> bool {
 enum Tile {
     Launcher,
     App(usize),
+    /// щель под перетаскиваемый значок: сторона черты и ширина 0..1
+    Gap(bool, f32),
     Trash,
 }
+
+/// ряд без увеличения: где начинается каждое место (от начала ряда) и длина ряда с полями
+fn row_layout(st: &State, seq: &[Tile], sides: &[Option<bool>]) -> (Vec<f32>, f32) {
+    let c = cell(st) as f32;
+    let mut at = Vec::with_capacity(seq.len());
+    let mut pos = 8.0f32;
+    for i in 0..seq.len() {
+        if sep_at(st, seq, sides, i) {
+            pos += 9.0;
+        }
+        at.push(pos);
+        pos += c * tile_w(seq[i]);
+    }
+    (at, pos + 8.0)
+}
+
+/// доля места: щель — сколько раскрылась, остальное — целое место
+fn tile_w(t: Tile) -> f32 {
+    match t {
+        Tile::Gap(_, f) => f,
+        _ => 1.0,
+    }
+}
+
+/// черта перед местом i: после лаунчера, перед корзиной, между закреплёнными и открытыми
+fn sep_at(st: &State, seq: &[Tile], sides: &[Option<bool>], i: usize) -> bool {
+    i > 0
+        && (seq[i - 1] == Tile::Launcher
+            || seq[i] == Tile::Trash
+            || (st.set.dock_sep && sides[i] == Some(false) && sides[i - 1] == Some(true)))
+}
+
+/// ряд: лаунчер, значки (без перетаскиваемого — вместо него щели), корзина; и сторона черты
+/// у каждого места
+fn row_seq(
+    st: &State,
+    list: &[Item],
+    skip: Option<usize>,
+    gaps: &[(Slot, f32)],
+) -> (Vec<Tile>, Vec<Option<bool>>) {
+    // закрывшиеся щели не в счёт: иначе пустая щель «открытых» держала бы лишнюю черту
+    let gaps: Vec<((usize, bool), f32)> = gaps
+        .iter()
+        .filter(|g| g.1 > 0.001)
+        .map(|(s, f)| ((slot_index(list, skip, s), s.1), *f))
+        .collect();
+    let mut seq = vec![];
+    let mut sides = vec![];
+    if launcher(st) {
+        seq.push(Tile::Launcher);
+        sides.push(None);
+    }
+    let rest: Vec<usize> = (0..list.len()).filter(|&j| Some(j) != skip).collect();
+    let put_gaps = |seq: &mut Vec<Tile>, sides: &mut Vec<Option<bool>>, r: usize, last: bool| {
+        for side in [true, false] {
+            for &((g, s), f) in &gaps {
+                if s == side && (g == r || (last && g > r)) {
+                    seq.push(Tile::Gap(s, f));
+                    sides.push(Some(s));
+                }
+            }
+        }
+    };
+    for (r, &j) in rest.iter().enumerate() {
+        put_gaps(&mut seq, &mut sides, r, false);
+        seq.push(Tile::App(j));
+        sides.push(Some(list[j].pinned));
+    }
+    put_gaps(&mut seq, &mut sides, rest.len(), true);
+    if st.set.dock_trash {
+        seq.push(Tile::Trash);
+        sides.push(None);
+    }
+    (seq, sides)
+}
+
 
 /// рисует док; возвращает область ввода (пока курсор над доком — с запасом на увеличение,
 /// чтобы растущий ряд не выталкивал курсор наружу)
@@ -384,6 +543,127 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
             _ => R::new(base.x - a, base.y - x, base.w + 2 * a, base.h + x),
         }
     };
+    // тащат значок: его место — щели, сам он — за курсором
+    let drag = st.dock_drag.borrow().clone();
+    let dj = drag
+        .as_ref()
+        .and_then(|d| list.iter().position(|it| it.id == d.id));
+    let drag = drag.filter(|_| dj.is_some());
+    let raw = ui
+        .ptr
+        .map(|(x, y)| (x as f32 - ui.cv.ox as f32, y as f32 - ui.cv.oy as f32));
+    // вдоль ряда и от края, у которого док
+    let along_of = |(x, y): (f32, f32)| if vert { y } else { x };
+    let edge_of = |(x, y): (f32, f32)| match st.set.dock_side.as_str() {
+        "top" => y - base.y as f32,
+        "left" => x - base.x as f32,
+        "right" => base.right() as f32 - x,
+        _ => base.bottom() as f32 - y,
+    };
+    let center = if vert {
+        base.y as f32 + base.h as f32 / 2.0
+    } else {
+        base.x as f32 + base.w as f32 / 2.0
+    };
+    if let (Some(d), Some(rp), true) = (drag.as_ref(), raw, owner) {
+        // куда встанет: щель у ближайшего места, пока значок держат низко над доком; выше —
+        // унесли (отпустить — открепить)
+        let e = edge_of(rp);
+        let near = e > -8.0
+            && e < (thick(st) + room_across.max(sz)) as f32
+            && (along_of(rp) - center).abs() < (base_len(st, list) + room_along) as f32 / 2.0 + 8.0;
+        let to = if near {
+            let j = dj.unwrap_or(0);
+            let it = &list[j];
+            // ряд без перетаскиваемого и без щели — один раз: где начинается каждый значок и где
+            // кончаются закреплённые; щель на месте g начинается там, где сейчас g-й значок
+            let (seq, sides) = row_seq(st, list, dj, &[]);
+            let (at, len0) = row_layout(st, &seq, &sides);
+            let apps: Vec<(usize, f32)> = seq
+                .iter()
+                .zip(&at)
+                .filter_map(|(t, &a)| match t {
+                    Tile::App(k) => Some((*k, a)),
+                    _ => None,
+                })
+                .collect();
+            let lead = if launcher(st) { c as f32 + 9.0 } else { 0.0 } + 8.0;
+            let start_of = |r: usize| -> f32 {
+                match apps.get(r) {
+                    Some(&(_, a)) => a,
+                    None => apps
+                        .last()
+                        .map(|&(_, a)| a + c as f32)
+                        .unwrap_or(lead),
+                }
+            };
+            let npin = apps.iter().filter(|&&(k, _)| list[k].pinned).count();
+            // конец закреплённых — до черты
+            let pin_end = if npin > 0 {
+                apps[npin - 1].1 + c as f32
+            } else {
+                lead
+            };
+            let start0 = center - (len0 + c as f32) / 2.0;
+            let m = along_of(rp);
+            let mut best: Option<(Slot, f32)> = None;
+            let mut try_slot = |slot: Slot, p: f32| {
+                let d = (start0 + p + c as f32 / 2.0 - m).abs();
+                if best.as_ref().map_or(true, |b| d < b.1) {
+                    best = Some((slot, d));
+                }
+            };
+            for g in 0..=npin {
+                let p = if g < npin { start_of(g) } else { pin_end };
+                let before = (g < npin).then(|| list[apps[g].0].id.clone());
+                try_slot((before, true), p);
+            }
+            // к открытым — на своё место по порядку окон (там порядок задаёт не док)
+            if st.set.dock_running && !it.wins.is_empty() {
+                let me = it.wins.iter().map(|w| w.id).min().unwrap_or(0);
+                let first = |k: usize| list[k].wins.iter().map(|w| w.id).min().unwrap_or(0);
+                let g = npin
+                    + apps[npin..]
+                        .iter()
+                        .filter(|&&(k, _)| first(k) < me)
+                        .count();
+                let before = apps.get(g).map(|&(k, _)| list[k].id.clone());
+                let p = if g == npin { pin_end + 9.0 } else { start_of(g) };
+                try_slot((before, false), p);
+            }
+            best.map(|b| b.0)
+        } else {
+            None
+        };
+        let mut cell_ = st.dock_drag.borrow_mut();
+        if let Some(dd) = cell_.as_mut() {
+            dd.aim(to, speed, anim);
+        }
+        let _ = d;
+        drop(cell_);
+    }
+    let drag = st.dock_drag.borrow().clone().filter(|_| dj.is_some());
+    let gaps: Vec<(Slot, f32)> = drag
+        .as_ref()
+        .map(|d| {
+            d.gaps
+                .iter()
+                .map(|g| (g.0.clone(), Drag::gap_now(g, speed, anim)))
+                .collect()
+        })
+        .unwrap_or_default();
+    if drag
+        .as_ref()
+        .is_some_and(|d| d.gaps.iter().any(|g| (Drag::gap_now(g, speed, anim) - g.1).abs() > 0.001))
+    {
+        ui.anim = true;
+    }
+    // ряд: места и разделители; начало ряда без увеличения — по центру панели (пока тащат,
+    // ряд короче или длиннее на щель)
+    let (seq, sides) = row_seq(st, list, dj, &gaps);
+    // курсор — от начала ряда в покое (base): во время протяжки длина ряда гуляет на ширину щели и
+    // черту, и волна увеличения качалась бы под неподвижным курсором
+    let b0 = if vert { base.y as f32 } else { base.x as f32 };
     // курсор: вдоль ряда, отсчёт от начала ряда без увеличения (а не живого — иначе растущие
     // значки двигали бы точку отсчёта и раскачивали сами себя)
     let ptr = ui
@@ -398,11 +678,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
         mag.at = Instant::now();
     }
     if let Some((x, y)) = ptr.filter(|_| owner) {
-        mag.m = if vert {
-            (y - base.y) as f32
-        } else {
-            (x - base.x) as f32
-        };
+        mag.m = if vert { y as f32 - b0 } else { x as f32 - b0 };
     }
     if owner {
         st.dock_mag.set(mag);
@@ -417,21 +693,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
     if (amount - if mag.on { 1.0 } else { 0.0 }).abs() > 0.001 {
         ui.anim = true;
     }
-    // ряд: места и разделители, центры мест без увеличения
-    let mut seq: Vec<Tile> = vec![];
-    if launcher(st) {
-        seq.push(Tile::Launcher);
-    }
-    seq.extend((0..list.len()).map(Tile::App));
-    if st.set.dock_trash {
-        seq.push(Tile::Trash);
-    }
-    let split = pin_split(st, list);
-    let sep_before = |i: usize| -> bool {
-        (i > 0 && seq[i - 1] == Tile::Launcher)
-            || (seq[i] == Tile::Trash && i > 0)
-            || matches!((seq[i], split), (Tile::App(j), Some(k)) if j == k)
-    };
+    let sep_before = |i: usize| -> bool { sep_at(st, &seq, &sides, i) };
     let reach = 2.6 * c as f32;
     let mut scales = Vec::with_capacity(seq.len());
     let mut pos = 8.0f32;
@@ -440,15 +702,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
         if sep_before(i) {
             pos += 9.0;
         }
-        let cx = pos + c as f32 / 2.0;
+        let f = tile_w(seq[i]);
+        let cx = pos + c as f32 * f / 2.0;
         let s = if k > 1.0 {
             scale_at((mag.m - cx).abs(), reach, k, amount)
         } else {
             1.0
         };
         scales.push(s);
-        live += c as f32 + sz as f32 * (s - 1.0) + if sep_before(i) { 9.0 } else { 0.0 };
-        pos += c as f32;
+        live += (c as f32 + sz as f32 * (s - 1.0)) * f + if sep_before(i) { 9.0 } else { 0.0 };
+        pos += c as f32 * f;
     }
     // живая панель: по центру той же оси, толщина та же; увеличенные значки выходят за неё
     // начало ряда в дробных px: значки считаются от него, а не от округлённой панели — иначе
@@ -487,7 +750,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
             x += 9.0;
         }
         let s = scales[i];
-        let span = c as f32 + sz as f32 * (s - 1.0);
+        let span = (c as f32 + sz as f32 * (s - 1.0)) * tile_w(*tile);
         let (a0, a1) = (x.round() as i32, (x + span).round() as i32);
         // место (для щелчка и подсветки) — живое, на всю толщину панели
         let r = if vert {
@@ -497,8 +760,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
         };
         let mid = x + span / 2.0;
         x += span;
+        if let Tile::Gap(..) = tile {
+            // щель: пустое место, куда встанет перетаскиваемый значок
+            continue;
+        }
         let id = match tile {
             Tile::App(j) => list[*j].id.as_str(),
+            Tile::Gap(..) => "",
             Tile::Launcher => "\0launcher",
             Tile::Trash => "\0trash",
         };
@@ -542,6 +810,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
             .unwrap_or(false)
             && st.menu.is_none();
         match tile {
+            Tile::Gap(..) => {}
             Tile::Launcher => {
                 let q = (isz / 2 - 3).max(4);
                 for n in 0..4 {
@@ -661,6 +930,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
             }
         }
     }
+    // тащат — подписей нет
+    if drag.is_some() {
+        tip = None;
+    }
     // подпись — над увеличенным значком (сбоку у вертикального дока). Как в macOS: появляется
     // сразу, а курсор ушёл — тает ≈100 мс на прежнем месте
     let shown: Option<(R, String, f32)> = {
@@ -717,14 +990,52 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
         label(ui, st, tr, &s, a);
         ui.cv.opacity = o;
     }
+    // перетаскиваемый значок у дока — как под увеличением; унесли — держит последний размер
+    // (рисует его draw_drag на своей поверхности)
+    if owner && ptr.is_some() {
+        if let Some(dd) = st.dock_drag.borrow_mut().as_mut() {
+            dd.size = sz as f32 * (1.0 + (k - 1.0) * amount);
+        }
+    }
     if anim && (!st.dock_bounce.is_empty() || st.dock_pop.is_some()) {
         ui.anim = true;
     }
-    if hovering || amount > 0.001 {
+    if drag.is_some() {
+        R::new(0, 0, w, h)
+    } else if hovering || amount > 0.001 {
         hit
     } else {
         p
     }
+}
+
+/// значок, который тащат: поверхность во весь экран, курсор — у нижнего края значка (как в macOS)
+pub fn draw_drag(ui: &mut Ui, st: &State, _w: i32, _h: i32) {
+    let Some(d) = st.dock_drag.borrow().clone() else {
+        return;
+    };
+    let n = drag_box(st) as f32;
+    let isz = d.size.clamp(8.0, n);
+    // в поверхности со значок: низ значка и курсор — там же, где у самого крупного
+    let (x0, y0) = ((n - isz) / 2.0, (n - isz) * 0.85);
+    let src = ((st.set.dock_size as f32 * mag_k(st).max(1.2)).ceil() as i32).max(st.set.dock_size);
+    if let Some(img) = ui.ic.app(&d.icon, src) {
+        if st.set.icon_pixel {
+            let k = isz.round() as i32;
+            ui.cv
+                .image_scaled(&img, R::new(x0.round() as i32, y0.round() as i32, k, k), 1.0);
+        } else {
+            ui.cv.image_smooth_at(&img, x0, y0, isz, isz, 1.0);
+        }
+    }
+    if let Some(dd) = st.dock_drag.borrow_mut().as_mut() {
+        dd.drawn = d.size;
+    }
+}
+
+/// сторона поверхности перетаскиваемого значка: значок под самым сильным увеличением
+fn drag_box(st: &State) -> i32 {
+    (st.set.dock_size as f32 * mag_k(st)).ceil() as i32 + 2
 }
 
 /// фон панели по настройкам: стекло темы / сплошной / без фона, прозрачность, размытие под ней,
@@ -1012,6 +1323,7 @@ impl App {
         // снимка двигало окна (исключённая зона) и заново проявляло док
         let on = self.st.set.dock && !self.st.locked && !out.is_empty();
         if !on {
+            self.dock_drag_reset();
             self.st.dock_items.clear();
             self.st.dock_focus.get_mut().clear();
             self.st.dock_urgent.get_mut().clear();
@@ -1071,6 +1383,7 @@ impl App {
                     .map(|s| s.output != out)
                     .unwrap_or(false)
                 {
+                    self.dock_drag_reset();
                     self.destroy(id);
                 }
             }
@@ -1207,8 +1520,8 @@ impl App {
     }
 
     pub fn dock_click(&mut self, i: usize, button: u32, sid: u32, zone: R) {
-        let list = items(&self.st);
-        let Some(it) = list.get(i).cloned() else {
+        // то же, что на экране: номер i — из него, а свежий items() мог уже сдвинуться
+        let Some(it) = self.st.dock_items.get(i).cloned() else {
             return;
         };
         if self.st.set.anim() {
@@ -1243,8 +1556,9 @@ impl App {
     }
 
     pub fn dock_wheel(&mut self, i: usize, up: bool) {
-        let list = items(&self.st);
-        let Some(it) = list.get(i) else { return };
+        let Some(it) = self.st.dock_items.get(i) else {
+            return;
+        };
         if it.wins.len() < 2 {
             return;
         }
@@ -1301,18 +1615,17 @@ impl App {
         if !it.exec.is_empty() {
             items.push(MItem::new("новое окно", "plus", MAct::Dock(id, "new")));
         }
-        items.push(MItem::new(
-            if it.pinned {
-                "открепить"
-            } else {
-                "закрепить"
-            },
-            "pin",
-            MAct::Dock(id, "pin"),
-        ));
-        if it.pinned {
-            items.push(MItem::new("левее", "left", MAct::Dock(id, "left")));
-            items.push(MItem::new("правее", "right", MAct::Dock(id, "right")));
+        // запертый док: закрепить и открепить нельзя
+        if !self.st.set.dock_locked {
+            items.push(MItem::new(
+                if it.pinned {
+                    "открепить"
+                } else {
+                    "закрепить"
+                },
+                "pin",
+                MAct::Dock(id, "pin"),
+            ));
         }
         if !it.wins.is_empty() {
             items.push(MItem::sep());
@@ -1345,9 +1658,140 @@ impl App {
         self.open_menu(m);
     }
 
+    /// значок тащат курсором: первый сдвиг — оторвать (поверхность вырастает под него), дальше —
+    /// перерисовка, щель считает draw
+    pub fn dock_drag(&mut self, i: usize, sid: u32, x: f64, y: f64) {
+        if self.st.set.dock_locked {
+            return;
+        }
+        if self.st.dock_drag.borrow().is_none() {
+            let list = &self.st.dock_items;
+            let Some(it) = list.get(i) else {
+                return;
+            };
+            // своё место: перед следующим значком той же стороны
+            let next = list.get(i + 1).filter(|n| n.pinned == it.pinned);
+            let key: Slot = (next.map(|n| n.id.clone()), it.pinned);
+            let (id, icon) = (it.id.clone(), it.icon.clone());
+            let (out, ox, oy, _) = self.dock_origin(sid);
+            let size = self.st.set.dock_size as f32;
+            *self.st.dock_drag.borrow_mut() = Some(Drag {
+                id,
+                icon,
+                org: (ox, oy),
+                at: (x as f32, y as f32),
+                size,
+                drawn: size,
+                target: Some(key.clone()),
+                // своё место — сразу раскрытая щель: ряд не дёргается
+                gaps: vec![(key, 1.0, 1.0, Instant::now())],
+            });
+            self.st.dock_pop = None;
+            // поверхность — со значок под самым сильным увеличением, у левого верхнего угла
+            // монитора; дальше её только двигают отступом, без перерисовки
+            let n = drag_box(&self.st);
+            let (bx, by) = self.drag_pos();
+            let d = self.mk(
+                SKind::DockDrag,
+                &out,
+                Layer::Overlay,
+                "yami-dock-drag",
+                Anchor::TOP | Anchor::LEFT,
+                (n, n),
+                (by, 0, 0, bx),
+                -1,
+                KeyboardInteractivity::None,
+            );
+            // курсор — сквозь: он у дока (захват протяжки)
+            if let Some(s) = self.surfs.get_mut(&d) {
+                s.input = Some(vec![]);
+                s.margin = (bx, by);
+            }
+        }
+        if let Some(d) = self.st.dock_drag.borrow_mut().as_mut() {
+            d.at = (x as f32, y as f32);
+        }
+        self.mark(sid);
+        let (bx, by) = self.drag_pos();
+        for id in self.find(&SKind::DockDrag) {
+            self.move_surface(id, bx, by);
+        }
+        // размер значка сменился (подошёл к доку / ушёл) — перерисовать, иначе только сдвиг
+        if self
+            .st
+            .dock_drag
+            .borrow()
+            .as_ref()
+            .is_some_and(|d| (d.size - d.drawn).abs() > 0.5)
+        {
+            self.dirty(&SKind::DockDrag);
+        }
+    }
+
+    /// где поверхность значка на мониторе: курсор — у нижнего края значка, посередине
+    fn drag_pos(&self) -> (i32, i32) {
+        let n = drag_box(&self.st) as f32;
+        self.st
+            .dock_drag
+            .borrow()
+            .as_ref()
+            .map(|d| {
+                (
+                    (d.org.0 as f32 + d.at.0 - n / 2.0).round() as i32,
+                    (d.org.1 as f32 + d.at.1 - n * 0.85).round() as i32,
+                )
+            })
+            .unwrap_or((0, 0))
+    }
+
+    /// бросить протяжку без последствий: док пропал (выключили, экран заперт, другой монитор) —
+    /// отпускание до него уже не дойдёт, а значок не должен висеть поверх всего
+    pub fn dock_drag_reset(&mut self) {
+        if self.st.dock_drag.borrow_mut().take().is_none() {
+            return;
+        }
+        for id in self.find(&SKind::DockDrag) {
+            self.destroy(id);
+        }
+    }
+
+    /// отпустили значок: встал в щель (закреплённые — новый порядок; за чертой — открепить) или
+    /// унесён от дока — открепить
+    pub fn dock_drop(&mut self) {
+        let Some(d) = self.st.dock_drag.borrow_mut().take() else {
+            return;
+        };
+        for id in self.find(&SKind::DockDrag) {
+            self.destroy(id);
+        }
+        let list = &self.st.dock_items;
+        let pins = &self.st.set.dock_pins;
+        let mut next = pins.clone();
+        next.retain(|p| *p != d.id);
+        if let Some((before, true)) = &d.target {
+            // перед соседом; его нет (конец закреплённых) — за последним показанным закреплённым
+            let at = before
+                .as_ref()
+                .and_then(|b| next.iter().position(|p| p == b))
+                .unwrap_or_else(|| {
+                    list.iter()
+                        .filter(|it| it.pinned && it.id != d.id)
+                        .last()
+                        .and_then(|it| next.iter().position(|p| *p == it.id))
+                        .map(|i| i + 1)
+                        .unwrap_or(0)
+                });
+            next.insert(at.min(next.len()), d.id.clone());
+        }
+        if next != *pins {
+            self.st.set.dock_pins = next;
+            self.settings_changed();
+        }
+        self.sync_dock();
+    }
+
     pub fn dock_op(&mut self, id: &str, op: &str) {
-        let list = items(&self.st);
-        let it = list.iter().find(|i| i.id == id).cloned();
+        let it = self.st.dock_items.iter().find(|i| i.id == id).cloned();
         let pins = &mut self.st.set.dock_pins;
         match op {
             "new" => {
@@ -1356,21 +1800,12 @@ impl App {
                 }
                 return;
             }
+            "pin" if self.st.set.dock_locked => return,
             "pin" => {
                 if let Some(i) = pins.iter().position(|p| p == id) {
                     pins.remove(i);
                 } else {
                     pins.push(id.to_string());
-                }
-            }
-            "left" | "right" => {
-                if let Some(i) = pins.iter().position(|p| p == id) {
-                    let j = if op == "left" {
-                        i.saturating_sub(1)
-                    } else {
-                        (i + 1).min(pins.len() - 1)
-                    };
-                    pins.swap(i, j);
                 }
             }
             "close" => {

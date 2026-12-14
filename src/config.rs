@@ -432,6 +432,8 @@ pub struct Settings {
     pub dock_margin: i32,
     /// черта между закреплёнными и просто открытыми программами (как в macOS)
     pub dock_sep: bool,
+    /// замок: закреплённые нельзя перетащить, закрепить и открепить
+    pub dock_locked: bool,
     /// программа просит внимания — значок мягко подпрыгивает (огонёк окрашивается всегда)
     pub dock_urgent_bounce: bool,
     /// подпись над значком: box — плашка с рамкой, round — скруглённая, plain — текст с тенью
@@ -840,6 +842,7 @@ impl Default for Settings {
             dock_pad: 12,
             dock_margin: 6,
             dock_sep: true,
+            dock_locked: false,
             dock_urgent_bounce: true,
             dock_label_style: "box".into(),
             dock_launcher: true,

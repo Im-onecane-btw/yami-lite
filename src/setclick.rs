@@ -143,6 +143,7 @@ impl App {
                     "dock_border" => s.dock_border = !s.dock_border,
                     "dock_shadow" => s.dock_shadow = !s.dock_shadow,
                     "dock_sep" => s.dock_sep = !s.dock_sep,
+                    "dock_locked" => s.dock_locked = !s.dock_locked,
                     "dock_urgent_bounce" => s.dock_urgent_bounce = !s.dock_urgent_bounce,
                     "dock_running" => s.dock_running = !s.dock_running,
                     "dock_labels" => s.dock_labels = !s.dock_labels,
@@ -457,6 +458,9 @@ impl App {
                 self.settings_changed();
             }
             Act::DockPin(id, _) => {
+                if self.st.set.dock_locked {
+                    return true;
+                }
                 let id = id.clone();
                 self.st.set.dock_pins.retain(|p| *p != id);
                 self.settings_changed();

@@ -312,6 +312,7 @@ impl App {
                     s.input = Some(inp);
                 }
                 SKind::DockEdge | SKind::PeekEdge => {}
+                SKind::DockDrag => crate::dock::draw_drag(&mut ui, st, w, h),
                 SKind::Edge => crate::edge::draw(&mut ui, st, w, h),
                 SKind::OvMedia => crate::ovmedia::draw(&mut ui, st, w, h),
                 // снег рисует себя сам (snow.rs)
@@ -348,6 +349,7 @@ impl App {
                         | SKind::WallObj
                         | SKind::EditGrid
                         | SKind::DockEdge
+                        | SKind::DockDrag
                         | SKind::PeekEdge
                         | SKind::Edge
                         | SKind::Snap

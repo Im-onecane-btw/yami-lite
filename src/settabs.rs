@@ -1472,6 +1472,14 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     );
     y += 50;
     y = title(ui, b.x, y, b.w, "закреплённые");
+    ui.toggle(
+        R::new(b.x, y, half, 40),
+        "запретить изменения",
+        "закреплённые не двигать и не откреплять",
+        s.dock_locked,
+        Act::SBool("dock_locked"),
+    );
+    y += 50;
     let mut x = b.x;
     for id in s.dock_pins.iter() {
         let Some(a) = st.apps.iter().find(|a| &a.id == id) else {
@@ -1481,7 +1489,8 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
         if x + 30 > b.right() {
             break;
         }
-        let hov = ui.hover(r);
+        // запертый док: значки не убираются — и не подсвечиваются, будто убираются
+        let hov = ui.hover(r) && !s.dock_locked;
         ui.cv.pxbox(
             r,
             &BoxStyle::new(
@@ -1490,13 +1499,19 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
             ),
         );
         ui.app_icon(&a.icon, r.x + 3, r.y + 3, 24, 1.0);
-        ui.zone(r, Act::DockPin(id.clone(), 0), Cur::Pointer);
+        if !s.dock_locked {
+            ui.zone(r, Act::DockPin(id.clone(), 0), Cur::Pointer);
+        }
         x += 36;
     }
     ui.text_in(
         PX,
         R::new(b.x, y + 36, b.w, 18),
-        "щелчок — убрать · порядок и закрепление — ПКМ по значку в доке",
+        if s.dock_locked {
+            "док заперт — снимите замок, чтобы менять"
+        } else {
+            "щелчок — убрать · порядок — перетащи значок в доке, за черту — закрепить"
+        },
         t.text_faint,
     );
 }

@@ -341,6 +341,7 @@ impl Act {
                 | Act::IslMod(_)
                 | Act::DeskItem(_)
                 | Act::DeskBg
+                | Act::DockItem(_)
                 | Act::TimerVol(_)
                 | Act::WatchTime
                 | Act::LaunchDrag

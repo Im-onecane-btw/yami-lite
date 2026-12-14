@@ -212,7 +212,7 @@ impl App {
                         self.on_drag(x, y);
                     }
                     // рука — у ползунков и окон; значки стола тянутся обычным курсором
-                    if z.act.is_drag() && !matches!(z.act, Act::DeskItem(_) | Act::DeskBg) {
+                    if z.act.is_drag() && !matches!(z.act, Act::DeskItem(_) | Act::DeskBg | Act::DockItem(_)) {
                         self.set_cursor(Cur::Grab);
                     }
                 } else {
@@ -244,8 +244,11 @@ impl App {
                 self.mark(sid);
                 if let Some(p) = p {
                     if p.act.is_drag() {
+                        // значок дока: щелчком остаётся, если его так и не потащили (дрогнула рука,
+                        // док заперт)
+                        let dock_dragged = self.st.dock_drag.borrow().is_some();
                         self.on_drag_end(&p);
-                        if p.moved {
+                        if p.moved && (!matches!(p.act, Act::DockItem(_)) || dock_dragged) {
                             return;
                         }
                     }
@@ -368,6 +371,15 @@ impl App {
                     self.mark(sid);
                 }
             }
+            Act::DockItem(i) => {
+                // запертый док не тащится: зажатие — как обычное наведение (увеличение за курсором)
+                if p.moved && button == 0x110 && !self.st.set.dock_locked {
+                    self.dock_drag(i, sid, x, y);
+                } else {
+                    self.mark(sid);
+                }
+                return;
+            }
             Act::MDrag => {
                 if p.moved {
                     self.modal_drag(sid, dx, dy);
@@ -488,6 +500,9 @@ impl App {
         }
         if let Act::MDrag = p.act {
             self.mdrag = None;
+        }
+        if let Act::DockItem(_) = p.act {
+            self.dock_drop();
         }
         if p.act == Act::LaunchDrag {
             self.launcher_drag_end();

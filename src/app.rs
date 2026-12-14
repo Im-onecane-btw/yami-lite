@@ -99,6 +99,8 @@ pub enum SKind {
     Info,
     Dock,
     DockEdge,
+    /// значок дока, который тащат курсором: во весь экран, без ввода (dock.rs)
+    DockDrag,
     /// полоса у верхнего края над полноэкранным окном: подержать курсор — бар поверх (peek.rs)
     PeekEdge,
     /// визуализатор по краям экрана: одна поверхность на монитор, на слое обоев (edge.rs)
@@ -511,6 +513,8 @@ pub struct State {
     pub icons_built: Option<crate::icontheme::Want>,
     /// Программы и их окна на момент последнего sync_dock.
     pub dock_items: Vec<crate::dock::Item>,
+    /// значок дока, который тащат курсором: куда встанет, щель между соседями
+    pub dock_drag: std::cell::RefCell<Option<crate::dock::Drag>>,
     /// увеличение под курсором (dock.rs Mag): наведён ли, с какого момента, с какой силы, где курсор
     pub dock_mag: std::cell::Cell<crate::dock::Mag>,
     pub trash_full: bool,
@@ -814,6 +818,7 @@ impl State {
             dock_bounce: vec![],
             dock_pop: None,
             dock_items: vec![],
+            dock_drag: std::cell::RefCell::new(None),
             dock_focus: Default::default(),
             dock_urgent: Default::default(),
             dock_tip: std::cell::RefCell::new(None),
