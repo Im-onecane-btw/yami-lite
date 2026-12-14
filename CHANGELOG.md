@@ -9,6 +9,11 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.2.1 — 2026-12-14
+
+### Обновление · Update
+- ru: Обновление из старого шелла (yami-lite) теперь доходит до Hikari: кнопка «установить» ставит новую версию, и та сама переезжает на новое имя | en: Updating from the old shell (yami-lite) now reaches Hikari: the install button puts the new version in place and it moves to the new name by itself
+
 ## 1.2.0 — 2026-12-14
 
 ### Новое имя · New name

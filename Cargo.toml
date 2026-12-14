@@ -1,6 +1,6 @@
 [package]
 name = "hikari"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 description = "A personal, single-binary cut of the yami pixel shell for niri"
 keywords = ["wayland", "niri", "shell", "layer-shell", "desktop"]
