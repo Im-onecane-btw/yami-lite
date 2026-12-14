@@ -18,7 +18,7 @@ cd "$(dirname "$0")"
 root="$PWD"
 nest="$root/target/nest"
 # вне $HOME: иначе порталы (doc, gvfs) вложенного сеанса монтируются сюда и лезут в файловый менеджер
-run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/yami-nest"
+run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hikari-nest"
 bin="$root/target/debug/hikari"
 features="${FEATURES:-full}"
 # какой вложенный компоновщик: из WM или по тому, что уже поднято
@@ -38,7 +38,7 @@ sandbox_env() {
     export XDG_CACHE_HOME="$nest/cache"
     export XDG_DATA_HOME="$nest/data"
     # «обновление» шелла ставит сюда, а не в ~/.local/bin (update.rs)
-    export YAMI_PREFIX="$nest/bin"
+    export HIKARI_PREFIX="$nest/bin"
 }
 
 niri_sock() {

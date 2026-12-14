@@ -118,7 +118,7 @@ impl App {
             SKind::OvMedia,
             &out,
             Layer::Overlay,
-            "yami-ovmedia",
+            "hikari-ovmedia",
             anchor,
             (w + 2 * SHADE, H + SHADE + RISE),
             margin,
@@ -243,13 +243,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let lw = ui.text_in(
             PX,
             R::new(cx0, sy, 60, 20),
-            &yami_px::clock(at),
+            &hikari_px::clock(at),
             if st.seek.is_some() { t.red } else { t.text_dim },
         );
         let rw = ui.text_right(
             PX,
             R::new(cx0, sy, cw, 20),
-            &yami_px::clock(m.length),
+            &hikari_px::clock(m.length),
             t.text_faint,
         );
         let px0 = cx0 + lw + 8;

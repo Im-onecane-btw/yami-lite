@@ -25,7 +25,7 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-use yami_launch::editor::LineEditor;
+use hikari_launch::editor::LineEditor;
 
 /// ширина колонки и центрального списка (с тенью — SHADOW больше)
 const PANEL_W: i32 = 380;
@@ -198,7 +198,7 @@ fn wm_gaps() -> i32 {
     }
     let path = std::env::var_os("NIRI_CONFIG")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| yami_px::paths::config_dir().join("niri/config.kdl"));
+        .unwrap_or_else(|| hikari_px::paths::config_dir().join("niri/config.kdl"));
     let Ok(text) = std::fs::read_to_string(path) else {
         return 16;
     };
@@ -1112,7 +1112,7 @@ fn stars(ui: &mut Ui, r: R) {
     }
     let (w, cols, rows) = (cv.w, (br.w + BLOCK - 1) / BLOCK, (br.h + BLOCK - 1) / BLOCK);
     let bg = t.code_bg;
-    let lb = yami_px::theme::lightness(bg);
+    let lb = hikari_px::theme::lightness(bg);
     let mut avg = vec![t.text_dim; (cols * rows) as usize];
     for by in 0..rows {
         for bx in 0..cols {
@@ -1134,7 +1134,7 @@ fn stars(ui: &mut Ui, r: R) {
             // из предумноженного — обратно в обычный цвет, непрозрачный
             let un = |v: u64| ((v * 255 / a).min(255)) as u32;
             let c = C::hex(un(rr) << 16 | un(g) << 8 | un(b));
-            if (yami_px::theme::lightness(c) - lb).abs() > 0.08 {
+            if (hikari_px::theme::lightness(c) - lb).abs() > 0.08 {
                 avg[(by * cols + bx) as usize] = c;
             }
         }
@@ -1175,8 +1175,8 @@ fn stars(ui: &mut Ui, r: R) {
 /// маленькие не растягиваются
 fn cover(path: &std::path::Path, w: i32, h: i32) -> Option<Img> {
     use image::GenericImageView;
-    let data = yami_px::paths::read_capped(path, 64 << 20)?;
-    let img = yami_px::icons::decode(&data, 512 << 20)?;
+    let data = hikari_px::paths::read_capped(path, 64 << 20)?;
+    let img = hikari_px::icons::decode(&data, 512 << 20)?;
     let (iw, ih) = img.dimensions();
     let k = (w as f64 / iw as f64).max(h as f64 / ih as f64).min(1.0);
     let (sw, sh) = (
@@ -1188,7 +1188,7 @@ fn cover(path: &std::path::Path, w: i32, h: i32) -> Option<Img> {
     let crop = small
         .crop_imm((sw - cw) / 2, (sh - ch) / 2, cw, ch)
         .to_rgba8();
-    Some(yami_px::icons::from_rgba(&crop))
+    Some(hikari_px::icons::from_rgba(&crop))
 }
 
 fn file_info(p: &str) -> FileInfo {
@@ -1215,8 +1215,8 @@ fn file_thumb(p: &str) -> Option<Img> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs() as i64;
-    let t = yami_px::icons::thumb(path, mtime, FILE_ICON * 2)?;
-    Some(yami_px::icons::fit_in(t, FILE_ICON, FILE_ICON))
+    let t = hikari_px::icons::thumb(path, mtime, FILE_ICON * 2)?;
+    Some(hikari_px::icons::fit_in(t, FILE_ICON, FILE_ICON))
 }
 
 // ── поведение ───────────────────────────────────────────────────────────────
@@ -1348,7 +1348,7 @@ impl App {
         c.field = LineEditor::default();
         c.clear_armed = None;
         c.job += 1;
-        yami_px::trim_heap();
+        hikari_px::trim_heap();
     }
 
     /// пересобрать показанное: фильтр закреплённых и запрос; выбор — на первую
@@ -1443,7 +1443,7 @@ impl App {
                         return;
                     }
                 }
-                yami_px::trim_heap();
+                hikari_px::trim_heap();
             });
     }
 
@@ -1650,7 +1650,7 @@ impl App {
             _ if ctrl => match crate::keys::latin_letter(e) {
                 Some('S') => self.clip_pin(i),
                 Some('V') => {
-                    if let Some(t) = yami_px::ui::paste() {
+                    if let Some(t) = hikari_px::ui::paste() {
                         self.st.clip.field.insert(&t);
                         self.clip_query_changed();
                     }

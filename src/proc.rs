@@ -4,7 +4,7 @@
 use crate::app::App;
 
 /// curl к чужому сайту (погода, тексты песен, тема по ссылке): только https, и после
-/// переадресаций; потолок времени и размера; имя yami в User-Agent. Флаги -f, -G, -L, -o — у вызова
+/// переадресаций; потолок времени и размера; имя hikari в User-Agent. Флаги -f, -G, -L, -o — у вызова
 pub fn curl(secs: u32, max: u64) -> std::process::Command {
     let mut c = std::process::Command::new("curl");
     let ua = concat!("hikari/", env!("CARGO_PKG_VERSION"));
@@ -37,7 +37,7 @@ pub fn curl_get(secs: u32, max: u64, url: &str, q: &[(&str, String)]) -> std::pr
 
 /// долгий процесс нити шелла (playerctl -F, pactl subscribe, parec) уходит вместе с ней: при
 /// падении шелла и при перезапуске (exec в том же pid уничтожает нити, их дети получают сигнал).
-/// Без этого каждый `yami restart` и каждое обновление оставляли по живой копии каждого из них
+/// Без этого каждый `hikari restart` и каждое обновление оставляли по живой копии каждого из них
 pub fn owned(cmd: &mut std::process::Command) -> &mut std::process::Command {
     use std::os::unix::process::CommandExt;
     // SAFETY: между fork и exec только prctl
@@ -56,7 +56,7 @@ static INHERITED: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new())
 
 pub(crate) fn note_inherited() {
     // `msg restart` — exec в том же pid с меткой в окружении: детям шелла она ни к чему
-    std::env::remove_var("YAMI_RESTARTED");
+    std::env::remove_var("HIKARI_RESTARTED");
     // дети всех нитей: /proc/self/task/*/children (на старте нить одна); нет файла (ядро без
     // CONFIG_PROC_CHILDREN) — обход всего /proc
     let mut kids: Vec<i32> = vec![];
@@ -128,7 +128,7 @@ impl App {
 
 /// программа есть в PATH
 pub fn which(c: &str) -> bool {
-    yami_px::paths::find_exe(c).is_some()
+    hikari_px::paths::find_exe(c).is_some()
 }
 
 /// терминал для текстовых программ (nmtui, btop): первый найденный

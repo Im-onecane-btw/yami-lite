@@ -9,7 +9,9 @@ use crate::config::{config_dir, settings_path, write_atomic};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-const FORMAT: &str = "yami-bundle";
+const FORMAT: &str = "hikari-bundle";
+/// темы, сохранённые до смены имени (yami-lite ≤ 1.1)
+const OLD_FORMAT: &str = "yami-bundle";
 
 /// ключи вида (camelCase, как в settings.json)
 fn is_look(k: &str) -> bool {
@@ -127,7 +129,7 @@ fn bundle() -> Value {
         .filter(|(k, _)| is_look(k))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let mut b = json!({ "format": FORMAT, "version": 1, "kind": "theme", "yami": env!("CARGO_PKG_VERSION"), "settings": s });
+    let mut b = json!({ "format": FORMAT, "version": 1, "kind": "theme", "hikari": env!("CARGO_PKG_VERSION"), "settings": s });
     if let Some(w) = wall_entry(&set) {
         b["wallpaper"] = w;
     }
@@ -136,7 +138,7 @@ fn bundle() -> Value {
 
 const MAX_FILE: u64 = 64 << 20;
 
-/// файл yami: не больше 64 МБ, JSON нашего формата
+/// файл hikari: не больше 64 МБ, JSON нашего формата
 fn load(file: &Path) -> Result<Value, String> {
     if std::fs::metadata(file)
         .map(|m| m.len() > MAX_FILE)
@@ -152,8 +154,8 @@ fn load(file: &Path) -> Result<Value, String> {
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .ok_or_else(|| crate::tf!("не читается: {}", "cannot read: {}", file.display()))?;
-    if b["format"] != FORMAT {
-        return Err(crate::tf!("это не тема yami", "not a yami theme"));
+    if b["format"] != FORMAT && b["format"] != OLD_FORMAT {
+        return Err(crate::tf!("это не тема hikari", "not a hikari theme"));
     }
     Ok(b)
 }
@@ -197,14 +199,14 @@ pub struct Card {
 
 /// цвет акцента темы: свой (#rrggbb) или пресета палитры
 fn accent_of(s: &Value) -> u32 {
-    let own = s["accent"].as_str().and_then(yami_px::theme::parse_hex);
+    let own = s["accent"].as_str().and_then(hikari_px::theme::parse_hex);
     own.or_else(|| {
-        yami_px::theme::PRESETS
+        hikari_px::theme::PRESETS
             .iter()
             .find(|p| Some(p.id) == s["palette"].as_str())
             .map(|p| p.accent)
     })
-    .unwrap_or(yami_px::theme::PRESETS[0].accent)
+    .unwrap_or(hikari_px::theme::PRESETS[0].accent)
 }
 
 /// что карточке нужно из файла темы: картинку обоев (base64, мегабайты) разбор пропускает, не собирая
@@ -237,7 +239,7 @@ pub fn cards() -> Vec<Card> {
                     .is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE)
             })?;
             let b: Head = serde_json::from_reader(std::io::BufReader::new(f)).ok()?;
-            (b.format == FORMAT && b.kind == "theme").then_some(())?;
+            ((b.format == FORMAT || b.format == OLD_FORMAT) && b.kind == "theme").then_some(())?;
             let s = &b.settings;
             Some(Card {
                 name,
@@ -247,17 +249,18 @@ pub fn cards() -> Vec<Card> {
             })
         })
         .collect();
-    v.sort_by(|a, b| yami_px::paths::natural(&a.name.to_lowercase(), &b.name.to_lowercase()));
+    v.sort_by(|a, b| hikari_px::paths::natural(&a.name.to_lowercase(), &b.name.to_lowercase()));
     v.truncate(48);
     v
 }
 
-/// та же тема в файле p: всё, кроме имени и версии yami
+/// та же тема в файле p: всё, кроме имени и версии hikari
 fn same(p: &Path, b: &Value) -> bool {
     let Ok(mut v) = load(p) else { return false };
     let mut b = b.clone();
     for x in [&mut v, &mut b] {
         x["name"] = Value::Null;
+        x["hikari"] = Value::Null;
         x["yami"] = Value::Null;
     }
     v == b

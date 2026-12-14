@@ -9,8 +9,8 @@ use crate::gfx::{BoxStyle, R};
 use crate::settings::{opt_btn, title};
 use crate::ui::{Act, Cur, Field, Tone, Ui};
 use serde_json::{json, Value};
-use yami_launch::convert::currency;
-use yami_launch::translate::languages::LANGS;
+use hikari_launch::convert::currency;
+use hikari_launch::translate::languages::LANGS;
 
 /// подвкладки: ключ и подпись
 const TABS: &[(&str, &str)] = &[
@@ -650,7 +650,7 @@ fn general(ui: &mut Ui, st: &State, b: R) {
         get_bool(s, "power.confirm", true),
         Act::LaunchOpt("power", "confirm"),
     );
-    let term = yami_launch::base::exec::default_terminal().join(" ");
+    let term = hikari_launch::base::exec::default_terminal().join(" ");
     ui.text_in(
         PX,
         R::new(rx, y - 2, half, 18),
@@ -956,9 +956,9 @@ fn calc(ui: &mut Ui, st: &State, b: R) {
     let comma = match get_str(s, "calc.decimal", "").as_str() {
         "." => false,
         "," => true,
-        _ => yami_launch::base::number::locale_uses_comma(),
+        _ => hikari_launch::base::number::locale_uses_comma(),
     };
-    let pi = yami_launch::base::number::format_number(
+    let pi = hikari_launch::base::number::format_number(
         std::f64::consts::PI * 1000.0,
         prec as usize,
         comma,
@@ -1029,12 +1029,12 @@ fn history(ui: &mut Ui, st: &State, b: R) {
         );
         let ic = R::new(r.x + 26, r.y + 3, 24, 24);
         match item.map(|it| &it.icon) {
-            Some(yami_launch::Icon::Name(nm)) => {
+            Some(hikari_launch::Icon::Name(nm)) => {
                 if let Some(img) = ui.ic.app(nm, 24) {
                     ui.cv.image(&img, ic.x, ic.y, 1.0);
                 }
             }
-            Some(yami_launch::Icon::Path(p)) => {
+            Some(hikari_launch::Icon::Path(p)) => {
                 if let Some(img) = ui.ic.file(p, 24) {
                     ui.cv.image(&img, ic.x, ic.y, 1.0);
                 }

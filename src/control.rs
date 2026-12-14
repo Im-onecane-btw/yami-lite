@@ -226,7 +226,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
             1.0,
         );
     }
-    ui.cv.fill(inner, yami_px::face::veil(&t, Some(0.45)));
+    ui.cv.fill(inner, hikari_px::face::veil(&t, Some(0.45)));
     ui.cv.pop_clip();
     // щелчок по обоям — выбор обоев
     let coffee = R::new(card.right() - 118, card.bottom() - 40, 106, 28);

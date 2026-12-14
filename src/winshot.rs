@@ -306,7 +306,7 @@ fn load(p: &Path, depth: u32) -> Vec<Node> {
     for n in parse(&src) {
         if n.name == "include" {
             if let (Some(f), true) = (n.args.first(), depth < 8) {
-                let f = yami_px::paths::expand(f);
+                let f = hikari_px::paths::expand(f);
                 let f = if f.is_absolute() {
                     f
                 } else {
@@ -499,7 +499,7 @@ impl Deco {
     pub fn load(w: &Win) -> Deco {
         let p = std::env::var_os("NIRI_CONFIG")
             .map(PathBuf::from)
-            .unwrap_or_else(|| yami_px::paths::config_dir().join("niri/config.kdl"));
+            .unwrap_or_else(|| hikari_px::paths::config_dir().join("niri/config.kdl"));
         Deco::from_nodes(&load(&p, 0), w)
     }
 }
@@ -615,7 +615,7 @@ pub fn capture(id: Option<u64>, pointer: bool) -> Result<Vec<u8>, String> {
         .or_else(focused)
         .ok_or_else(|| crate::tf!("нет окна в фокусе", "no focused window"))?;
     // снимок окна — только в свой каталог 0700
-    let dir = yami_px::paths::private_tmp("yami-win").map_err(|e| e.to_string())?;
+    let dir = hikari_px::paths::private_tmp("hikari-win").map_err(|e| e.to_string())?;
     let file = dir.join("window.png");
     let st = std::process::Command::new("niri")
         .args([

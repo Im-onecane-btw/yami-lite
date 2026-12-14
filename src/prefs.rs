@@ -36,7 +36,7 @@ impl App {
         )
         .with_accent2(s.accent2_rgb())
         .apply();
-        yami_px::gfx::set_reveal(yami_px::gfx::Reveal::from_id(&s.reveal), s.reveal_grain);
+        hikari_px::gfx::set_reveal(hikari_px::gfx::Reveal::from_id(&s.reveal), s.reveal_grain);
         // набор значков системы сменился — собрать заново
         let iset = crate::icontheme::source_theme(&s.icon_theme_prev);
         if iset != self.res.iset {
@@ -49,7 +49,7 @@ impl App {
         self.res
             .icons
             .set_look(&s.icon_style, s.accent_rgb(), s.light);
-        // и на всю систему: тема yami-icons из тех же стилей (icontheme.rs)
+        // и на всю систему: тема hikari-icons из тех же стилей (icontheme.rs)
         self.icons_sync();
         self.write_palette();
         self.side_sync();

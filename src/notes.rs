@@ -43,10 +43,10 @@ pub fn size(size: &str) -> (i32, i32) {
 
 pub fn file_of(w: &crate::config::Widget) -> PathBuf {
     if !w.text.trim().is_empty() {
-        return yami_px::paths::expand(w.text.trim());
+        return hikari_px::paths::expand(w.text.trim());
     }
-    yami_px::paths::xdg_dir("DOCUMENTS")
-        .unwrap_or_else(|| yami_px::paths::home().join("Documents"))
+    hikari_px::paths::xdg_dir("DOCUMENTS")
+        .unwrap_or_else(|| hikari_px::paths::home().join("Documents"))
         .join("notes.md")
 }
 
@@ -435,7 +435,7 @@ impl App {
         let Some(n) = self.st.notes.get_mut(&id) else {
             return;
         };
-        let _ = yami_px::paths::write_atomic(&n.path, &n.text);
+        let _ = hikari_px::paths::write_atomic(&n.path, &n.text);
         n.mtime = std::fs::metadata(&n.path).and_then(|m| m.modified()).ok();
     }
 

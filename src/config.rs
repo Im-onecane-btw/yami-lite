@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 pub const MAG_MAX: i32 = 128;
 use std::path::PathBuf;
 
-pub use yami_px::paths::{config_dir, data_dir, home, state_dir, write_atomic};
+pub use hikari_px::paths::{config_dir, data_dir, home, state_dir, write_atomic};
 
 pub fn settings_path() -> PathBuf {
     config_dir().join("hikari/settings.json")
@@ -136,7 +136,7 @@ pub struct Settings {
     pub animations: bool,
     /// множитель длительности анимаций: 0.5 — быстрее, 2 — медленнее
     pub anim_speed: f32,
-    /// узор проявления: dither | scan | noise | wipe | blocks (yami-px gfx::Reveal)
+    /// узор проявления: dither | scan | noise | wipe | blocks (hikari-px gfx::Reveal)
     pub reveal: String,
     /// крупность клеток проявления, 1–4
     pub reveal_grain: i32,
@@ -198,13 +198,13 @@ pub struct Settings {
     /// решение вручную по обоям: имя файла кэша → использовать объект или нет
     pub cut_over: std::collections::BTreeMap<String, bool>,
     pub cut_tier: String,
-    /// значки программ пиксельными: чистая сетка 16–30 клеток (yami-px pixelate)
+    /// значки программ пиксельными: чистая сетка 16–30 клеток (hikari-px pixelate)
     pub icon_pixel: bool,
     /// пиксельные значки — в 4 тонах палитры, а не в своих цветах
     pub icon_tint: bool,
-    /// стиль значков программ на плитке (yami-px istyle): orig | color | tinted | themed | mono | glass | ring
+    /// стиль значков программ на плитке (hikari-px istyle): orig | color | tinted | themed | mono | glass | ring
     pub icon_style: String,
-    /// тема значков системы до нашей yami-icons (icontheme.rs): «как в теме» возвращает её
+    /// тема значков системы до нашей hikari-icons (icontheme.rs): «как в теме» возвращает её
     pub icon_theme_prev: String,
     /// свои обои (путь); пусто — пиксельные обои из палитры
     pub wallpaper: String,
@@ -842,14 +842,12 @@ impl Default for Settings {
             font_size: crate::font::PX.px,
             font_widgets: String::new(),
             dock_pins: [
-                "yami-files",
                 "kitty",
                 "librewolf",
                 "firefox",
                 "chromium",
                 "org.telegram.desktop",
                 "steam",
-                "yami-view",
             ]
             .iter()
             .map(|s| s.to_string())
@@ -956,7 +954,7 @@ impl Settings {
         self.font_size = self.font_size.clamp(12, 20);
         name(&mut self.font_widgets);
         self.wallhaven_key.retain(|c| c.is_ascii_alphanumeric());
-        self.lang = yami_px::i18n::normalize(&self.lang).into();
+        self.lang = hikari_px::i18n::normalize(&self.lang).into();
         if !self.accent.is_empty() && crate::theme::parse_hex(&self.accent).is_none() {
             self.accent.clear();
         }
@@ -1089,7 +1087,7 @@ impl Settings {
         self.dock_pad = self.dock_pad.clamp(4, 24);
         self.dock_margin = self.dock_margin.clamp(0, 16);
         self.dock_magnify_size = self.dock_magnify_size.clamp(24, MAG_MAX);
-        pick(&mut self.icon_style, &yami_px::istyle::Style::IDS);
+        pick(&mut self.icon_style, &hikari_px::istyle::Style::IDS);
         if !matches!(self.tray_mode.as_str(), "arrow" | "hybrid") {
             self.tray_mode = "icons".into();
         }

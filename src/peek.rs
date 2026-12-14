@@ -88,7 +88,7 @@ impl App {
                 SKind::PeekEdge,
                 &out,
                 layer,
-                "yami-peek",
+                "hikari-peek",
                 anchor,
                 size,
                 margin,

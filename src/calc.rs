@@ -37,7 +37,7 @@ pub struct Calc {
 }
 
 fn path() -> std::path::PathBuf {
-    yami_px::paths::state_dir().join("calc.json")
+    hikari_px::paths::state_dir().join("calc.json")
 }
 
 impl Calc {
@@ -53,7 +53,7 @@ impl Calc {
             return;
         }
         if let Ok(s) = serde_json::to_string(self) {
-            let _ = yami_px::paths::write_atomic(&path(), &s);
+            let _ = hikari_px::paths::write_atomic(&path(), &s);
         }
     }
 

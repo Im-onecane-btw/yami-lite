@@ -18,7 +18,7 @@ use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 use std::sync::OnceLock;
 use std::time::Duration;
-use yami_launch::editor::LineEditor;
+use hikari_launch::editor::LineEditor;
 
 const DATA: &str = include_str!("../assets/emoji.tsv");
 /// столбцов и видимых рядов сетки
@@ -188,7 +188,7 @@ pub fn search(q: &str, recent: &[String]) -> Vec<usize> {
 }
 
 fn recent_path() -> std::path::PathBuf {
-    yami_px::paths::state_dir().join("emoji-recent")
+    hikari_px::paths::state_dir().join("emoji-recent")
 }
 
 fn recent() -> Vec<String> {
@@ -371,7 +371,7 @@ impl App {
             SKind::Modal,
             &out,
             Layer::Overlay,
-            "yami-emoji",
+            "hikari-emoji",
             Anchor::TOP | Anchor::LEFT,
             // запас под всплытие при открытии, как у лаунчера
             (w, h + RISE),
@@ -514,7 +514,7 @@ impl App {
                 Some('U') => q.delete_to_start(),
                 Some('W') => q.delete_word_back(),
                 Some('V') => {
-                    if let Some(t) = yami_px::ui::paste() {
+                    if let Some(t) = hikari_px::ui::paste() {
                         q.insert(t.trim());
                     }
                 }

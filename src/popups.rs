@@ -10,7 +10,7 @@ use crate::ui::{Act, Cur, Tone, Ui};
 use crate::widgets;
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
-/// виды всплывашек: `popup KIND`, `yami open KIND`, shot
+/// виды всплывашек: `popup KIND`, `hikari open KIND`, shot
 pub const KINDS: &[&str] = &[
     "cal",
     "sound",
@@ -378,7 +378,7 @@ pub(crate) fn notif_cards(ui: &mut Ui, st: &State, nr: R, top: i32, skip: usize,
 
 /// ключ спойлера для строки (имя сети): не пересекается с id уведомлений
 fn spoiler_key(s: &str) -> u32 {
-    (yami_px::fnv(yami_px::FNV0, s.as_bytes()) as u32) | 0x8000_0000
+    (hikari_px::fnv(hikari_px::FNV0, s.as_bytes()) as u32) | 0x8000_0000
 }
 
 /// сколько спойлера открыто сейчас: к цели за четверть секунды
@@ -765,13 +765,13 @@ pub(crate) fn now_card(ui: &mut Ui, st: &State, r: R) {
         let lw = ui.text_in(
             PX,
             R::new(r.x, sy, 60, 20),
-            &yami_px::clock(at),
+            &hikari_px::clock(at),
             if st.seek.is_some() { t.red } else { t.text_dim },
         );
         let rw = ui.text_right(
             PX,
             R::new(r.x, sy, r.w, 20),
-            &yami_px::clock(m.length),
+            &hikari_px::clock(m.length),
             t.text_faint,
         );
         let px0 = r.x + lw + 10;

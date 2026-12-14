@@ -1,11 +1,11 @@
-// Вкладка «цвет» → «темы» (#8): свои темы из ~/.config/yami/themes (bundle.rs) карточками,
+// Вкладка «цвет» → «темы» (#8): свои темы из ~/.config/hikari/themes (bundle.rs) карточками,
 // щелчок применяет, × удаляет, кнопка сохраняет текущий вид. Файлы тем бывают по десятку МБ
 // (картинка обоев внутри): читаются и пишутся в нити, ответ — Msg::Themes.
 
 use crate::app::{App, Msg, State};
 use crate::gfx::{BoxStyle, C, R};
 use crate::ui::{Act, Cur, Tone, Ui};
-use yami_px::font::PX;
+use hikari_px::font::PX;
 
 const COLS: i32 = 4;
 const CARD_H: i32 = 58;
@@ -42,7 +42,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, head_w: i32) {
         ui.zone(r, Act::STheme(i), Cur::Pointer);
         // образец: акцент на фоне своей темы (светлый или тёмный)
         let sw = R::new(r.x + 8, r.y + 8, r.w - 16, 22);
-        let bg = yami_px::theme::Theme::new(c.accent, 1.0, 1.0, 0.0, 1.0, c.light).panel;
+        let bg = hikari_px::theme::Theme::new(c.accent, 1.0, 1.0, 0.0, 1.0, c.light).panel;
         let ac = C(0xff000000 | c.accent);
         ui.cv.pxbox(sw, &BoxStyle::new(bg, t.border).bevel(true));
         ui.cv
@@ -71,8 +71,8 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, head_w: i32) {
     }
     if st.themes.len() > shown {
         let more = crate::tf!(
-            "ещё {} — yami theme list",
-            "{} more: yami theme list",
+            "ещё {} — hikari theme list",
+            "{} more: hikari theme list",
             st.themes.len() - shown
         );
         ui.cv.text_in(
@@ -103,13 +103,13 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, head_w: i32) {
     ui.text_in(
         PX,
         R::new(b.x, y + 36, b.w, 20),
-        "поделиться своей: yami theme export ФАЙЛ",
+        "поделиться своей: hikari theme export ФАЙЛ",
         t.text_faint,
     );
     ui.text_in(
         PX,
         R::new(b.x, y + 56, b.w, 20),
-        "поставить чужую: yami theme import ФАЙЛ или ССЫЛКА",
+        "поставить чужую: hikari theme import ФАЙЛ или ССЫЛКА",
         t.text_faint,
     );
 }
@@ -146,7 +146,7 @@ impl App {
                 op == "apply",
             ));
             // тема с картинкой — мегабайты JSON: куча шелла не должна их держать
-            yami_px::trim_heap();
+            hikari_px::trim_heap();
         });
     }
 

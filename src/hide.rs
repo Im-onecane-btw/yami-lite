@@ -20,7 +20,7 @@ const FILE: &str = "hikari-hidden.toml";
 
 #[cfg(not(feature = "umbriel"))]
 fn niri_dir() -> std::path::PathBuf {
-    yami_px::paths::config_dir().join("niri")
+    hikari_px::paths::config_dir().join("niri")
 }
 #[cfg(feature = "umbriel")]
 fn niri_dir() -> std::path::PathBuf {
@@ -81,7 +81,7 @@ fn apply(apps: Vec<String>) {
         if !conf.exists() {
             return;
         }
-        let _ = yami_px::paths::write_atomic(&dir.join(FILE), &rules(&apps));
+        let _ = hikari_px::paths::write_atomic(&dir.join(FILE), &rules(&apps));
         let line = format!("include \"{FILE}\"");
         let t = std::fs::read_to_string(&conf).unwrap_or_default();
         if !t.lines().any(|l| l.trim() == line) {
@@ -90,7 +90,7 @@ fn apply(apps: Vec<String>) {
             } else {
                 "\n"
             };
-            let _ = yami_px::paths::write_atomic(
+            let _ = hikari_px::paths::write_atomic(
                 &conf,
                 &format!("{t}{sep}\n// hikari: windows hidden from screencasts\n{line}\n"),
             );
@@ -190,7 +190,7 @@ impl App {
 }
 
 /// имя программы по app-id: из её .desktop (по имени файла или StartupWMClass), иначе сам app-id
-fn app_label(apps: &[yami_px::icons::App], id: &str) -> String {
+fn app_label(apps: &[hikari_px::icons::App], id: &str) -> String {
     let low = id.to_lowercase();
     apps.iter()
         .find(|a| {
@@ -227,7 +227,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
         );
     }
     for a in &st.set.hide_apps {
-        let icon = yami_px::icons::icon_for(&st.apps, a);
+        let icon = hikari_px::icons::icon_for(&st.apps, a);
         ui.app_icon(&icon, b.x, y + 4, 16, 1.0);
         ui.text_in(
             PX,

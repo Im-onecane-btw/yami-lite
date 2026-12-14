@@ -269,7 +269,7 @@ pub fn game_focused() -> bool {
 // ── конфиг umbriel ──────────────────────────────────────────────────────────
 
 pub fn config_dir() -> PathBuf {
-    yami_px::paths::config_dir().join("umbriel")
+    hikari_px::paths::config_dir().join("umbriel")
 }
 
 /// подключить наш файл к config.toml: в список `files` таблицы [include.optional] (umbriel
@@ -323,10 +323,10 @@ pub fn write_include(file: &str, text: &str) {
     };
     let changed = std::fs::read_to_string(dir.join(file)).ok().as_deref() != Some(text);
     if changed {
-        let _ = yami_px::paths::write_atomic(&dir.join(file), text);
+        let _ = hikari_px::paths::write_atomic(&dir.join(file), text);
     }
     if let Some(nt) = with_include(&t, file) {
-        let bak = conf.with_extension("toml.yami-bak");
+        let bak = conf.with_extension("toml.hikari-bak");
         if !bak.exists() {
             let _ = std::fs::copy(&conf, &bak);
         }
@@ -334,7 +334,7 @@ pub fn write_include(file: &str, text: &str) {
         if conf.is_symlink() {
             let _ = std::fs::write(&conf, nt);
         } else {
-            let _ = yami_px::paths::write_atomic(&conf, &nt);
+            let _ = hikari_px::paths::write_atomic(&conf, &nt);
         }
     } else if !changed {
         return;

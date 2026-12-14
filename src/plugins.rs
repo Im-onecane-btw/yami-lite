@@ -152,7 +152,7 @@ pub struct Shared {
     /// папка → (префикс, куда писать)
     pub senders: HashMap<String, (String, mpsc::Sender<String>)>,
     /// папка → (запрос, на который ответ, строки)
-    pub results: HashMap<String, (String, Vec<yami_launch::Item>)>,
+    pub results: HashMap<String, (String, Vec<hikari_launch::Item>)>,
     /// папка → последний отправленный запрос
     pub asked: HashMap<String, String>,
 }
@@ -168,7 +168,7 @@ pub struct Hub {
 }
 
 pub fn dir() -> PathBuf {
-    yami_px::paths::config_dir().join("hikari/plugins")
+    hikari_px::paths::config_dir().join("hikari/plugins")
 }
 
 fn sig_of(dir: &Path, exec: &str) -> Vec<(PathBuf, Option<SystemTime>, u64)> {
@@ -419,8 +419,8 @@ impl App {
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .env("YAMI_LANG", if crate::i18n::en() { "en" } else { "ru" })
-            .env("YAMI_PLUGIN", &p.id);
+            .env("HIKARI_LANG", if crate::i18n::en() { "en" } else { "ru" })
+            .env("HIKARI_PLUGIN", &p.id);
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
@@ -816,8 +816,8 @@ pub fn split(m: &str) -> Option<(&str, &str)> {
 /// метка в argv: такой «запуск» лаунчер отдаёт плагину (launcher.rs)
 pub const PICK: &str = "\u{0}plugin";
 
-fn launch_item(pid: &str, v: &Value) -> Option<yami_launch::Item> {
-    use yami_launch::{Action, Icon, Item, Spawn};
+fn launch_item(pid: &str, v: &Value) -> Option<hikari_launch::Item> {
+    use hikari_launch::{Action, Icon, Item, Spawn};
     let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
     let title = s("title")?;
     let action = if let Some(c) = s("copy") {
@@ -851,11 +851,11 @@ pub struct Provider {
     pub shared: Arc<Mutex<Shared>>,
 }
 
-impl yami_launch::Provider for Provider {
+impl hikari_launch::Provider for Provider {
     fn id(&self) -> &'static str {
         "plugins"
     }
-    fn answer(&mut self, query: &str) -> Vec<yami_launch::Item> {
+    fn answer(&mut self, query: &str) -> Vec<hikari_launch::Item> {
         let Ok(mut sh) = self.shared.lock() else {
             return vec![];
         };
@@ -982,7 +982,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let mut y = crate::settings::title(ui, b.x, b.y, b.w, "плагины");
     let path = dir().display().to_string().replace(
-        &yami_px::paths::home().display().to_string(),
+        &hikari_px::paths::home().display().to_string(),
         "~",
     );
     ui.text_in(

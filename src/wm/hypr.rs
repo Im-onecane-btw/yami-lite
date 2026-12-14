@@ -3,7 +3,7 @@
 // «имя>>данные». В событиях нет всего состояния: нить событий будит, вторая нить пачкой
 // перечитывает мониторы, столы, окна и раскладки и шлёт срез целиком (Wm::apply).
 //
-// id окна — его адрес (0x…) числом. Свёрнутые окна — на спрятанном special:yami. Обзора и
+// id окна — его адрес (0x…) числом. Свёрнутые окна — на спрятанном special:hikari. Обзора и
 // потоков показа экрана у Hyprland нет; «срочное» приходит только событием — его помним сами.
 
 use super::{Do, Ev, Kb, Layout, Snap, Win, Wm, Ws};
@@ -20,7 +20,7 @@ pub const APPID_HINT: &str = "hyprctl clients";
 pub type Raw = Snap;
 
 /// спрятанный стол свёрнутых
-const MIN_WS: &str = "special:yami";
+const MIN_WS: &str = "special:hikari";
 
 fn dir() -> Option<PathBuf> {
     let sig = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;

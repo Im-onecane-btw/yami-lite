@@ -584,7 +584,7 @@ pub struct App {
     pub(crate) frac_mgr: Option<frac_mgr::WpFractionalScaleManagerV1>,
     /// логический холст перед увеличением (HiDPI); большой — освобождается сразу
     pub(crate) scratch: Vec<u32>,
-    /// когда отдать ядру код, который больше не исполняется (yami_px::shed_code): через 30 с после
+    /// когда отдать ядру код, который больше не исполняется (hikari_px::shed_code): через 30 с после
     /// старта и после закрытия настроек или выбора обоев (их код велик, а нужен изредка)
     pub(crate) shed_at: Option<Instant>,
     pub(crate) lock_state: SessionLockState,
@@ -667,7 +667,7 @@ impl State {
 
 impl State {
     pub fn new(set: Settings, wm: Wm) -> State {
-        yami_px::gfx::set_reveal(yami_px::gfx::Reveal::from_id(&set.reveal), set.reveal_grain);
+        hikari_px::gfx::set_reveal(hikari_px::gfx::Reveal::from_id(&set.reveal), set.reveal_grain);
         State {
             t: Theme::new(
                 set.accent_rgb(),
@@ -1064,11 +1064,11 @@ pub fn run() {
         let exe = app
             .restart_exe
             .take()
-            .unwrap_or_else(yami_px::paths::self_exe);
+            .unwrap_or_else(hikari_px::paths::self_exe);
         drop(app);
         let e = std::process::Command::new(exe)
             .args(args)
-            .env("YAMI_RESTARTED", "1")
+            .env("HIKARI_RESTARTED", "1")
             .exec();
         eprintln!("restart: {e}");
         std::process::exit(1);
@@ -1404,7 +1404,7 @@ impl App {
                     SKind::Wall,
                     &n,
                     Layer::Background,
-                    "yami-wall",
+                    "hikari-wall",
                     Anchor::all(),
                     (0, 0),
                     (0, 0, 0, 0),

@@ -1,8 +1,8 @@
 [package]
-name = "yami-px"
+name = "hikari-px"
 version = "2.7.0"
 edition = "2021"
-description = "Pixel canvas, fonts, theme and immediate-mode UI shared by the yami shell and apps"
+description = "Pixel canvas, fonts, theme and immediate-mode UI shared by the hikari shell and apps"
 license = "MIT"
 publish = false
 

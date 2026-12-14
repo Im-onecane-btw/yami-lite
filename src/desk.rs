@@ -277,7 +277,7 @@ pub fn plan_move(
 type Places = HashMap<String, HashMap<String, (i32, i32)>>;
 
 fn places_path() -> PathBuf {
-    yami_px::paths::state_dir().join("desktop.json")
+    hikari_px::paths::state_dir().join("desktop.json")
 }
 
 fn load_places() -> Places {
@@ -287,12 +287,12 @@ fn load_places() -> Places {
 
 fn save_places(p: &Places) {
     if let Ok(t) = serde_json::to_string(p) {
-        let _ = yami_px::paths::write_atomic(&places_path(), &t);
+        let _ = hikari_px::paths::write_atomic(&places_path(), &t);
     }
 }
 
 pub fn desktop_dir() -> PathBuf {
-    yami_px::paths::xdg_dir("DESKTOP").unwrap_or_else(|| yami_px::paths::home().join("Desktop"))
+    hikari_px::paths::xdg_dir("DESKTOP").unwrap_or_else(|| hikari_px::paths::home().join("Desktop"))
 }
 
 #[derive(Default)]
@@ -362,7 +362,7 @@ fn read_launcher(it: &mut Item) {
     let Ok(t) = std::fs::read_to_string(&it.path) else {
         return;
     };
-    let ini = yami_px::icons::parse_ini(&t);
+    let ini = hikari_px::icons::parse_ini(&t);
     let get = |m: &HashMap<String, String>, k: &str| {
         if crate::i18n::en() {
             None
@@ -962,7 +962,7 @@ impl App {
                 SKind::Desk,
                 &out,
                 Layer::Background,
-                "yami-desk",
+                "hikari-desk",
                 Anchor::all(),
                 (0, 0),
                 (0, 0, 0, 0),
@@ -1098,11 +1098,11 @@ impl App {
                 };
                 let img = src.and_then(|p| {
                     if it.mime == "image/svg+xml" {
-                        yami_px::paths::read_capped(&p, 2 << 20)
-                            .and_then(|d| yami_px::icons::svg(&d, size))
+                        hikari_px::paths::read_capped(&p, 2 << 20)
+                            .and_then(|d| hikari_px::icons::svg(&d, size))
                     } else {
-                        yami_px::icons::thumb(&p, it.mtime, 256)
-                            .map(|t| yami_px::icons::fit_in(t, size, size))
+                        hikari_px::icons::thumb(&p, it.mtime, 256)
+                            .map(|t| hikari_px::icons::fit_in(t, size, size))
                     }
                 });
                 if tx.send(Msg::DeskThumb(k, img)).is_err() {
@@ -1392,7 +1392,7 @@ impl App {
                 continue;
             };
             if let Some(e) = &it.exec {
-                App::spawn(&yami_px::icons::exec_argv(e));
+                App::spawn(&hikari_px::icons::exec_argv(e));
                 continue;
             }
             self.desk_open_path(&it.path, &it.mime);
@@ -1408,8 +1408,8 @@ impl App {
     }
 
     /// программы для типа: по умолчанию и добавленные (mimeapps.list), потом все, что его берут
-    fn desk_apps(&self, mime: &str) -> Vec<yami_px::icons::App> {
-        let mut out: Vec<yami_px::icons::App> = vec![];
+    fn desk_apps(&self, mime: &str) -> Vec<hikari_px::icons::App> {
+        let mut out: Vec<hikari_px::icons::App> = vec![];
         for id in crate::fileops::default_apps(mime) {
             if let Some(a) = self
                 .st
@@ -1438,7 +1438,7 @@ impl App {
     /// бросили файлы на ярлык: открыть ими его программу
     pub fn desk_launch_with(&mut self, it: &Item, paths: &[PathBuf]) {
         if let Some(e) = &it.exec {
-            for argv in yami_px::icons::exec_with(e, paths) {
+            for argv in hikari_px::icons::exec_with(e, paths) {
                 App::spawn(&argv);
             }
         }
@@ -1691,7 +1691,7 @@ impl App {
                 "pen",
                 MAct::Desk("new_file", cs.clone()),
             )];
-            if let Some(td) = yami_px::paths::xdg_dir("TEMPLATES").filter(|d| d.is_dir()) {
+            if let Some(td) = hikari_px::paths::xdg_dir("TEMPLATES").filter(|d| d.is_dir()) {
                 let mut ts: Vec<PathBuf> = std::fs::read_dir(&td)
                     .map(|r| {
                         r.flatten()
@@ -1768,9 +1768,9 @@ impl App {
             .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
         match op {
             "open" => self.desk_open(&sel),
-            "action" => App::spawn(&yami_px::icons::exec_argv(&arg)),
+            "action" => App::spawn(&hikari_px::icons::exec_argv(&arg)),
             "with" => {
-                for argv in yami_px::icons::exec_with(&arg, &paths) {
+                for argv in hikari_px::icons::exec_with(&arg, &paths) {
                     App::spawn(&argv);
                 }
             }
@@ -1992,8 +1992,8 @@ impl App {
 }
 
 /// запустить программу с файлами; программе для терминала (Terminal=true) — терминал
-fn desk_run(a: &yami_px::icons::App, paths: &[PathBuf]) {
-    for mut argv in yami_px::icons::exec_with(&a.exec, paths) {
+fn desk_run(a: &hikari_px::icons::App, paths: &[PathBuf]) {
+    for mut argv in hikari_px::icons::exec_with(&a.exec, paths) {
         if a.terminal {
             argv.splice(0..0, [crate::proc::term(), "-e".into()]);
         }
@@ -2003,11 +2003,11 @@ fn desk_run(a: &yami_px::icons::App, paths: &[PathBuf]) {
 
 /// кадр видео ffmpegthumbnailer'ом в свой кеш (ключ — путь и время)
 fn video_thumb(it: &Item) -> Option<PathBuf> {
-    let h = yami_px::fnv(
-        yami_px::FNV0,
+    let h = hikari_px::fnv(
+        hikari_px::FNV0,
         format!("{}|{}", it.path.display(), it.mtime).as_bytes(),
     );
-    let out = yami_px::paths::cache_dir()
+    let out = hikari_px::paths::cache_dir()
         .join("hikari/thumbs")
         .join(format!("v{h:016x}.png"));
     if out.exists() {
@@ -2089,7 +2089,7 @@ fn tab_icons(ui: &mut Ui, st: &State, b: R) -> i32 {
     ui.text_in(
         PX,
         R::new(rx, y, half, 26),
-        &yami_px::paths::pretty(&desktop_dir()),
+        &hikari_px::paths::pretty(&desktop_dir()),
         ui.t.text_faint,
     );
     y
@@ -2137,9 +2137,9 @@ pub fn draw_info(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
         rows.push((
             "где",
-            yami_px::paths::pretty(it.path.parent().unwrap_or(Path::new("/"))),
+            hikari_px::paths::pretty(it.path.parent().unwrap_or(Path::new("/"))),
         ));
-        let tm = yami_px::time::local_tm(it.mtime);
+        let tm = hikari_px::time::local_tm(it.mtime);
         rows.push((
             "изменён",
             format!(
@@ -2165,7 +2165,7 @@ pub fn draw_info(ui: &mut Ui, st: &State, w: i32, h: i32) {
             "имя",
             crate::tf!("выбрано: {}", "selected: {}", d.info.len()),
         ));
-        rows.push(("где", yami_px::paths::pretty(&d.dir)));
+        rows.push(("где", hikari_px::paths::pretty(&d.dir)));
         rows.push(("размер", counting));
         ui.ic.get("folder", 48)
     };

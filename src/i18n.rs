@@ -1,12 +1,12 @@
 // Язык интерфейса: русский (исходный) или английский. Надписи в коде пишутся по-русски;
 // при английском текст подменяется по таблице прямо при отрисовке (ui.text*), поэтому язык
 // переключается на лету. Строки с подстановками — макросом tf!("…", "…", args).
-// Какой язык — решает yami_px::i18n.
+// Какой язык — решает hikari_px::i18n.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-pub use yami_px::i18n::{en, set, translated};
+pub use hikari_px::i18n::{en, set, translated};
 
 /// перевод целой надписи (английский по PAIRS); нет — как есть
 pub fn tr(s: &str) -> &str {
@@ -641,8 +641,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("свои темы — щелчок применяет", "your themes: a click applies one"),
     ("пока пусто — сохрани текущий вид кнопкой ниже", "empty so far: keep the current look with the button below"),
     ("сохранить текущий вид", "keep the current look"),
-    ("поделиться своей: yami theme export ФАЙЛ", "share yours: yami theme export FILE"),
-    ("поставить чужую: yami theme import ФАЙЛ или ССЫЛКА", "apply someone's: yami theme import FILE or LINK"),
+    ("поделиться своей: hikari theme export ФАЙЛ", "share yours: hikari theme export FILE"),
+    ("поставить чужую: hikari theme import ФАЙЛ или ССЫЛКА", "apply someone's: hikari theme import FILE or LINK"),
     ("всплывашка музыки", "music popup"),
     // окна
     ("ширина", "width"),

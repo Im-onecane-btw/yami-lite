@@ -58,7 +58,7 @@ cd hikari
 
 Флаги взаимоисключающие. В такой сборке нет того, что умеет только niri: обзора, индикатора и цели
 показа экрана, приватности окон (`--privacy` пропускается), рамок niri в перекраске. Свёрнутые окна
-уходят в scratchpad (sway) или на спрятанный `special:yami` (Hyprland), «развернуть» у sway — на весь
+уходят в scratchpad (sway) или на спрятанный `special:hikari` (Hyprland), «развернуть» у sway — на весь
 экран. Автозапуск — `exec hikari` в конфиге sway или `exec-once = hikari` у Hyprland.
 
 umbriel умеет почти всё, что и niri: обзор, цель трансляции (`screencast-set-*`), приватность окон.
@@ -71,7 +71,7 @@ umbriel умеет почти всё, что и niri: обзор, цель тр�
 - кто показывает экран, umbriel не говорит — в подсказке «через портал»
 - шелл пишет рядом с `~/.config/umbriel/config.toml` свои файлы и подключает их в
   `[include.optional]`: `hikari-colors.toml` (перекраска → umbriel), `hikari-cursor.toml`,
-  `hikari-hidden.toml`; перед первой правкой config.toml — копия `config.toml.yami-bak`
+  `hikari-hidden.toml`; перед первой правкой config.toml — копия `config.toml.hikari-bak`
 
 Автозапуск — `autostart = ["hikari"]` в `[general]`, хоткеи — в `[keybinds]`:
 `"Mod+D" = { action = "spawn hikari msg launcher", repeat = false }`.
@@ -138,7 +138,7 @@ layout {
     background-color "transparent"
 }
 layer-rule {
-    match namespace="^yami-(wall|edge)$"
+    match namespace="^hikari-(wall|edge)$"
     place-within-backdrop true
 }
 ```

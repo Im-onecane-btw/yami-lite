@@ -16,13 +16,13 @@ static APPLY: Mutex<()> = Mutex::new(());
 
 /// папки, где ищутся темы курсора
 fn dirs() -> Vec<PathBuf> {
-    let home = yami_px::paths::home();
+    let home = hikari_px::paths::home();
     let mut v = vec![
         home.join(".icons"),
-        yami_px::paths::data_dir().join("icons"),
+        hikari_px::paths::data_dir().join("icons"),
     ];
     v.extend(
-        yami_px::paths::data_dirs()
+        hikari_px::paths::data_dirs()
             .into_iter()
             .map(|d| d.join("icons")),
     );
@@ -67,7 +67,7 @@ fn read_current() -> (String, i32) {
         }
     }
     if theme.is_empty() {
-        let idx = yami_px::paths::home().join(".icons/default/index.theme");
+        let idx = hikari_px::paths::home().join(".icons/default/index.theme");
         theme = std::fs::read_to_string(idx)
             .ok()
             .and_then(|t| {
@@ -108,7 +108,7 @@ fn block(t: &str) -> Option<(usize, usize)> {
 }
 
 /// поставить тему и размер в блок cursor конфига niri (нет блока — дописать в конец). niri сам
-/// перечитывает конфиг. Перед первой правкой — копия рядом (config.kdl.yami-bak)
+/// перечитывает конфиг. Перед первой правкой — копия рядом (config.kdl.hikari-bak)
 fn niri(theme: &str, size: i32) {
     let conf = niri_conf();
     let Ok(t) = std::fs::read_to_string(&conf) else {
@@ -142,7 +142,7 @@ fn niri(theme: &str, size: i32) {
     if text == t {
         return;
     }
-    let bak = conf.with_extension("kdl.yami-bak");
+    let bak = conf.with_extension("kdl.hikari-bak");
     if !bak.exists() {
         let _ = std::fs::copy(&conf, &bak);
     }
@@ -213,8 +213,8 @@ fn apply(theme: &str, size: i32) {
     // X11 и всё, что ищет тему «default». В обе папки: песочница Flatpak ищет в
     // ~/.local/share/icons раньше, чем в ~/.icons, и чужой default оттуда перебивал наш
     for def in [
-        yami_px::paths::home().join(".icons/default"),
-        yami_px::paths::data_dir().join("icons/default"),
+        hikari_px::paths::home().join(".icons/default"),
+        hikari_px::paths::data_dir().join("icons/default"),
     ] {
         if std::fs::create_dir_all(&def).is_ok() {
             put(
@@ -227,7 +227,7 @@ fn apply(theme: &str, size: i32) {
     }
     // Flatpak: в песочнице свои /usr — темы хоста видны в /run/host, свои — по доступу к ~/.icons
     if crate::proc::which("flatpak") {
-        let home = yami_px::paths::home();
+        let home = hikari_px::paths::home();
         let path = format!(
             "/run/host/user-share/icons:/run/host/share/icons:{}",
             home.join(".icons").display()

@@ -28,7 +28,7 @@ use wayland_protocols_wlr::data_control::v1::client::{
 };
 
 /// метка своего выбора: такой не записывается заново
-pub const OWNED: &str = "application/x-yami-clipboard-owned";
+pub const OWNED: &str = "application/x-hikari-clipboard-owned";
 /// Vortex ставил свою: пока он ещё запущен рядом, его выбор тоже не дублировать
 const OWNED_VORTEX: &str = "application/x-vortex-owned";
 /// менеджеры паролей (KeePassXC и др.) помечают секреты так

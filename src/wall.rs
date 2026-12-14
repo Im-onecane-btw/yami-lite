@@ -51,7 +51,7 @@ pub fn own(s: &Settings) -> Option<PathBuf> {
     if p.is_empty() {
         return None;
     }
-    Some(yami_px::paths::expand(p))
+    Some(hikari_px::paths::expand(p))
 }
 
 /// что рисовать: своя картинка или None — пиксельные из палитры
@@ -223,7 +223,7 @@ pub fn prepare(j: &Job) -> (Option<Img>, Vec<u32>) {
     };
     dim(&mut out, bg, j.dim);
     // большой декод уже не нужен: вернуть память системе
-    yami_px::trim_heap();
+    hikari_px::trim_heap();
     (Some(crate::icons::from_rgba(&out)), accent)
 }
 
@@ -488,7 +488,7 @@ fn stretch(img: &Img, w: i32, h: i32) -> Img {
 
 /// обои на весь экран «как обложка» (картинка уже в пропорциях экрана — без обрезки)
 pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) {
-    yami_px::face::cover(ui, img, w, h);
+    hikari_px::face::cover(ui, img, w, h);
 }
 
 /// узоры смены обоев: ключ, подпись
@@ -1034,7 +1034,7 @@ impl App {
         let small = shrink(img, PARK);
         self.st.wall = Some(std::rc::Rc::new(small));
         self.st.wall_parked = true;
-        yami_px::trim_heap();
+        hikari_px::trim_heap();
     }
 
     /// полная картинка снова нужна (обои перерисовать, блокировка): пересчитать её в нити
@@ -1053,7 +1053,7 @@ impl App {
         let p = if p.is_empty() {
             String::new()
         } else {
-            yami_px::paths::expand(p).to_string_lossy().to_string()
+            hikari_px::paths::expand(p).to_string_lossy().to_string()
         };
         self.st.set.wallpaper = p.clone();
         self.st.wall_field.set(&p);
@@ -1089,7 +1089,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use yami_px::gfx::{Img, C};
+    use hikari_px::gfx::{Img, C};
 
     #[test]
     fn wallpaper_colours_by_weight_and_a_far_second() {

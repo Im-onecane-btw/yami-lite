@@ -17,10 +17,10 @@ use crate::gfx::{BoxStyle, R};
 use crate::ui::{Act, Cur, Ui};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 use std::time::Duration;
-use yami_launch::base::exec;
-use yami_launch::editor::LineEditor;
-use yami_launch::matcher::{Engine, Row};
-use yami_launch::{Action, Icon, Item};
+use hikari_launch::base::exec;
+use hikari_launch::editor::LineEditor;
+use hikari_launch::matcher::{Engine, Row};
+use hikari_launch::{Action, Icon, Item};
 
 /// высота поля запроса
 const HEAD: i32 = 52;
@@ -504,7 +504,7 @@ fn draw_icon(ui: &mut Ui, icon: &Icon, title: &str, r: R, sel: bool) {
 const SNAP: i32 = 10;
 
 fn places_path() -> std::path::PathBuf {
-    yami_px::paths::state_dir().join("launcher.json")
+    hikari_px::paths::state_dir().join("launcher.json")
 }
 
 impl App {
@@ -687,7 +687,7 @@ fn with_defaults(cfg: &serde_json::Value) -> serde_json::Value {
     } else {
         serde_json::json!({})
     };
-    let exe = yami_px::paths::self_exe().to_string_lossy().into_owned();
+    let exe = hikari_px::paths::self_exe().to_string_lossy().into_owned();
     let logout: &[&str] = if crate::features::SWAY {
         &["swaymsg", "exit"]
     } else if crate::features::HYPRLAND {
@@ -743,9 +743,9 @@ impl App {
         let cfg = with_defaults(&self.st.set.launcher);
         let l = &mut self.st.launch;
         if l.engine.is_none() || l.built_from.as_ref() != Some(&cfg) {
-            let (providers, errors, terminal) = match yami_launch::Config::from_json(&cfg) {
+            let (providers, errors, terminal) = match hikari_launch::Config::from_json(&cfg) {
                 Ok(c) => {
-                    let (p, e) = yami_launch::providers(&c);
+                    let (p, e) = hikari_launch::providers(&c);
                     (
                         p,
                         e,
@@ -758,8 +758,8 @@ impl App {
                 }
                 Err(e) => {
                     // сломанная секция launch — остальное по умолчанию
-                    let c = yami_launch::Config::default();
-                    let (p, mut es) = yami_launch::providers(&c);
+                    let c = hikari_launch::Config::default();
+                    let (p, mut es) = hikari_launch::providers(&c);
                     es.insert(0, e);
                     (p, es, exec::default_terminal())
                 }
@@ -769,7 +769,7 @@ impl App {
                 shared: self.st.plug.shared.clone(),
             }));
             let mut engine = Engine::new(providers, 50);
-            engine.set_history(yami_launch::base::history::History::open());
+            engine.set_history(hikari_launch::base::history::History::open());
             let tx = std::sync::Mutex::new(self.tx.clone());
             engine.set_waker(std::sync::Arc::new(move || {
                 if let Ok(tx) = tx.lock() {
@@ -939,7 +939,7 @@ impl App {
             return;
         };
         let title = row.item.title.clone();
-        let Some(src) = yami_launch::apps::desktop_file(&row.item.id) else {
+        let Some(src) = hikari_launch::apps::desktop_file(&row.item.id) else {
             return;
         };
         let dir = crate::desk::desktop_dir();
@@ -1027,7 +1027,7 @@ impl App {
             return;
         };
         if exec::spawn(
-            &yami_launch::Spawn::new(vec!["xdg-open".into(), url]),
+            &hikari_launch::Spawn::new(vec!["xdg-open".into(), url]),
             &l.terminal,
         )
         .is_ok()
@@ -1094,7 +1094,7 @@ impl App {
             }
             Action::Open(url) => {
                 if exec::spawn(
-                    &yami_launch::Spawn::new(vec!["xdg-open".into(), url.clone()]),
+                    &hikari_launch::Spawn::new(vec!["xdg-open".into(), url.clone()]),
                     &l.terminal,
                 )
                 .is_err()
@@ -1225,7 +1225,7 @@ impl App {
                             }
                         }
                         Some('V') => {
-                            if let Some(t) = yami_px::ui::paste() {
+                            if let Some(t) = hikari_px::ui::paste() {
                                 q.insert(&t);
                             }
                         }

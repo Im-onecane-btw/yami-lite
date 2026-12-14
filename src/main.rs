@@ -5,7 +5,7 @@
 //   hikari                 запустить (так зовёт niri)
 //   hikari <команда>       справка — `hikari help` (cmd.rs)
 
-pub use yami_px::{font, gfx, icons, theme};
+pub use hikari_px::{font, gfx, icons, theme};
 
 mod app;
 mod atmo;
@@ -126,7 +126,7 @@ fn main() {
     #[cfg(feature = "rename")]
     rename::adopt();
     #[cfg(feature = "rename")]
-    let renamed = rename::migrate();
+    let renamed = rename::migrate() | rename::cleanup();
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 1 {
         // один экземпляр: шелл уже работает — открыть его настройки (ярлык в лаунчере), иначе стартовать

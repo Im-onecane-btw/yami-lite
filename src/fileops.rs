@@ -14,7 +14,7 @@ pub struct Mime {
 impl Mime {
     pub fn load() -> Mime {
         let mut m = Mime::default();
-        for d in yami_px::paths::data_dirs() {
+        for d in hikari_px::paths::data_dirs() {
             let dir = d.join("mime");
             if let Ok(t) = std::fs::read_to_string(dir.join("globs2")) {
                 m.add_globs(&t);
@@ -91,11 +91,11 @@ impl Mime {
 /// потом «добавленные» — как GIO; xdg-open второй раздел не читает и открывает чем попало
 pub fn default_apps(mime: &str) -> Vec<String> {
     let mut files = vec![
-        yami_px::paths::config_dir().join("mimeapps.list"),
-        yami_px::paths::data_dir().join("applications/mimeapps.list"),
+        hikari_px::paths::config_dir().join("mimeapps.list"),
+        hikari_px::paths::data_dir().join("applications/mimeapps.list"),
     ];
     files.extend(
-        yami_px::paths::data_dirs()
+        hikari_px::paths::data_dirs()
             .into_iter()
             .map(|d| d.join("applications/mimeapps.list")),
     );
@@ -240,7 +240,7 @@ pub fn parse_uri_list(s: &str) -> Vec<PathBuf> {
     s.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .filter_map(yami_px::icons::uri_path)
+        .filter_map(hikari_px::icons::uri_path)
         .collect()
 }
 
@@ -248,7 +248,7 @@ pub fn parse_uri_list(s: &str) -> Vec<PathBuf> {
 pub fn uri_list(paths: &[PathBuf]) -> String {
     paths
         .iter()
-        .map(|p| yami_px::icons::file_uri(p) + "\r\n")
+        .map(|p| hikari_px::icons::file_uri(p) + "\r\n")
         .collect()
 }
 
@@ -287,7 +287,7 @@ mod tests {
 
     #[test]
     fn copies_get_numbered_names() {
-        let d = std::env::temp_dir().join(format!("yami-fileops-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("hikari-fileops-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("notes.txt"), "x").unwrap();

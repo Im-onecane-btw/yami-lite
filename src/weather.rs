@@ -65,7 +65,7 @@ pub fn key(s: &Settings) -> String {
 }
 
 fn cache() -> std::path::PathBuf {
-    yami_px::paths::cache_dir().join("hikari/weather.json")
+    hikari_px::paths::cache_dir().join("hikari/weather.json")
 }
 
 /// прошлый ответ с диска (маленький файл: читается при старте)
@@ -277,7 +277,7 @@ fn forecast(old: &Weather, key: &str, city: &str, fahrenheit: bool) -> Result<We
         day: c["is_day"].as_i64().unwrap_or(1) == 1,
         days,
         hours,
-        at: yami_px::time::unix_now(),
+        at: hikari_px::time::unix_now(),
         err: String::new(),
     })
 }
@@ -392,7 +392,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let foot = if !w.err.is_empty() {
         w.err.clone()
     } else {
-        let mins = yami_px::time::unix_now().saturating_sub(w.at) / 60;
+        let mins = hikari_px::time::unix_now().saturating_sub(w.at) / 60;
         if mins == 0 {
             crate::i18n::tr("обновлено только что").to_string()
         } else {
@@ -484,7 +484,7 @@ impl App {
         }
         let w = &self.st.weather;
         let same = w.key == key;
-        let age = yami_px::time::unix_now().saturating_sub(w.at);
+        let age = hikari_px::time::unix_now().saturating_sub(w.at);
         // свежий ответ для этого города или недавняя попытка — ждём
         // ответ из кеша без почасового — от прошлой версии: спросить заново
         if same && w.has() && age < EVERY && w.err.is_empty() && !w.hours.is_empty() {
@@ -512,7 +512,7 @@ impl App {
                 Ok(w) => {
                     if let Ok(t) = serde_json::to_string(&w) {
                         let p = cache();
-                        let _ = yami_px::paths::write_atomic(&p, &t);
+                        let _ = hikari_px::paths::write_atomic(&p, &t);
                     }
                     w
                 }

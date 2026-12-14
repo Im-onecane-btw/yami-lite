@@ -346,7 +346,7 @@ fn langs() -> Vec<&'static str> {
 /// распознать картинку (PNG, JPEG, WebP — что угодно, что читает image); None — текста нет или
 /// tesseract не справился. Работает долго (доли секунды — секунды): только в нити
 pub fn recognize(img: &image::DynamicImage) -> Option<String> {
-    let dir = yami_px::paths::private_tmp("ysnap-ocr").ok()?;
+    let dir = hikari_px::paths::private_tmp("ysnap-ocr").ok()?;
     let (words, block) = read(img, &dir);
     let _ = std::fs::remove_dir_all(&dir);
     let mut lines: Vec<Vec<(Word, String)>> = vec![];

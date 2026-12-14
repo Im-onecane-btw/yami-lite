@@ -2,7 +2,7 @@
 // папка текущих обоев или ~/Pictures), первая клетка — пиксельные из палитры, за ней — вложенные
 // папки (щелчок — войти, «вверх» в шапке — назад), потом картинки. В режиме «папка» шапка ещё
 // предлагает сделать открытую папку папкой обоев. Папку читает одна
-// нить, миниатюры — другая, через кеш миниатюр (yami-px icons::thumb): сперва видимые
+// нить, миниатюры — другая, через кеш миниатюр (hikari-px icons::thumb): сперва видимые
 // строки, потом по две соседних, в памяти — не больше нескольких десятков. Щелчок ставит обои и
 // возвращает в настройки, если выбор открыли оттуда; закрылся — миниатюры отпущены.
 
@@ -78,11 +78,11 @@ pub struct Walls {
 /// папка обоев: своя из настроек (wallDir), иначе Wallpapers в «Изображениях», папка текущих
 /// обоев, сами «Изображения», дом. Трогает диск (сетевая папка может думать): только в нити
 fn dir(wall_dir: &str, cur: Option<&Path>) -> PathBuf {
-    let own = yami_px::paths::expand(wall_dir);
+    let own = hikari_px::paths::expand(wall_dir);
     if !wall_dir.trim().is_empty() && own.is_dir() {
         return own;
     }
-    let pics = Some(yami_px::paths::pictures())
+    let pics = Some(hikari_px::paths::pictures())
         .filter(|d| d.is_dir())
         .unwrap_or_else(|| config::home().join("Pictures"));
     if let Some(d) = ["Wallpapers", "wallpapers", "Wallpaper", "wallpaper"]
@@ -125,7 +125,7 @@ fn list(dir: &Path, newest: bool) -> (Vec<PathBuf>, Vec<PathBuf>, usize) {
         .unwrap_or_default();
     let sort = |v: &mut Vec<PathBuf>| {
         v.sort_by(|a, b| {
-            yami_px::paths::natural(&file_name(a).to_lowercase(), &file_name(b).to_lowercase())
+            hikari_px::paths::natural(&file_name(a).to_lowercase(), &file_name(b).to_lowercase())
         })
     };
     let mut dirs: Vec<PathBuf> = all.iter().filter(|p| p.is_dir()).cloned().collect();
@@ -184,7 +184,7 @@ fn spawn(
                     let Ok(mut g) = m.lock() else { return };
                     loop {
                         if g.stop {
-                            yami_px::trim_heap();
+                            hikari_px::trim_heap();
                             return;
                         }
                         let (top, n) = (g.top, tiles.len());
@@ -198,7 +198,7 @@ fn spawn(
                         // делать нечего: память больших декодов — системе, пока ждём
                         if made > 0 {
                             made = 0;
-                            yami_px::trim_heap();
+                            hikari_px::trim_heap();
                         }
                         let Ok(n) = cv.wait(g) else { return };
                         g = n;
@@ -209,7 +209,7 @@ fn spawn(
                 }
                 made += 1;
                 if made % 8 == 0 {
-                    yami_px::trim_heap();
+                    hikari_px::trim_heap();
                 }
             }
         });
@@ -235,7 +235,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         R::new(1, 1, fr.w - 2, 30),
         "image",
         "обои",
-        &yami_px::paths::pretty(&wl.dir),
+        &hikari_px::paths::pretty(&wl.dir),
     );
     ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::WallsBack);
     // папка — как есть (путь не переводится), кнопки справа: «вверх» и (режим «папка») «эта папка»
@@ -491,7 +491,7 @@ impl App {
             ..Default::default()
         };
         // последняя открытая папка, если она ещё есть; иначе папка обоев
-        let last = yami_px::paths::expand(&self.st.set.wall_last_dir);
+        let last = hikari_px::paths::expand(&self.st.set.wall_last_dir);
         let wd = if !self.st.set.wall_last_dir.is_empty() && last.is_dir() {
             self.st.set.wall_last_dir.clone()
         } else {
@@ -528,7 +528,7 @@ impl App {
         }
         // клетка 0 — пиксельные из палитры: пути нет, миниатюра рисуется здесь же
         // запомнить, где были (сохранится само; пересобирать тему ради этого незачем)
-        self.st.set.wall_last_dir = yami_px::paths::pretty(&dir);
+        self.st.set.wall_last_dir = hikari_px::paths::pretty(&dir);
         let nd = dirs.len();
         let tiles: Arc<[PathBuf]> = std::iter::once(PathBuf::new())
             .chain(dirs)
@@ -605,7 +605,7 @@ impl App {
             gen,
             ..Default::default()
         };
-        yami_px::trim_heap();
+        hikari_px::trim_heap();
     }
 
     pub fn walls_thumb(&mut self, gen: u64, i: usize, img: Option<Img>) {
@@ -724,7 +724,7 @@ impl App {
             SKind::Modal,
             out,
             Layer::Overlay,
-            "yami-walls",
+            "hikari-walls",
             anchor,
             (w, h + 12),
             margin,
@@ -749,7 +749,7 @@ impl App {
 
     /// режим «папка»: открытая папка — папка обоев (wallDir)
     pub fn walls_here(&mut self) {
-        self.st.set.wall_dir = yami_px::paths::pretty(&self.st.walls.dir);
+        self.st.set.wall_dir = hikari_px::paths::pretty(&self.st.walls.dir);
         self.settings_changed();
         self.walls_back();
     }
@@ -785,7 +785,7 @@ mod tests {
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("yami-walls-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("hikari-walls-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

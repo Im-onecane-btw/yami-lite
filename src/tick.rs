@@ -107,7 +107,7 @@ impl App {
             && self.st.popup.is_none()
         {
             self.shed_at = None;
-            yami_px::shed_code();
+            hikari_px::shed_code();
         }
         // мигание курсора ввода — раз в полсекунды
         let blink = (self.st.started.elapsed().as_millis() / 500) % 2 == 0;

@@ -1,5 +1,5 @@
 [package]
-name = "yami-launch"
+name = "hikari-launch"
 version = "0.1.0"
 edition = "2024"
 description = "Launcher logic for hikari (ported from dart): providers, fuzzy matching, history"

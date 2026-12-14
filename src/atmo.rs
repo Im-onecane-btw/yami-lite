@@ -26,9 +26,9 @@ use wayland_client::protocol::wl_shm;
 const Q: i32 = 4;
 
 /// пространство имён всех слоёв эффектов обоев (атмосфера, часы, ореол, объект) — то же, что у
-/// самих обоев: правило niri `place-within-backdrop` для yami-wall держит их на месте вместе с
+/// самих обоев: правило niri `place-within-backdrop` для hikari-wall держит их на месте вместе с
 /// обоями. Иначе при смене стола и в обзоре они ехали бы со столом, а обои стояли — объект двоится
-pub const WALL_NS: &str = "yami-wall";
+pub const WALL_NS: &str = "hikari-wall";
 
 pub const MODES: &[(&str, &str)] = &[
     ("off", "выкл"),
@@ -318,7 +318,7 @@ pub fn sun_now(st: &State) -> (f32, bool) {
             (sun_elev(lat, lon, now) as f32, true)
         }
         None => {
-            let t = yami_px::time::local_now();
+            let t = hikari_px::time::local_now();
             let h = t.hour as f32 + t.min as f32 / 60.0;
             (
                 50.0 * ((h - 6.0) / 12.0 * std::f32::consts::PI).sin(),

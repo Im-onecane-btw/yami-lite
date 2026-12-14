@@ -775,7 +775,7 @@ pub fn thumbs_tidy() {
     );
 }
 
-/// где лежит миниатюра (~/.cache/yami/thumbs): ключ — путь, время изменения и размер
+/// где лежит миниатюра (~/.cache/hikari/thumbs): ключ — путь, время изменения и размер
 pub fn thumb_path(path: &Path, mtime: i64, size: i32) -> PathBuf {
     let h = crate::fnv(
         crate::FNV0,
@@ -786,7 +786,7 @@ pub fn thumb_path(path: &Path, mtime: i64, size: i32) -> PathBuf {
         .join(format!("{h:016x}.png"))
 }
 
-/// миниатюра картинки, не больше size по большей стороне. Кеш общий у yami-files и выбора обоев:
+/// миниатюра картинки, не больше size по большей стороне. Кеш общий у стола и выбора обоев:
 /// второй раз картинка не декодируется. Гигантские (больше 40 Мпикс) не декодируются вовсе
 pub fn thumb(path: &Path, mtime: i64, size: i32) -> Option<image::RgbaImage> {
     let cp = thumb_path(path, mtime, size);
@@ -1343,7 +1343,7 @@ mod runnable_tests {
             s("/opt/resolve/bin/resolve-gone %u").as_ref()
         ));
         assert!(!runnable(
-            s("no-such-binary-yami").as_ref(),
+            s("no-such-binary-hikari").as_ref(),
             s("sh").as_ref()
         ));
         assert!(runnable(None, None));

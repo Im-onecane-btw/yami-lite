@@ -101,7 +101,7 @@ pub fn models_dir() -> PathBuf {
 }
 
 fn cache_dir() -> PathBuf {
-    yami_px::paths::cache_dir().join("hikari/walls")
+    hikari_px::paths::cache_dir().join("hikari/walls")
 }
 
 /// модели уровня на месте (размер совпал — не обрывок)
@@ -145,8 +145,8 @@ fn cache_prefix(src: &Path, t: &Tier) -> Option<PathBuf> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
-    let h = yami_px::fnv(
-        yami_px::FNV0,
+    let h = hikari_px::fnv(
+        hikari_px::FNV0,
         format!("{}|{}|{}|{}", src.display(), mt, m.len(), t.id).as_bytes(),
     );
     Some(cache_dir().join(format!("{h:016x}")))

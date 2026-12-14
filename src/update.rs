@@ -4,7 +4,7 @@
 // бинарника, старый остаётся рядом (hikari.old: «вернуть прошлую версию»).
 //
 // Проверка: канал «релизы» — теги vX.Y.Z новее этой версии; канал «main» — последний коммит main
-// не тот, из которого собран шелл (build.rs → YAMI_COMMIT). Сама — раз в день или только по кнопке.
+// не тот, из которого собран шелл (build.rs → HIKARI_COMMIT). Сама — раз в день или только по кнопке.
 // Сборка идёт в фоне: строки лога — во вкладке, задача — в модуле «задачи» бара, конец — уведомление
 // и через 10 с перезапуск (если не выключен).
 
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 pub const REPO: &str = "https://github.com/wioletowa/yami-lite.git";
 /// коммит сборки (build.rs); пусто — собран не из git
-pub const COMMIT: &str = env!("YAMI_COMMIT");
+pub const COMMIT: &str = env!("HIKARI_COMMIT");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// после удачной установки — столько ждём и перезапускаемся
 const RESTART_IN: Duration = Duration::from_secs(10);
@@ -155,18 +155,18 @@ impl Upd {
 }
 
 fn src_dir() -> PathBuf {
-    yami_px::paths::cache_dir().join("hikari/src")
+    hikari_px::paths::cache_dir().join("hikari/src")
 }
 
 /// куда ставить: на место работающего бинарника; запущен из target/ (разработка) — ~/.local/bin
 pub fn install_path() -> PathBuf {
     // песочница (nest.sh) ставит в свою папку — не на место настоящего шелла
-    if let Some(p) = std::env::var_os("YAMI_PREFIX").filter(|p| !p.is_empty()) {
+    if let Some(p) = std::env::var_os("HIKARI_PREFIX").filter(|p| !p.is_empty()) {
         return PathBuf::from(p).join("hikari");
     }
-    let me = yami_px::paths::self_exe();
+    let me = hikari_px::paths::self_exe();
     if me.components().any(|c| c.as_os_str() == "target") || !me.is_absolute() {
-        yami_px::paths::home().join(".local/bin/hikari")
+        hikari_px::paths::home().join(".local/bin/hikari")
     } else {
         me
     }

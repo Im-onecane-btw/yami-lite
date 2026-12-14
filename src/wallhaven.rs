@@ -106,17 +106,17 @@ fn bits(b: &[bool; 3]) -> String {
 }
 
 fn thumbs_dir() -> PathBuf {
-    yami_px::paths::cache_dir().join("hikari/wallhaven")
+    hikari_px::paths::cache_dir().join("hikari/wallhaven")
 }
 
 /// папка, куда ложатся скачанные обои: своя из настроек, иначе папка обоев, иначе ~/Pictures/Wallpapers
 fn download_dir(st: &State) -> PathBuf {
     for d in [&st.set.wallhaven_dir, &st.set.wall_dir] {
         if !d.trim().is_empty() {
-            return yami_px::paths::expand(d);
+            return hikari_px::paths::expand(d);
         }
     }
-    yami_px::paths::pictures().join("Wallpapers")
+    hikari_px::paths::pictures().join("Wallpapers")
 }
 
 /// запрос страницы: (найденное, последняя страница) или ошибка

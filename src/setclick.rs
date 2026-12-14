@@ -241,7 +241,7 @@ impl App {
                         .filter(|c| c.is_ascii_alphanumeric())
                         .collect();
                     self.st.set.wallhaven_key = k;
-                    yami_px::ui::wipe(&mut self.st.wh_key_field.text);
+                    hikari_px::ui::wipe(&mut self.st.wh_key_field.text);
                     self.st.wh_key_field.cur = 0;
                     self.st.field_focus = None;
                     self.settings_changed();

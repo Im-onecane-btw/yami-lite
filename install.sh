@@ -78,10 +78,13 @@ cd "$(dirname "$0")"
 case ",$features," in *,rename,*) ;; *)
     for old in "${XDG_CONFIG_HOME:-$HOME/.config}/yami-lite" "${XDG_DATA_HOME:-$HOME/.local/share}/yami-lite" \
                "${XDG_CACHE_HOME:-$HOME/.cache}/yami-lite" "${XDG_STATE_HOME:-$HOME/.local/state}/yami-lite" \
-               "$prefix/yami-lite"; do
+               "$prefix/yami-lite" "${XDG_DATA_HOME:-$HOME/.local/share}/icons/yami-icons" \
+               "${XDG_DATA_HOME:-$HOME/.local/share}"/icons/hicolor/*/apps/yami-* \
+               "${XDG_STATE_HOME:-$HOME/.local/state}"/hikari/yami-* \
+               "${XDG_STATE_HOME:-$HOME/.local/state}"/hikari/pam/yami-*; do
         if [ -e "$old" ] || [ -L "$old" ]; then
             add rename
-            echo "migrating from yami-lite"
+            echo "migrating from yami (old name)"
             break
         fi
     done ;;

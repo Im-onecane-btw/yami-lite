@@ -1,18 +1,18 @@
-// Стиль значков на всю систему. Шелл рисует значки программ своими стилями (yami-px istyle) и
-// сам собирает из них тему значков yami-icons в ~/.local/share/icons: PNG всех установленных
+// Стиль значков на всю систему. Шелл рисует значки программ своими стилями (hikari-px istyle) и
+// сам собирает из них тему значков hikari-icons в ~/.local/share/icons: PNG всех установленных
 // программ в нескольких размерах, а всё прочее (папки, файлы, символьные) — от прежней темы
 // (Inherits). Тема ставится системной (GTK, gsettings, KDE, qt5ct/qt6ct) — стиль видят все
 // программы. «Как в теме» — вернуть тему, что стояла до неё.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use yami_px::istyle::{stylize, Style};
+use hikari_px::istyle::{stylize, Style};
 
-pub const THEME: &str = "yami-icons";
+pub const THEME: &str = "hikari-icons";
 
-/// наша ли системная тема: yami-icons или dux-icons, которую ставила прошлая версия шелла
+/// наша ли системная тема: hikari-icons или yami-icons/dux-icons, которые ставили прошлые версии шелла
 pub fn ours(theme: &str) -> bool {
-    theme == THEME || theme == "dux-icons"
+    theme == THEME || theme == "yami-icons" || theme == "dux-icons"
 }
 
 /// размеры PNG в теме: от строки меню до крупной плитки
@@ -38,7 +38,7 @@ pub fn source_theme(prev: &str) -> String {
 }
 
 fn icons_dir() -> PathBuf {
-    yami_px::paths::data_dir().join("icons")
+    hikari_px::paths::data_dir().join("icons")
 }
 
 /// собрать тему в фоне: по готовности в канал — удалось ли и текст ошибки
@@ -51,7 +51,7 @@ pub fn build(w: Want, src_theme: String, names: Vec<String>) -> mpsc::Receiver<R
 }
 
 /// предумноженный ARGB → PNG
-fn save_png(img: &yami_px::gfx::Img, path: &Path) -> std::io::Result<()> {
+fn save_png(img: &hikari_px::gfx::Img, path: &Path) -> std::io::Result<()> {
     let mut buf = image::RgbaImage::new(img.w as u32, img.h as u32);
     for (i, p) in img.px.iter().enumerate() {
         let a = p >> 24;
@@ -72,7 +72,7 @@ fn save_png(img: &yami_px::gfx::Img, path: &Path) -> std::io::Result<()> {
 
 fn run(w: &Want, src_theme: &str, names: &[String]) -> Result<(), String> {
     let style = Style::from_id(&w.style);
-    let mut ic = yami_px::icons::Icons::new(src_theme);
+    let mut ic = hikari_px::icons::Icons::new(src_theme);
     let root = icons_dir();
     let tmp = root.join(format!(".{THEME}.new"));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -88,12 +88,12 @@ fn run(w: &Want, src_theme: &str, names: &[String]) -> Result<(), String> {
         let Some(p) = ic.find(name, 256) else {
             continue;
         };
-        let Some(raw) = yami_px::icons::load_file(&p, 256) else {
+        let Some(raw) = hikari_px::icons::load_file(&p, 256) else {
             continue;
         };
         let sym = if style.glyph() {
             ic.find(&format!("{name}-symbolic"), 256)
-                .and_then(|p| yami_px::icons::symbolic(&p, 256))
+                .and_then(|p| hikari_px::icons::symbolic(&p, 256))
         } else {
             None
         };
@@ -109,7 +109,7 @@ fn run(w: &Want, src_theme: &str, names: &[String]) -> Result<(), String> {
     }
     let dirs: Vec<String> = SIZES.iter().map(|s| format!("{s}x{s}/apps")).collect();
     let mut index = format!(
-        "[Icon Theme]\nName=yami icons\nComment=Значки программ в стиле hikari\nInherits={src_theme},hicolor\nDirectories={}\n",
+        "[Icon Theme]\nName=hikari icons\nComment=Значки программ в стиле hikari\nInherits={src_theme},hicolor\nDirectories={}\n",
         dirs.join(",")
     );
     for s in SIZES {
@@ -165,7 +165,7 @@ fn ini_set(path: &Path, section: &str, key: &str, val: &str, create: bool) {
 /// сделать тему значков системной: GTK 3/4 (settings.ini), gsettings (GNOME-программы и
 /// перечитывание у запущенных), KDE и qt5ct/qt6ct — где уже настроены
 pub fn set_system_theme(theme: &str) {
-    let cfg = yami_px::paths::config_dir();
+    let cfg = hikari_px::paths::config_dir();
     for v in ["gtk-3.0", "gtk-4.0"] {
         ini_set(
             &cfg.join(v).join("settings.ini"),
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn ini_set_replaces_or_appends() {
-        let d = std::env::temp_dir().join(format!("yami-ini-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("hikari-ini-{}", std::process::id()));
         let f = d.join("settings.ini");
         ini_set(&f, "Settings", "gtk-icon-theme-name", "a", true);
         ini_set(&f, "Settings", "gtk-theme-name", "x", true);
@@ -211,12 +211,12 @@ mod tests {
 
     #[test]
     fn png_round_trip_keeps_alpha() {
-        let img = yami_px::gfx::Img {
+        let img = hikari_px::gfx::Img {
             w: 2,
             h: 1,
             px: vec![0x80400000, 0],
         };
-        let f = std::env::temp_dir().join(format!("yami-png-{}.png", std::process::id()));
+        let f = std::env::temp_dir().join(format!("hikari-png-{}.png", std::process::id()));
         save_png(&img, &f).unwrap();
         let back = image::open(&f).unwrap().to_rgba8();
         assert_eq!(back.get_pixel(0, 0).0, [128, 0, 0, 128]);

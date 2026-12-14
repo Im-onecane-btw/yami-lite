@@ -243,7 +243,7 @@ pub fn fmt(s: u32) -> String {
 }
 
 fn path() -> std::path::PathBuf {
-    yami_px::paths::state_dir().join("timers.json")
+    hikari_px::paths::state_dir().join("timers.json")
 }
 
 pub fn load() -> HashMap<u32, Timer> {
@@ -255,12 +255,12 @@ pub fn load() -> HashMap<u32, Timer> {
 
 fn save(t: &HashMap<u32, Timer>) {
     if let Ok(s) = serde_json::to_string(t) {
-        let _ = yami_px::paths::write_atomic(&path(), &s);
+        let _ = hikari_px::paths::write_atomic(&path(), &s);
     }
 }
 
 fn now() -> u64 {
-    yami_px::time::unix_now()
+    hikari_px::time::unix_now()
 }
 
 /// размер: квадрат

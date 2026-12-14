@@ -624,7 +624,7 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
             ix += 34;
         }
     }
-    // где действует стиль: шелл и вся система (тема yami-icons)
+    // где действует стиль: шелл и вся система (тема hikari-icons)
     let hint = if st.icons_job.is_some() {
         "собираю тему значков для системы…"
     } else if s.icon_style == "orig" {
@@ -636,7 +636,7 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
         y += 30;
         let dim = ui.t.text_dim;
         ui.text(
-            yami_px::font::px(12),
+            hikari_px::font::px(12),
             b.x,
             y,
             "пиксельные значки главнее стиля — выключите их, чтобы увидеть плитки",
@@ -645,7 +645,7 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     } else if !hint.is_empty() {
         y += 30;
         let dim = ui.t.text_dim;
-        ui.text(yami_px::font::px(12), b.x, y, hint, dim);
+        ui.text(hikari_px::font::px(12), b.x, y, hint, dim);
     }
     y += 36;
     // курсор: тема и размер на всю систему (niri, GTK, X11, Flatpak — cursor.rs)

@@ -98,7 +98,7 @@ impl App {
             SKind::Tip,
             &out,
             Layer::Overlay,
-            "yami-tip",
+            "hikari-tip",
             anchor,
             (w, h),
             margin,

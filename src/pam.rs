@@ -1,5 +1,5 @@
 // Проверка пароля через PAM напрямую (libpam), без лишних crate'ов и bindgen. Свой файл
-// сервиса лежит в ~/.local/state/yami/pam: только pam_unix, без журналов входа (faillock не
+// сервиса лежит в ~/.local/state/hikari/pam: только pam_unix, без журналов входа (faillock не
 // запрёт учётку за опечатки). Пользователя не из /etc/passwd (LDAP, SSSD, systemd-homed)
 // pam_unix не знает: ему — системный сервис входа, как у swaylock.
 
@@ -71,7 +71,7 @@ extern "C" fn conv(
     PAM_SUCCESS
 }
 
-const SERVICE: &str = "# yami lock: password check only\nauth required pam_unix.so\n";
+const SERVICE: &str = "# hikari lock: password check only\nauth required pam_unix.so\n";
 
 /// пользователь записан в /etc/passwd: его пароль у pam_unix
 fn local_user(name: &[u8]) -> bool {
@@ -107,7 +107,7 @@ pub fn check(password: &str) -> bool {
     };
     if sys.is_none() {
         let _ = std::fs::create_dir_all(&dir);
-        let f = dir.join("yami-lock");
+        let f = dir.join("hikari-lock");
         if std::fs::read_to_string(&f)
             .map(|t| t != SERVICE)
             .unwrap_or(true)
@@ -116,7 +116,7 @@ pub fn check(password: &str) -> bool {
         }
     }
     let (Ok(svc), Ok(pass), Ok(cdir)) = (
-        CString::new(sys.unwrap_or("yami-lock")),
+        CString::new(sys.unwrap_or("hikari-lock")),
         CString::new(password),
         CString::new(dir.to_string_lossy().as_bytes()),
     ) else {

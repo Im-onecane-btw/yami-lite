@@ -96,7 +96,7 @@ pub struct Prepared {
 }
 
 pub fn dir() -> PathBuf {
-    yami_px::paths::data_dir().join("hikari/clipboard")
+    hikari_px::paths::data_dir().join("hikari/clipboard")
 }
 
 pub fn blobs_dir(dir: &Path) -> PathBuf {
@@ -112,9 +112,9 @@ pub fn now() -> i64 {
 
 /// 128 бит из двух FNV с разной затравкой: для дедупликации хватает, криптостойкость не нужна
 fn hash(kind: &str, content: &[u8]) -> String {
-    let a = yami_px::fnv(yami_px::fnv(yami_px::FNV0, kind.as_bytes()), content);
-    let b = yami_px::fnv(
-        yami_px::fnv(0x6c62_272e_07bb_0142, kind.as_bytes()),
+    let a = hikari_px::fnv(hikari_px::fnv(hikari_px::FNV0, kind.as_bytes()), content);
+    let b = hikari_px::fnv(
+        hikari_px::fnv(0x6c62_272e_07bb_0142, kind.as_bytes()),
         content,
     );
     format!("{a:016x}{b:016x}")
@@ -271,7 +271,7 @@ impl Store {
 
     pub fn save(&self) {
         let ix = serde_json::json!({ "next": self.next, "items": self.items });
-        if let Err(e) = yami_px::paths::write_atomic(&self.dir.join("index.json"), &ix.to_string())
+        if let Err(e) = hikari_px::paths::write_atomic(&self.dir.join("index.json"), &ix.to_string())
         {
             eprintln!("clipboard: saving history: {e}");
         }
@@ -432,7 +432,7 @@ impl Store {
 
     /// история Vortex через sqlite3 -json (своего SQLite в шелле нет); сколько перенесено
     fn import_vortex(&mut self) -> Option<usize> {
-        let src = yami_px::paths::data_dir().join("vortex");
+        let src = hikari_px::paths::data_dir().join("vortex");
         let db = src.join("history.db");
         if !db.exists() {
             return None;
@@ -529,7 +529,7 @@ impl Store {
 
 /// картинку не в PNG — в PNG (для программ, что берут только его)
 fn to_png(data: &[u8]) -> Option<Vec<u8>> {
-    let img = yami_px::icons::decode(data, 512 << 20)?;
+    let img = hikari_px::icons::decode(data, 512 << 20)?;
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(out.into_inner())
@@ -544,7 +544,7 @@ pub fn file_paths(e: &Entry) -> Vec<String> {
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .map(|u| {
-            yami_px::icons::uri_path(u)
+            hikari_px::icons::uri_path(u)
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| u.to_string())
         })
@@ -946,7 +946,7 @@ mod tests {
     fn tmp() -> PathBuf {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let d = std::env::temp_dir().join(format!("yami-clip-test-{}-{n}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("hikari-clip-test-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }

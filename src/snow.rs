@@ -104,7 +104,7 @@ pub fn kind(st: &State) -> Option<(Kind, bool)> {
         "storm" => Some((Kind::Rain, true)),
         "leaves" => Some((Kind::Leaves, false)),
         "sakura" => Some((Kind::Sakura, false)),
-        "season" => match yami_px::time::local_now().mon {
+        "season" => match hikari_px::time::local_now().mon {
             12 | 1 | 2 => Some((Kind::Snow, false)),
             3..=5 => Some((Kind::Sakura, false)),
             9..=11 => Some((Kind::Leaves, false)),
@@ -598,10 +598,10 @@ impl App {
                 Layer::Background
             };
             // во весь экран (-1): координаты — экранные, как у стола и виджетов
-            // под значками — в фон обзора вместе с обоями (yami-wall): в обзоре осадки одни на все
+            // под значками — в фон обзора вместе с обоями (hikari-wall): в обзоре осадки одни на все
             // столы, а не своя копия на каждом
             let ns = if over {
-                "yami-snow"
+                "hikari-snow"
             } else {
                 crate::atmo::WALL_NS
             };

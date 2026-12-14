@@ -481,7 +481,7 @@ impl App {
 /// отпечаток кадра: размер и пиксели (FNV по 64-битным словам — на бар ~30 мкс)
 fn frame_hash(px: &[u32], dims: [i32; 4]) -> u64 {
     // FNV-1a по 8-байтным словам, а не по байтам: кадр — сотни килобайт, умножений в 8 раз меньше
-    let mut h = yami_px::FNV0;
+    let mut h = hikari_px::FNV0;
     let mut eat = |v: u64| h = (h ^ v).wrapping_mul(0x0000_0100_0000_01b3);
     for d in dims {
         eat(d as u32 as u64);

@@ -1446,7 +1446,7 @@ impl App {
             SKind::Bar,
             out,
             self.bar_layer(),
-            "yami-bar",
+            "hikari-bar",
             p.anchor,
             p.size,
             p.margin,

@@ -205,7 +205,7 @@ fn timer_face(t: &crate::timer::Timer, now: u64) -> (f32, String) {
 /// колесо и подпись модуля
 pub fn face(st: &State) -> (Face, String) {
     let items = active(st);
-    let now = yami_px::time::unix_now();
+    let now = hikari_px::time::unix_now();
     match items.len() {
         0 => match st.jobs.flash {
             Some((ok, at)) if at.elapsed().as_millis() < FIN_MS => {
@@ -603,7 +603,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
         );
         return;
     }
-    let now = yami_px::time::unix_now();
+    let now = hikari_px::time::unix_now();
     let ms = st.started.elapsed().as_millis();
     let col = color(ui, &st.set);
     let sector = st.set.jobs_pct != "dots";
@@ -1078,7 +1078,7 @@ impl Scan {
             .ok()
             .and_then(|s| s.split_whitespace().next()?.parse::<f64>().ok())
             .unwrap_or(0.0);
-        let now = yami_px::time::unix_now();
+        let now = hikari_px::time::unix_now();
         let mut all: HashMap<u32, P> = HashMap::new();
         let Ok(rd) = std::fs::read_dir("/proc") else {
             return vec![];
@@ -1247,12 +1247,12 @@ impl Scan {
 
     /// недокачанные файлы в папке загрузок: имя, размер, скорость
     fn downloads(&mut self) -> Vec<Job> {
-        let dir = yami_px::paths::xdg_dir("DOWNLOAD")
-            .unwrap_or_else(|| yami_px::paths::home().join("Downloads"));
+        let dir = hikari_px::paths::xdg_dir("DOWNLOAD")
+            .unwrap_or_else(|| hikari_px::paths::home().join("Downloads"));
         let mut out = vec![];
         let mut seen = HashSet::new();
         let now = Instant::now();
-        let unix = yami_px::time::unix_now();
+        let unix = hikari_px::time::unix_now();
         for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             let Some(stem) = [".crdownload", ".part", ".download", ".!qB"]
@@ -1424,7 +1424,7 @@ impl App {
         if stopped {
             self.st.jobs.stopped.insert(j.key.clone());
         }
-        let secs = yami_px::time::unix_now().saturating_sub(j.start);
+        let secs = hikari_px::time::unix_now().saturating_sub(j.start);
         let win = window(&self.st, &j);
         self.st.jobs.flash = Some((ok, Instant::now()));
         if self.st.set.jobs_notify {
@@ -1436,7 +1436,7 @@ impl App {
                 crate::tf!("{} — не вышло", "{} — failed", j.name)
             };
             let body = match (&j.file, ok) {
-                (Some(f), true) => yami_px::paths::pretty(f),
+                (Some(f), true) => hikari_px::paths::pretty(f),
                 _ => crate::tf!("за {}", "took {}", crate::timer::fmt(secs as u32)),
             };
             let mut actions = vec![];

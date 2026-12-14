@@ -342,11 +342,11 @@ pub fn target(s: &Settings) -> (PathBuf, String) {
     } else {
         s.shot_path.as_str()
     };
-    let full = yami_px::paths::expand(&strftime(tpl));
+    let full = hikari_px::paths::expand(&strftime(tpl));
     let dir = full
         .parent()
         .map(|d| d.to_path_buf())
-        .unwrap_or_else(yami_px::paths::pictures);
+        .unwrap_or_else(hikari_px::paths::pictures);
     let name = full
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -372,7 +372,7 @@ pub fn import_ysnap(s: &mut Settings) -> bool {
         return false;
     }
     s.shot_imported = true;
-    let Some(v) = std::fs::read_to_string(yami_px::paths::config_dir().join("ysnap.json"))
+    let Some(v) = std::fs::read_to_string(hikari_px::paths::config_dir().join("ysnap.json"))
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
     else {
@@ -610,7 +610,7 @@ impl App {
                 SKind::Snap,
                 &o,
                 Layer::Overlay,
-                "yami-screenshot",
+                "hikari-screenshot",
                 Anchor::all(),
                 (0, 0),
                 (0, 0, 0, 0),
@@ -1326,7 +1326,7 @@ impl App {
                 return;
             }
             // снимок экрана — только в свой каталог 0700, не в общий /tmp
-            let Ok(dir) = yami_px::paths::private_tmp("yami-read") else {
+            let Ok(dir) = hikari_px::paths::private_tmp("hikari-read") else {
                 let _ = tx.send(Msg::SnapText(qr, None));
                 return;
             };
@@ -1467,7 +1467,7 @@ impl App {
         };
         let body = path
             .as_deref()
-            .map(yami_px::paths::pretty)
+            .map(hikari_px::paths::pretty)
             .unwrap_or_default();
         let id = 9_500_000 + (self.st.started.elapsed().as_millis() % 400_000) as u32;
         let actions = if path.is_some() {
@@ -1489,7 +1489,7 @@ impl App {
         }
         let n = crate::dbus::Incoming {
             id,
-            app: "yami-screenshot".into(),
+            app: "hikari-screenshot".into(),
             icon: String::new(),
             summary: summary.into(),
             body,
@@ -1603,7 +1603,7 @@ pub fn tab(ui: &mut crate::ui::Ui, st: &crate::app::State, b: R) {
         &crate::tf!(
             "следующий снимок: {}",
             "next shot: {}",
-            yami_px::paths::pretty(&dir.join(name))
+            hikari_px::paths::pretty(&dir.join(name))
         ),
         t.text_faint,
     );

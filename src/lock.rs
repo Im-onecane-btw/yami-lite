@@ -1,4 +1,4 @@
-// Экран блокировки (ext-session-lock): лицо экрана входа (yami_px::face: обои под вуалью, часы,
+// Экран блокировки (ext-session-lock): лицо экрана входа (hikari_px::face: обои под вуалью, часы,
 // дата), поле пароля. Ошибка — поле вздрагивает ступенями. Остальные
 // мониторы — только часы.
 
@@ -18,9 +18,9 @@ use wayland_client::protocol::wl_shm;
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let t = ui.t;
-    // то же лицо, что у экрана входа (yami-greet): обои под вуалью, часы, дата
-    yami_px::face::backdrop(ui, st.wall.as_deref(), w, h);
-    let dy = yami_px::face::clock(ui, w, h) - 30;
+    // то же лицо, что у экрана входа (hikari-greet): обои под вуалью, часы, дата
+    hikari_px::face::backdrop(ui, st.wall.as_deref(), w, h);
+    let dy = hikari_px::face::clock(ui, w, h) - 30;
     if !main {
         return;
     }
@@ -227,7 +227,7 @@ impl App {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
                     let ok = crate::pam::check(&pass);
-                    yami_px::ui::wipe(&mut pass);
+                    hikari_px::ui::wipe(&mut pass);
                     let _ = tx.send(crate::app::Msg::Pam(ok));
                 });
             }

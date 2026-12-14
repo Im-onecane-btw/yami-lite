@@ -76,7 +76,7 @@ fn parse_clip(data: &str, gnome: bool) -> (Vec<PathBuf>, bool) {
             if l.starts_with('/') {
                 Some(PathBuf::from(l))
             } else {
-                yami_px::icons::uri_path(l)
+                hikari_px::icons::uri_path(l)
             }
         })
         .collect();
@@ -516,7 +516,7 @@ impl DataSourceHandler for App {
     ) {
         let uri = |ps: &[PathBuf]| {
             ps.iter()
-                .map(|p| yami_px::icons::file_uri(p))
+                .map(|p| hikari_px::icons::file_uri(p))
                 .collect::<Vec<_>>()
         };
         let data: Option<String> = if self.dnd.src.as_ref().is_some_and(|s| s.inner() == src) {
