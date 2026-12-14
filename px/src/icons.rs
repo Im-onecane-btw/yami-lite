@@ -13,7 +13,10 @@ struct ThemeDir {
     theme: u16,
 }
 
+// Трей может выдавать новый путь для каждого обновления индикатора.
+const MAX_FILE_ICONS: usize = 256;
 struct FileIcon {
+    used: std::time::Instant,
     modified: std::time::SystemTime,
     image: Option<std::rc::Rc<Img>>,
 }
@@ -297,13 +300,27 @@ impl Icons {
         // Обновляем запись по месту: мигающий значок трея может менять
         // файл каждую секунду. Не хранить отдельную картинку на каждый mtime.
         let key = (p.to_path_buf(), size);
-        if let Some(i) = self.files.get(&key).filter(|i| i.modified == at) {
-            return i.image.clone();
+        let used = std::time::Instant::now();
+        if let Some(i) = self.files.get_mut(&key) {
+            if i.modified == at {
+                i.used = used;
+                return i.image.clone();
+            }
+        } else if self.files.len() >= MAX_FILE_ICONS {
+            if let Some(oldest) = self
+                .files
+                .iter()
+                .min_by_key(|(_, i)| i.used)
+                .map(|(k, _)| k.clone())
+            {
+                self.files.remove(&oldest);
+            }
         }
         let image = load_file(p, size).map(std::rc::Rc::new);
         self.files.insert(
             key,
             FileIcon {
+                used,
                 modified: at,
                 image: image.clone(),
             },
@@ -1266,6 +1283,20 @@ mod tests {
         assert!(!std::rc::Rc::ptr_eq(&first, &next));
         assert!(std::rc::Rc::ptr_eq(&next, &icons.file(path, 16).unwrap()));
         assert_eq!(icons.files.len(), 1);
+        // Старые пути сменяющегося значка, даже если сам файл уже удалён.
+        for i in 1..super::MAX_FILE_ICONS {
+            icons.files.insert(
+                (i.to_string().into(), 16),
+                super::FileIcon {
+                    used: std::time::Instant::now(),
+                    modified: std::time::UNIX_EPOCH,
+                    image: None,
+                },
+            );
+        }
+        icons.file(path, 24).unwrap();
+        assert_eq!(icons.files.len(), super::MAX_FILE_ICONS);
+        assert!(!icons.files.contains_key(&key));
         icons.drop_cache();
         assert!(icons.files.is_empty());
     }
