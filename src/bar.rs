@@ -667,7 +667,12 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
             if st.set.bat_hide_full && bat.plugged && !bat.charging {
                 return 0;
             }
-            let txt = format!("{}%", bat.pct);
+            // время до разряда или до полного заряда, кратко: 4ч42м, 35м
+            let txt = match bat.mins.filter(|_| st.set.bat_time) {
+                Some(m) if m >= 60 => crate::tf!("{}ч{}м", "{}h{}m", m / 60, m % 60),
+                Some(m) => crate::tf!("{}м", "{}m", m),
+                None => format!("{}%", bat.pct),
+            };
             let bw = if bat.charging { 16 } else { 0 };
             let w = bw + 22 + 6 + ui.w(PX, &txt);
             if measure {

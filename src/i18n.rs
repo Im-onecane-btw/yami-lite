@@ -46,6 +46,7 @@ fn table() -> &'static HashMap<&'static str, &'static str> {
 const PAIRS: &[(&str, &str)] = &[
     ("панели", "panels"),
     ("язык", "language"),
+    ("время вместо процентов", "time instead of percent"),
     ("сейчас", "now"),
     ("инструменты", "tools"),
     ("тема и цвет", "theme & color"),

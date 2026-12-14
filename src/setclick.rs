@@ -112,6 +112,7 @@ impl App {
                     "clock_seconds" => s.clock_seconds = !s.clock_seconds,
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
+                    "bat_time" => s.bat_time = !s.bat_time,
                     "jobs_notify" => s.jobs_notify = !s.jobs_notify,
                     "jobs_pkg" => s.jobs_pkg = !s.jobs_pkg,
                     "jobs_build" => s.jobs_build = !s.jobs_build,

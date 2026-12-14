@@ -479,13 +479,16 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
             };
             opt(ui, &mut y, "эквалайзер", eq, Act::Drop("media_viz"));
         }
-        "bat" => tog(
-            ui,
-            &mut y,
-            "прятать полную батарею",
-            s.bat_hide_full,
-            "bat_hide_full",
-        ),
+        "bat" => {
+            tog(
+                ui,
+                &mut y,
+                "прятать полную батарею",
+                s.bat_hide_full,
+                "bat_hide_full",
+            );
+            tog(ui, &mut y, "время вместо процентов", s.bat_time, "bat_time");
+        }
         "tasks" => {
             num(ui, &mut y, "ширина кнопки", "task_width");
             num(ui, &mut y, "зазор между окнами", "bar_task_gap");

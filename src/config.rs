@@ -270,6 +270,8 @@ pub struct Settings {
     pub tray_pinned: Vec<String>,
     /// модуль bat прячется от сети без зарядки: полная или держит порог заряда (#21)
     pub bat_hide_full: bool,
+    /// модуль bat показывает оставшееся время (1ч20м) вместо процентов, когда оно известно
+    pub bat_time: bool,
     /// чужие программы в цветах палитры (recolor::APPS; настройки → цвет → программы); по умолчанию
     /// ни одной: выключенную шелл не трогает
     pub theme_apps: Vec<String>,
@@ -722,6 +724,7 @@ impl Default for Settings {
             tray_pixel: false,
             tray_pinned: vec![],
             bat_hide_full: false,
+            bat_time: false,
             theme_apps: vec![],
             clock_seconds: false,
             clock_date: true,
