@@ -9,6 +9,13 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.2.2 — 2026-12-14
+
+### Новое имя · New name
+- ru: Старое имя yami убрано отовсюду: тема значков теперь hikari-icons, слои шелла — hikari-* (поправьте layer-rule в конфиге niri) | en: The old yami name is gone everywhere: the icon theme is now hikari-icons, shell layers are hikari-* (update layer-rule in your niri config)
+- ru: Остатки старых программ yami (значки yami-files, yami-play, yami-view и их закрепы в доке) убираются сами | en: Leftovers of the old yami apps (yami-files, yami-play, yami-view icons and their dock pins) are removed by themselves
+- ru: Обновление прямо со старых версий yami-lite доходит до Hikari | en: Updating straight from old yami-lite versions lands on Hikari
+
 ## 1.2.1 — 2026-12-14
 
 ### Обновление · Update

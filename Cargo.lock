@@ -524,12 +524,14 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hikari"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "async-channel",
  "blocking",
  "calloop",
  "calloop-wayland-source",
+ "hikari-launch",
+ "hikari-px",
  "image",
  "libc",
  "nucleo-matcher",
@@ -542,9 +544,30 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
- "yami-launch",
- "yami-px",
  "zbus",
+]
+
+[[package]]
+name = "hikari-launch"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "log",
+ "nucleo-matcher",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hikari-px"
+version = "2.7.0"
+dependencies = [
+ "ab_glyph",
+ "image",
+ "libc",
+ "resvg",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1608,29 +1631,6 @@ name = "xmlwriter"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
-
-[[package]]
-name = "yami-launch"
-version = "0.1.0"
-dependencies = [
- "libc",
- "log",
- "nucleo-matcher",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "yami-px"
-version = "2.7.0"
-dependencies = [
- "ab_glyph",
- "image",
- "libc",
- "resvg",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "zbus"

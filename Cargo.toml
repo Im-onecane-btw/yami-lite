@@ -1,8 +1,8 @@
 [package]
 name = "hikari"
-version = "1.2.1"
+version = "1.2.2"
 edition = "2021"
-description = "A personal, single-binary cut of the yami pixel shell for niri"
+description = "A personal, single-binary cut of the hikari pixel shell for niri"
 keywords = ["wayland", "niri", "shell", "layer-shell", "desktop"]
 categories = ["gui"]
 license = "MIT"
@@ -12,8 +12,8 @@ name = "hikari"
 path = "src/main.rs"
 
 [dependencies]
-yami-px = { path = "px" }
-yami-launch = { path = "launch" }
+hikari-px = { path = "px" }
+hikari-launch = { path = "launch" }
 smithay-client-toolkit = "0.20"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
@@ -81,7 +81,7 @@ incremental = true
 opt-level = 2
 debug = false
 
-# холст, значки и сглаживание (yami-px) — горячий путь каждого кадра: и в быстрой сборке
+# холст, значки и сглаживание (hikari-px) — горячий путь каждого кадра: и в быстрой сборке
 # с оптимизацией, иначе анимации в ./nest.sh идут рывками (3–4 мс на кадр дока вместо долей)
-[profile.dev.package.yami-px]
+[profile.dev.package.hikari-px]
 opt-level = 3
