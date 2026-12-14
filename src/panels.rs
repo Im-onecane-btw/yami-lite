@@ -173,6 +173,7 @@ impl App {
 
     // ── всплывашки бара ─────────────────────────────────────────────────────
     pub fn open_popup(&mut self, kind: &'static str, out: &str, ax: i32) {
+        self.st.ctl_out = false;
         // островок ещё сворачивается — довернуть сразу: щелчок по нему раскроет заново
         if self.st.island.closing.is_some() {
             self.close_popup_now();

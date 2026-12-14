@@ -87,6 +87,9 @@ impl App {
             Act::DropClose | Act::DropScroll => return self.drop_close(),
             _ => {}
         }
+        if self.plug_click(&a, button) {
+            return;
+        }
         if self.settings_click(&a) || self.island_click(&a) || self.wh_click(&a) {
             return;
         }
@@ -348,8 +351,13 @@ impl App {
             Act::MicMute => audio::toggle_mic(),
             Act::AppMute(i) => audio::mute_stream(i),
             Act::Sink(name) => audio::set_sink(&name),
+            Act::SinkPort(sink, port) => audio::set_port(&sink, &port),
+            Act::CtlOut(on) => {
+                self.st.ctl_out = on;
+                self.dirty(&SKind::Popup);
+            }
             Act::Source(name) => audio::set_source(&name),
-            Act::MediaPlay => self.media_ctl("play-pause"),
+            Act::MediaPlay | Act::Vinyl => self.media_ctl("play-pause"),
             // сразу на экране и в списке плееров (из него собирается показанный), плеер подтвердит
             // своей строкой
             Act::MediaRepeat => {
@@ -388,7 +396,7 @@ impl App {
             }
             Act::BtManager => {
                 self.close_popup();
-                App::open_tool(&["blueman-manager", "overskride"], &["bluetoothctl"]);
+                self.open_settings_tab("bt");
             }
             Act::BtPower(on) => net::bt_power(&self.st.bt.adapter.clone(), on, self.tx.clone()),
             Act::BtDev(path) => {
@@ -429,6 +437,8 @@ impl App {
                 self.st.bt_open.clear();
                 net::bt_remove(&self.st.bt.adapter.clone(), d, self.tx.clone());
             }
+            Act::BakRestore(n) => self.bak_restore(&n),
+            Act::BakDel(n) => self.bak_del(&n),
             Act::BtScan => net::bt_scan(&self.st.bt.adapter.clone(), self.tx.clone()),
             Act::Dnd => {
                 self.st.set.dnd = !self.st.set.dnd;
@@ -566,6 +576,10 @@ impl App {
             }
             Act::DockItem(i) => self.dock_wheel(i, up),
             Act::TimerWheel(id) => self.timer_wheel(id, up),
+            Act::Vinyl => self.vinyl_wheel(up),
+            Act::PlugBar(_) => {
+                self.plug_wheel(&a, up);
+            }
             Act::WatchTime => self.timer_wheel(crate::timer::TAB, up),
             Act::CalcList | Act::CalcHist(_) => self.calc_scroll(up),
             Act::LaunchList | Act::LaunchRow(_) => self.launcher_scroll(up),

@@ -453,6 +453,9 @@ pub(crate) fn workspace_dots(
 pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) -> i32 {
     let t = ui.t;
     let cy = (H - 1) / 2;
+    if m.starts_with("plugin:") {
+        return crate::plugins::bar_module(ui, st, m, x, H, measure);
+    }
     match m {
         // своя команда лаунчера (launcherCmd): не задана — модуля нет
         "launcher" => {

@@ -171,7 +171,12 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     /// списка, не перехватывает щелчки шапки
     pub fn zone(&mut self, r: R, act: A, cur: Cur) {
         self.cv.reach = self.cv.reach.max(r.y + r.h);
-        let r = R::new(r.x + self.cv.ox, r.y + self.cv.oy, r.w, r.h).inter(&self.cv.clip_rect());
+        let r = R::new(r.x + self.cv.ox, r.y + self.cv.oy, r.w, r.h);
+        let r = if self.cv.probe {
+            r
+        } else {
+            r.inter(&self.cv.clip_rect())
+        };
         if r.w > 0 && r.h > 0 {
             self.zones.push(Zone { r, act, cur });
         }

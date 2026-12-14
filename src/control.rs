@@ -119,7 +119,7 @@ fn uptime() -> String {
 }
 
 /// вертикальный ползунок: клетки снизу вверх, значок и процент под ними
-fn vslider(ui: &mut Ui, r: R, icon: &str, v: f32, off: bool, act: Act) {
+fn vslider(ui: &mut Ui, r: R, icon: &str, v: f32, off: bool, act: Act, foot: Option<Act>) {
     let t = ui.t;
     let hov = ui.hover(r);
     ui.cv.pxbox(
@@ -168,6 +168,14 @@ fn vslider(ui: &mut Ui, r: R, icon: &str, v: f32, off: bool, act: Act) {
         act,
         Cur::Pointer,
     );
+    // значок с процентом под клетками — своё действие (у громкости: следующий выход)
+    if let Some(f) = foot {
+        ui.zone(
+            R::new(r.x, track.bottom() + 2, r.w, r.bottom() - track.bottom() - 2),
+            f,
+            Cur::Pointer,
+        );
+    }
 }
 
 /// значок и подпись плитки: у темы — по тому, какая сейчас
@@ -277,6 +285,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
         a.volume as f32,
         a.muted,
         Act::CtlVol,
+        Some(Act::CtlOut(!st.ctl_out)),
     );
     match st.leds.bright {
         Some(v) => vslider(
@@ -286,6 +295,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
             v,
             false,
             Act::CtlBright,
+            None,
         ),
         None => vslider(
             ui,
@@ -294,6 +304,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
             0.0,
             true,
             Act::Block,
+            None,
         ),
     }
     // плитки — квадраты по центру полосы, одни значки
@@ -340,6 +351,111 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
         );
         ui.zone(rr, Act::CtlTile(k.clone()), Cur::Pointer);
     }
+    if st.ctl_out {
+        out_cards(ui, st, b, R::new(sx, b.y, sw, top_h));
+    }
+}
+
+/// карточки поверх панели у ползунка громкости: внизу «выход» (устройства, разъёмы карты), над
+/// ней «микрофон». Щелчок мимо — закрыть; сама панель остаётся
+fn out_cards(ui: &mut Ui, st: &State, b: R, vol: R) {
+    let t = ui.t;
+    let a = &st.audio;
+    // мимо карточек — закрыть их (зона под карточками: последние зоны важнее)
+    ui.zone(b, Act::CtlOut(false), Cur::Default);
+    let sink_rows: Vec<(String, String, Act)> = a
+        .sinks
+        .iter()
+        .map(|d| (d.name.clone(), crate::audio::label(&st.set, d), Act::Sink(d.name.clone())))
+        .collect();
+    let port_rows: Vec<(String, String, Act)> = a
+        .sinks
+        .iter()
+        .find(|s| s.name == a.sink)
+        .filter(|s| s.ports.len() > 1)
+        .map(|s| {
+            s.ports
+                .iter()
+                .map(|p| (p.name.clone(), p.desc.clone(), Act::SinkPort(s.name.clone(), p.name.clone())))
+                .collect()
+        })
+        .unwrap_or_default();
+    let cur_port = a
+        .sinks
+        .iter()
+        .find(|s| s.name == a.sink)
+        .map(|s| s.port.clone())
+        .unwrap_or_default();
+    let src_rows: Vec<(String, String, Act)> = a
+        .sources
+        .iter()
+        .map(|d| (d.name.clone(), crate::audio::label(&st.set, d), Act::Source(d.name.clone())))
+        .collect();
+    const ROW: i32 = 24;
+    let w = 230;
+    let x = vol.x - 8 - w;
+    let rows = |n: usize| n.min(4) as i32;
+    let out_n = rows(sink_rows.len()).max(1) + rows(port_rows.len());
+    let out_h = 34 + out_n * ROW + if port_rows.is_empty() { 0 } else { 8 } + 8;
+    let mic_h = 34 + rows(src_rows.len()).max(1) * ROW + 8;
+    // низ «выхода» — у значка громкости, «микрофон» — над ним
+    let out_r = R::new(x, (vol.bottom() - out_h).max(b.y + mic_h + 6), w, out_h);
+    let mic_r = R::new(x, out_r.y - 6 - mic_h, w, mic_h);
+    card(ui, mic_r, if a.mic_muted { "mute" } else { "mic" }, "микрофон", Some(Act::MicMute));
+    let mut y = mic_r.y + 34;
+    if src_rows.is_empty() {
+        ui.text_in(PX, R::new(mic_r.x + 10, y, w - 20, ROW), "нет микрофона", t.text_faint);
+    }
+    for r in src_rows.iter().take(4) {
+        pick_row(ui, R::new(mic_r.x + 4, y, w - 8, ROW - 2), &r.1, r.0 == a.source, r.2.clone());
+        y += ROW;
+    }
+    card(ui, out_r, if a.muted { "mute" } else { "speaker" }, "выход", Some(Act::VolMute));
+    let mut y = out_r.y + 34;
+    if sink_rows.is_empty() {
+        ui.text_in(PX, R::new(out_r.x + 10, y, w - 20, ROW), "нет выходов", t.text_faint);
+    }
+    for r in sink_rows.iter().take(4) {
+        pick_row(ui, R::new(out_r.x + 4, y, w - 8, ROW - 2), &r.1, r.0 == a.sink, r.2.clone());
+        y += ROW;
+    }
+    if !port_rows.is_empty() {
+        ui.cv.fill(R::new(out_r.x + 10, y + 3, w - 20, 1), t.border);
+        y += 8;
+        for r in port_rows.iter().take(4) {
+            pick_row(ui, R::new(out_r.x + 4, y, w - 8, ROW - 2), &r.1, r.0 == cur_port, r.2.clone());
+            y += ROW;
+        }
+    }
+}
+
+/// рамка карточки, заголовок со значком (щелчок по значку — выключить звук)
+fn card(ui: &mut Ui, r: R, icon: &str, title: &str, act: Option<Act>) {
+    let t = ui.t;
+    // непрозрачная: панель под ней не просвечивает
+    ui.cv.fill(r, t.bg.alpha(1.0));
+    ui.cv.pxbox(r, &BoxStyle::new(t.surface.alpha(1.0), t.red).bevel(true));
+    // карточка ловит щелчки — под ней панель не срабатывает
+    ui.zone(r, Act::Block, Cur::Default);
+    let ir = R::new(r.x + 6, r.y + 6, 24, 22);
+    let hov = ui.hover(ir);
+    ui.cv.icon(icon, ir.x + 5, ir.y + 4, 2, if hov { t.text_hi } else { t.red });
+    if let Some(a) = act {
+        ui.zone(ir, a, Cur::Pointer);
+    }
+    ui.text_in(PX, R::new(r.x + 34, r.y + 6, r.w - 40, 22), title, t.text);
+    ui.cv.fill(R::new(r.x + 6, r.y + 30, r.w - 12, 1), t.border);
+}
+
+fn pick_row(ui: &mut Ui, r: R, label: &str, on: bool, act: Act) {
+    let t = ui.t;
+    let hov = ui.hover(r);
+    if on || hov {
+        ui.cv.fill(r, if on { t.surface_hi } else { t.surface_hi.lerp(t.surface, 0.5) });
+    }
+    ui.cv.fill(R::new(r.x + 6, r.cy() - 3, 6, 6), if on { t.ember } else { t.border });
+    ui.text_in(PX, R::new(r.x + 20, r.y, r.w - 24, r.h), label, if on { t.text_hi } else { t.text });
+    ui.zone(r, act, Cur::Pointer);
 }
 
 impl App {

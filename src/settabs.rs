@@ -304,7 +304,8 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     // каталог: плитки со значком, щелчок — новый виджет на столе
     let cat: Vec<(&'static str, &'static str)> = KINDS
         .iter()
-        .filter(|k| k.0 != "wallclock")
+        // виджеты плагинов ставятся из вкладки «плагины»
+        .filter(|k| k.0 != "wallclock" && k.0 != "plugin")
         .copied()
         .collect();
     let n = cat.len() as i32;
@@ -1642,6 +1643,8 @@ fn kind_icon(kind: &str) -> &'static str {
         "graph" => "chart",
         "net" => "net",
         "media" => "music",
+        "vinyl" => "vinyl",
+        "plugin" => "grid",
         "cal" => "cal",
         "timer" => "timer",
         "notes" => "pen",

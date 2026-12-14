@@ -766,14 +766,7 @@ pub fn draw_tile(
     }
     let ty = iy + size + 4;
     if st.desk.rename.as_deref() == Some(&it.name) {
-        ui.field(
-            R::new(r.x - 2, ty - 4, r.w + 4, 28),
-            &st.desk.field,
-            "",
-            true,
-            false,
-            Act::Block,
-        );
+        rename_field(ui, R::new(r.x - 2, ty - 4, r.w + 4, 0), &st.desk.field);
         return;
     }
     let ls = label_lines(ui, it, r.w - 8, expanded, lines(st));
@@ -785,6 +778,44 @@ pub fn draw_tile(
             C::hex(0xffffff),
         );
     }
+}
+
+/// поле переименования: имя переносится по буквам на столько строк, сколько нужно
+fn rename_field(ui: &mut Ui, r: R, f: &Field) {
+    let t = ui.t;
+    let inner_w = r.w - 12;
+    // строки: (начало в символах, текст)
+    let mut rows: Vec<(usize, String)> = vec![(0, String::new())];
+    for (i, ch) in f.text.chars().enumerate() {
+        let last = rows.last_mut().expect("строка есть всегда");
+        let mut probe = last.1.clone();
+        probe.push(ch);
+        if !last.1.is_empty() && ui.f.width(PX, &probe) + 8 > inner_w {
+            rows.push((i, ch.to_string()));
+        } else {
+            last.1 = probe;
+        }
+    }
+    let lh = ui.f.line(PX);
+    let r = R::new(r.x, r.y, r.w, rows.len() as i32 * LINE + 10);
+    ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, t.red));
+    // строка курсора: последняя, что начинается не дальше него
+    let ci = rows.iter().rposition(|(s, _)| *s <= f.cur).unwrap_or(0);
+    for (k, (start, row)) in rows.iter().enumerate() {
+        let y = r.y + 5 + k as i32 * LINE + (LINE - lh) / 2;
+        let x = r.x + 6;
+        if f.all {
+            let w = ui.f.width(PX, row);
+            ui.cv.fill(R::new(x - 1, y - 1, w + 2, lh + 2), t.selection);
+        }
+        ui.cv.text(ui.f, PX, x, y, row, if f.all { t.text_hi } else { t.text });
+        if k == ci && ui.blink {
+            let before: String = row.chars().take(f.cur - start).collect();
+            let bx = x + ui.f.width(PX, &before);
+            ui.cv.fill(R::new(bx, y, 2, lh), t.ember);
+        }
+    }
+    ui.zone(r, Act::Block, Cur::Text);
 }
 
 // После последнего прозрачного кадра больше не запрашиваем перерисовку всего экрана.
@@ -1520,7 +1551,12 @@ impl App {
     fn desk_rename_start(&mut self, name: &str) {
         let d = &mut self.st.desk;
         d.field.set(name);
-        d.field.all = true;
+        // курсор — перед расширением: имя стирается сразу, «.webm» остаётся
+        if !d.dir.join(name).is_dir() {
+            if let Some(dot) = name.rfind('.').filter(|&b| b > 0) {
+                d.field.cur = name[..dot].chars().count();
+            }
+        }
         d.rename = Some(name.to_string());
         self.st.field_focus = Some("desk_name");
         self.dirty(&SKind::Desk);

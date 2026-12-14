@@ -18,6 +18,8 @@ pub const KINDS: &[(&str, &str)] = &[
     ("graph", "график"),
     ("net", "сеть"),
     ("media", "музыка"),
+    ("vinyl", "пластинка"),
+    ("plugin", "плагин"),
     ("cal", "календарь"),
     ("timer", "таймер"),
     ("notes", "заметки"),
@@ -529,6 +531,10 @@ pub fn size_of(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
     if w.kind == "media" && w.size == "sq" {
         return (280 + 4, 280 + 4);
     }
+    if w.kind == "vinyl" {
+        let (a, b) = crate::vinyl::size(w);
+        return (a + 4, b + 4);
+    }
     if w.kind == "timer" {
         let (a, b) = crate::timer::size(&w.size);
         return (a + 4, b + 4);
@@ -546,7 +552,7 @@ pub fn size_of(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
         "graph" | "net" => ((220, 96), (300, 124), (440, 180)),
         "media" => ((320, 112), (400, 136), (500, 170)),
         "cal" => ((236, 220), (280, 252), (350, 316)),
-        "script" => ((220, 64), (300, 110), (400, 160)),
+        "script" | "plugin" => ((220, 96), (300, 130), (400, 170)),
         _ => ((200, 100), (300, 140), (400, 200)),
     };
     let (w, h) = [a, b, c][k];
@@ -647,7 +653,7 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
                 show.push(tog("погода", "weather", w.weather));
             }
         }
-        "graph" | "net" | "media" => show.push(tog("подпись", "label", w.label)),
+        "graph" | "net" | "media" | "vinyl" => show.push(tog("подпись", "label", w.label)),
         _ => {}
     }
     if !show.is_empty() {
@@ -1068,6 +1074,14 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
                     true,
                 );
             }
+        }
+        "plugin" => {
+            panel(ui, w, r);
+            crate::plugins::widget(ui, st, &w.source, r, c, w.frame);
+        }
+        "vinyl" => {
+            panel(ui, w, r);
+            crate::vinyl::draw(ui, st, w, r, c);
         }
         "cal" => {
             panel(ui, w, r);

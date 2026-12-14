@@ -79,6 +79,7 @@ fn base_size(kind: &str, st: &State) -> (i32, i32) {
                 420,
                 44 + 56
                     + list(st.audio.sinks.len())
+                    + sink_ports(st).map_or(0, |s| list(s.ports.len()))
                     + 60
                     + list(st.audio.sources.len())
                     + if apps > 0 { 30 + apps * 46 } else { 0 }
@@ -486,6 +487,17 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
     );
     y += 50;
     y = devices(ui, st, b, y, "выход", &a.sinks, &a.sink, Act::Sink);
+    // разъём того же выхода: колонки сзади или наушники спереди
+    if let Some(s) = sink_ports(st) {
+        let rows: Vec<(&str, String)> = s
+            .ports
+            .iter()
+            .map(|p| (p.name.as_str(), p.desc.clone()))
+            .collect();
+        y = pick(ui, b, y, "разъём", &rows, &s.port, |p| {
+            Act::SinkPort(s.name.clone(), p)
+        });
+    }
     // микрофон
     ui.button(
         R::new(b.x, y + 18, 26, 22),
@@ -580,27 +592,54 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
     );
 }
 
-/// выбор устройства (выход или микрофон), когда их больше одного: не больше пяти строк
+/// выбор устройства (выход или микрофон), когда их больше одного
+#[allow(clippy::too_many_arguments)]
 fn devices(
     ui: &mut Ui,
     st: &State,
     b: R,
-    mut y: i32,
+    y: i32,
     title: &str,
     list: &[crate::audio::Dev],
     cur: &str,
     act: fn(String) -> Act,
 ) -> i32 {
-    if list.len() < 2 {
+    let rows: Vec<(&str, String)> = list
+        .iter()
+        .map(|d| (d.name.as_str(), crate::audio::label(&st.set, d)))
+        .collect();
+    pick(ui, b, y, title, &rows, cur, act)
+}
+
+/// выход по умолчанию, когда у него есть из чего выбрать разъём
+fn sink_ports(st: &State) -> Option<&crate::audio::Dev> {
+    st.audio
+        .sinks
+        .iter()
+        .find(|s| s.name == st.audio.sink)
+        .filter(|s| s.ports.len() > 1)
+}
+
+/// список «одно из» (имя, подпись), когда строк больше одной: не больше пяти
+fn pick(
+    ui: &mut Ui,
+    b: R,
+    mut y: i32,
+    title: &str,
+    rows: &[(&str, String)],
+    cur: &str,
+    act: impl Fn(String) -> Act,
+) -> i32 {
+    if rows.len() < 2 {
         return y;
     }
     let t = ui.t;
     ui.text_in(PX, R::new(b.x, y, b.w, 20), title, t.text_dim);
     y += 24;
-    for d in list.iter().take(5) {
-        let on = d.name == cur;
+    for (name, label) in rows.iter().take(5) {
+        let on = *name == cur;
         let r = R::new(b.x, y, b.w, 24);
-        ui.button(r, "", "", Tone::Ghost, on, true, act(d.name.clone()));
+        ui.button(r, "", "", Tone::Ghost, on, true, act(name.to_string()));
         ui.cv.fill(
             R::new(r.x + 8, r.cy() - 3, 6, 6),
             if on { t.ember } else { t.border },
@@ -608,7 +647,7 @@ fn devices(
         ui.text_in(
             PX,
             R::new(r.x + 22, r.y, r.w - 26, r.h),
-            &crate::audio::label(&st.set, d),
+            label,
             if on { t.text_hi } else { t.text },
         );
         y += 26;
@@ -1271,7 +1310,7 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
     y += 36;
     ui.button(
         R::new(b.x, b.bottom() - 28, b.w, 28),
-        "менеджер устройств",
+        "настройки bluetooth",
         "gear",
         Tone::Plain,
         false,

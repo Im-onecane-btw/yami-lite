@@ -19,7 +19,17 @@ impl App {
                 self.st.bar_ed.gear = None;
                 self.st.bar_ed.add = None;
                 self.tab_probe();
+                self.st.news_ask = None;
+                if *id == "news" {
+                    self.news_seen();
+                }
             }
+            Act::NewsLink(addr) => self.news_go(addr, false),
+            Act::NewsOld => self.st.news_old = !self.st.news_old,
+            Act::NewsAsk(yes) => match self.st.news_ask.take() {
+                Some(addr) if *yes => self.news_go(addr, true),
+                _ => {}
+            },
             Act::SWallPick(i) => self.wall_pick(*i),
             Act::SPreset(i) => {
                 s.palette = PRESETS[*i].id.into();
@@ -111,6 +121,7 @@ impl App {
                     "jobs_timers" => s.jobs_timers = !s.jobs_timers,
                     "clock_date" => s.clock_date = !s.clock_date,
                     "dnd" => s.dnd = !s.dnd,
+                    "backup_daily" => s.backup_daily = !s.backup_daily,
                     "cast_dnd" => s.cast_dnd = !s.cast_dnd,
                     "notif_hover_pause" => s.notif_hover_pause = !s.notif_hover_pause,
                     "notif_critical_stay" => s.notif_critical_stay = !s.notif_critical_stay,
@@ -178,6 +189,13 @@ impl App {
             }
             Act::SCycle(k) => match *k {
                 "clip_clear" => self.clip_clear_click(),
+                "bak_make" => self.bak_make(),
+                "bak_keep" => {
+                    let k = crate::backups::KEEP;
+                    let i = k.iter().position(|v| *v == self.st.set.backup_keep).map_or(0, |i| i + 1);
+                    self.st.set.backup_keep = k[i % k.len()];
+                    self.settings_changed();
+                }
                 "clip_private" => self.clip_private(None),
                 "osd_test" => {
                     // первое включённое: выключенные OSD не показываются и для пробы

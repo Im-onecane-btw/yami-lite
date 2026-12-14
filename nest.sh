@@ -17,7 +17,8 @@ set -eu
 cd "$(dirname "$0")"
 root="$PWD"
 nest="$root/target/nest"
-run="$nest/run"
+# вне $HOME: иначе порталы (doc, gvfs) вложенного сеанса монтируются сюда и лезут в файловый менеджер
+run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/yami-nest"
 bin="$root/target/debug/yami-lite"
 features="${FEATURES:-full}"
 # какой вложенный компоновщик: из WM или по тому, что уже поднято

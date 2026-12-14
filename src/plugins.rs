@@ -1,0 +1,1161 @@
+// Плагины: папки в ~/.config/yami-lite/plugins/<имя>/ с plugin.toml и любой программой. Шелл
+// запускает её и говорит с ней строками JSON: ей в stdin — события, от неё из stdout — что
+// показать. Папку смотрим раз в 2 с: положили — плагин запущен, убрали — остановлен, поправили
+// plugin.toml или программу — перезапущен. Упавший перезапускается, трижды за минуту — бросаем
+// и показываем его последнюю строку stderr во вкладке «плагины». Шелл от плагина не зависит:
+// пишем ему из своей нити, читаем из своей, ждать его никто не ждёт.
+//
+// plugin.toml:
+//   name = "Погода"            name_en = "Weather"
+//   description = "…"          description_en = "…"
+//   exec = "main.py"           # от папки плагина; не исполняемый — через python3 / sh / node
+//   events = ["track", "notify", "workspace"]
+//   [[bar]]      id = "temp"   name = "температура"      # модуль бара plugin:<папка>:<id>
+//   [[widget]]   id = "card"   name = "карточка"         # виджет стола
+//   [launcher]   prefix = "w " name = "погода"          # пусто — получает каждый запрос
+//   [[param]]    key = "city"  name = "город"  type = "text" | "bool" | "choice"
+//                default = "Moscow"  choices = ["a", "b"]
+//
+// Плагин → шелл (строка — один объект):
+//   {"bar":"temp","text":"−3°","icon":"snow","color":"accent|dim|warn|ok|#rrggbb"}
+//   {"widget":"card","title":"…","lines":["…"],"value":0.4}
+//   {"results":"запрос","items":[{"title":"…","sub":"…","copy":"…"|"open":"url"|"exec":["…"]|"id":"…"}]}
+//   {"notify":{"title":"…","body":"…"}}
+// Шелл → плагин:
+//   {"event":"start","lang":"ru","params":{…}}      {"event":"params","params":{…}}
+//   {"event":"click","bar":"temp","button":"left|right|middle"}   {"event":"scroll","bar":"temp","dir":"up|down"}
+//   {"event":"click","widget":"card","button":"left"}
+//   {"event":"query","text":"…"}      {"event":"pick","id":"…"}
+//   {"event":"track","title":"…","artist":"…","status":"Playing"}
+//   {"event":"notify","app":"…","summary":"…","body":"…"}
+//   {"event":"workspace","idx":2,"name":"…"}
+
+use crate::app::{App, Msg, SKind, State};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+/// падений за минуту, после которых плагин больше не поднимаем сами
+const MAX_FAILS: usize = 3;
+const SCAN: Duration = Duration::from_secs(2);
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Part {
+    pub id: String,
+    pub name: String,
+    pub name_en: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Launch {
+    pub prefix: String,
+    pub name: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Param {
+    pub key: String,
+    pub name: String,
+    pub name_en: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub default: Option<toml::Value>,
+    pub choices: Vec<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Manifest {
+    pub name: String,
+    pub name_en: String,
+    pub description: String,
+    pub description_en: String,
+    pub exec: String,
+    pub events: Vec<String>,
+    pub bar: Vec<Part>,
+    pub widget: Vec<Part>,
+    pub launcher: Option<Launch>,
+    pub param: Vec<Param>,
+}
+
+/// подпись на языке шелла: английской нет — русская
+pub fn lang<'a>(ru: &'a str, en: &'a str) -> &'a str {
+    if crate::i18n::en() && !en.is_empty() {
+        en
+    } else {
+        ru
+    }
+}
+
+impl Manifest {
+    pub fn title<'a>(&'a self, id: &'a str) -> &'a str {
+        let n = lang(&self.name, &self.name_en);
+        if n.is_empty() {
+            id
+        } else {
+            n
+        }
+    }
+}
+
+/// что плагин показал в бар или на виджет
+#[derive(Clone, Debug, Default)]
+pub struct Out {
+    pub text: String,
+    pub icon: String,
+    pub color: String,
+    pub title: String,
+    pub lines: Vec<String>,
+    pub value: Option<f32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Status {
+    Off,
+    Running,
+    /// упал слишком часто: последняя строка stderr
+    Crashed(String),
+    /// plugin.toml не читается
+    Bad(String),
+}
+
+struct Proc {
+    child: Child,
+    tx: mpsc::Sender<String>,
+    err: Arc<Mutex<String>>,
+}
+
+pub struct Plugin {
+    pub id: String,
+    pub dir: PathBuf,
+    pub man: Manifest,
+    pub status: Status,
+    pub bars: HashMap<String, Out>,
+    pub widgets: HashMap<String, Out>,
+    sig: Vec<(PathBuf, Option<SystemTime>, u64)>,
+    proc: Option<Proc>,
+    gen: u64,
+    fails: Vec<Instant>,
+}
+
+/// общее с поставщиком лаунчера (он живёт в Engine, а ответы приходят в главную нить)
+#[derive(Default)]
+pub struct Shared {
+    /// папка → (префикс, куда писать)
+    pub senders: HashMap<String, (String, mpsc::Sender<String>)>,
+    /// папка → (запрос, на который ответ, строки)
+    pub results: HashMap<String, (String, Vec<yami_launch::Item>)>,
+    /// папка → последний отправленный запрос
+    pub asked: HashMap<String, String>,
+}
+
+#[derive(Default)]
+pub struct Hub {
+    pub list: Vec<Plugin>,
+    pub shared: Arc<Mutex<Shared>>,
+    scanned: Option<Instant>,
+    gen: u64,
+    track: String,
+    ws: Option<u64>,
+}
+
+pub fn dir() -> PathBuf {
+    yami_px::paths::config_dir().join("yami-lite/plugins")
+}
+
+fn sig_of(dir: &Path, exec: &str) -> Vec<(PathBuf, Option<SystemTime>, u64)> {
+    let mut v = vec![];
+    for p in [dir.join("plugin.toml"), dir.join(exec)] {
+        let m = std::fs::metadata(&p).ok();
+        v.push((
+            p,
+            m.as_ref().and_then(|m| m.modified().ok()),
+            m.map(|m| m.len()).unwrap_or(0),
+        ));
+    }
+    v
+}
+
+fn read_manifest(dir: &Path) -> Result<Manifest, String> {
+    let s = std::fs::read_to_string(dir.join("plugin.toml")).map_err(|e| e.to_string())?;
+    let m: Manifest = toml::from_str(&s).map_err(|e| e.message().to_string())?;
+    if m.exec.trim().is_empty() {
+        return Err(crate::tf!("нет exec", "no exec").to_string());
+    }
+    if m.exec.contains("..") || m.exec.starts_with('/') {
+        return Err(crate::tf!("exec — только внутри папки плагина", "exec must stay inside the plugin folder").to_string());
+    }
+    Ok(m)
+}
+
+/// значения параметров: сохранённые поверх заданных в plugin.toml
+pub fn params(st: &State, p: &Plugin) -> Map<String, Value> {
+    let saved = st.set.plugin_params.get(&p.id);
+    let mut out = Map::new();
+    for prm in &p.man.param {
+        let v = saved
+            .and_then(|s| s.get(&prm.key).cloned())
+            .or_else(|| {
+                prm.default
+                    .as_ref()
+                    .and_then(|d| serde_json::to_value(d).ok())
+            })
+            .unwrap_or(match prm.kind.as_str() {
+                "bool" => Value::Bool(false),
+                "choice" => Value::String(prm.choices.first().cloned().unwrap_or_default()),
+                _ => Value::String(String::new()),
+            });
+        out.insert(prm.key.clone(), v);
+    }
+    out
+}
+
+/// команда запуска: исполняемый файл — сам, иначе по расширению
+fn command(dir: &Path, exec: &str) -> Command {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join(exec);
+    let runnable = std::fs::metadata(&path)
+        .map(|m| m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false);
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let mut c = match (runnable, ext) {
+        (true, _) => Command::new(&path),
+        (false, "py") => {
+            let mut c = Command::new("python3");
+            c.arg("-u").arg(&path);
+            c
+        }
+        (false, "js") => {
+            let mut c = Command::new("node");
+            c.arg(&path);
+            c
+        }
+        _ => {
+            let mut c = Command::new("sh");
+            c.arg(&path);
+            c
+        }
+    };
+    c.current_dir(dir);
+    c
+}
+
+fn color_of(t: &crate::theme::Theme, c: &str) -> crate::gfx::C {
+    match c {
+        "accent" => t.red,
+        "dim" => t.text_dim,
+        "warn" => t.warn,
+        "ok" => t.ok,
+        "red" | "bad" => crate::gfx::C::hex(0xe05555),
+        s if s.starts_with('#') && s.len() == 7 => u32::from_str_radix(&s[1..], 16)
+            .map(crate::gfx::C::hex)
+            .unwrap_or(t.text),
+        _ => t.text,
+    }
+}
+
+
+impl Plugin {
+    fn send(&self, v: Value) {
+        if let Some(p) = &self.proc {
+            let _ = p.tx.send(v.to_string());
+        }
+    }
+    pub fn running(&self) -> bool {
+        self.proc.is_some()
+    }
+    fn stop(&mut self) {
+        if let Some(mut p) = self.proc.take() {
+            // вся группа: скрипт мог запустить своих детей
+            let pid = p.child.id() as i32;
+            unsafe {
+                libc::kill(-pid, libc::SIGTERM);
+            }
+            std::thread::spawn(move || {
+                for _ in 0..20 {
+                    if let Ok(Some(_)) = p.child.try_wait() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                unsafe {
+                    libc::kill(-pid, libc::SIGKILL);
+                }
+                let _ = p.child.wait();
+            });
+        }
+        self.bars.clear();
+        self.widgets.clear();
+    }
+}
+
+impl App {
+    /// раз в тик: папка (раз в 2 с), события для подписанных
+    pub fn plug_tick(&mut self) {
+        let due = self.st.plug.scanned.is_none_or(|t| t.elapsed() >= SCAN);
+        if due {
+            self.st.plug.scanned = Some(Instant::now());
+            self.plug_scan();
+        }
+        self.plug_events();
+    }
+
+    fn plug_scan(&mut self) {
+        let root = dir();
+        write_guide(&root);
+        let mut found: Vec<(String, PathBuf)> = std::fs::read_dir(&root)
+            .map(|rd| {
+                rd.flatten()
+                    .filter(|e| e.path().join("plugin.toml").is_file())
+                    .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        found.sort();
+        let mut changed = false;
+        // ушедшие
+        let before = self.st.plug.list.len();
+        for p in self.st.plug.list.iter_mut() {
+            if !found.iter().any(|f| f.0 == p.id) {
+                p.stop();
+            }
+        }
+        self.st
+            .plug
+            .list
+            .retain(|p| found.iter().any(|f| f.0 == p.id));
+        changed |= before != self.st.plug.list.len();
+        for (id, path) in found {
+            let off = self.st.set.plugins_off.contains(&id);
+            let i = match self.st.plug.list.iter().position(|p| p.id == id) {
+                Some(i) => i,
+                None => {
+                    self.st.plug.list.push(Plugin {
+                        id: id.clone(),
+                        dir: path.clone(),
+                        man: Manifest::default(),
+                        status: Status::Off,
+                        bars: HashMap::new(),
+                        widgets: HashMap::new(),
+                        sig: vec![],
+                        proc: None,
+                        gen: 0,
+                        fails: vec![],
+                    });
+                    self.st.plug.list.len() - 1
+                }
+            };
+            let exec = self.st.plug.list[i].man.exec.clone();
+            let mut sig = sig_of(&path, &exec);
+            let edited = sig != self.st.plug.list[i].sig;
+            if edited {
+                // plugin.toml сменился — exec мог тоже
+                let p = &mut self.st.plug.list[i];
+                p.stop();
+                p.fails.clear();
+                match read_manifest(&path) {
+                    Ok(m) => {
+                        sig = sig_of(&path, &m.exec);
+                        p.man = m;
+                        p.status = Status::Off;
+                    }
+                    Err(e) => {
+                        p.man = Manifest::default();
+                        p.status = Status::Bad(e);
+                    }
+                }
+                p.sig = sig;
+                changed = true;
+            }
+            let p = &self.st.plug.list[i];
+            if matches!(p.status, Status::Bad(_) | Status::Crashed(_)) {
+                continue;
+            }
+            if off && p.running() {
+                let p = &mut self.st.plug.list[i];
+                p.stop();
+                p.status = Status::Off;
+                changed = true;
+            } else if !off && !p.running() {
+                self.plug_start(i);
+                changed = true;
+            }
+        }
+        if changed {
+            self.plug_sync_shared();
+            self.dirty_where(|k| {
+                matches!(k, SKind::Bar | SKind::Widget(_) | SKind::Modal)
+            });
+            self.dirty_panels();
+        }
+    }
+
+    fn plug_start(&mut self, i: usize) {
+        self.st.plug.gen += 1;
+        let gen = self.st.plug.gen;
+        let prm = params(&self.st, &self.st.plug.list[i]);
+        let tx_main = self.tx.clone();
+        let p = &mut self.st.plug.list[i];
+        let mut cmd = command(&p.dir, &p.man.exec);
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+            // шелл умер — плагин следом (а не висит сиротой)
+            unsafe {
+                cmd.pre_exec(|| {
+                    libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                    Ok(())
+                });
+            }
+        }
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env("YAMI_LANG", if crate::i18n::en() { "en" } else { "ru" })
+            .env("YAMI_PLUGIN", &p.id);
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                p.status = Status::Crashed(e.to_string());
+                return;
+            }
+        };
+        let (Some(stdin), Some(stdout), Some(stderr)) =
+            (child.stdin.take(), child.stdout.take(), child.stderr.take())
+        else {
+            let _ = child.kill();
+            return;
+        };
+        let (tx, rx) = mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            let mut w = stdin;
+            for line in rx {
+                if w.write_all(line.as_bytes()).is_err()
+                    || w.write_all(b"\n").is_err()
+                    || w.flush().is_err()
+                {
+                    break;
+                }
+            }
+        });
+        let id = p.id.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if tx_main.send(Msg::Plug(id.clone(), gen, Some(line))).is_err() {
+                    return;
+                }
+            }
+            let _ = tx_main.send(Msg::Plug(id, gen, None));
+        });
+        let err = Arc::new(Mutex::new(String::new()));
+        {
+            let err = err.clone();
+            let id = p.id.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    eprintln!("plugin {id}: {line}");
+                    if !line.trim().is_empty() {
+                        if let Ok(mut e) = err.lock() {
+                            *e = line;
+                        }
+                    }
+                }
+            });
+        }
+        p.proc = Some(Proc { child, tx, err });
+        // новенькому — нынешние трек и стол: события пошлются заново
+        self.st.plug.track.clear();
+        self.st.plug.ws = None;
+        let p = &mut self.st.plug.list[i];
+        p.gen = gen;
+        p.status = Status::Running;
+        p.send(json!({
+            "event": "start",
+            "lang": if crate::i18n::en() { "en" } else { "ru" },
+            "params": prm,
+        }));
+    }
+
+    /// лаунчеру — кому слать запросы
+    fn plug_sync_shared(&mut self) {
+        let Ok(mut sh) = self.st.plug.shared.lock() else {
+            return;
+        };
+        sh.senders.clear();
+        for p in &self.st.plug.list {
+            if let (Some(l), Some(pr)) = (&p.man.launcher, &p.proc) {
+                sh.senders
+                    .insert(p.id.clone(), (l.prefix.clone(), pr.tx.clone()));
+            }
+        }
+        let ids: Vec<String> = sh.senders.keys().cloned().collect();
+        sh.results.retain(|k, _| ids.contains(k));
+        sh.asked.retain(|k, _| ids.contains(k));
+    }
+
+    /// строка от плагина (None — его stdout закрылся: вышел или упал)
+    pub fn plug_msg(&mut self, id: String, gen: u64, line: Option<String>) {
+        let Some(i) = self.st.plug.list.iter().position(|p| p.id == id && p.gen == gen) else {
+            return;
+        };
+        let Some(line) = line else {
+            let p = &mut self.st.plug.list[i];
+            if !p.running() {
+                return;
+            }
+            let err = p
+                .proc
+                .as_ref()
+                .and_then(|pr| pr.err.lock().ok().map(|e| e.clone()))
+                .unwrap_or_default();
+            p.stop();
+            let now = Instant::now();
+            p.fails.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
+            p.fails.push(now);
+            p.status = if p.fails.len() >= MAX_FAILS {
+                Status::Crashed(if err.is_empty() {
+                    crate::tf!("вышел", "exited").to_string()
+                } else {
+                    err
+                })
+            } else {
+                // поднимет следующий обход папки
+                Status::Off
+            };
+            self.plug_sync_shared();
+            self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Widget(_)));
+            self.dirty_panels();
+            return;
+        };
+        let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+            eprintln!("plugin {id}: not JSON: {line}");
+            return;
+        };
+        let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        if let Some(b) = v.get("bar").and_then(|x| x.as_str()) {
+            let o = Out {
+                text: s("text"),
+                icon: s("icon"),
+                color: s("color"),
+                ..Default::default()
+            };
+            self.st.plug.list[i].bars.insert(b.to_string(), o);
+            self.dirty(&SKind::Bar);
+        }
+        if let Some(w) = v.get("widget").and_then(|x| x.as_str()) {
+            let o = Out {
+                title: s("title"),
+                text: s("text"),
+                color: s("color"),
+                lines: v
+                    .get("lines")
+                    .and_then(|x| x.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|l| l.as_str().map(String::from))
+                            .take(12)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                value: v.get("value").and_then(|x| x.as_f64()).map(|f| f as f32),
+                ..Default::default()
+            };
+            self.st.plug.list[i].widgets.insert(w.to_string(), o);
+            self.dirty_where(|k| matches!(k, SKind::Widget(_)));
+        }
+        if let Some(q) = v.get("results").and_then(|x| x.as_str()) {
+            let items = v
+                .get("items")
+                .and_then(|x| x.as_array())
+                .map(|a| a.iter().take(30).filter_map(|it| launch_item(&id, it)).collect())
+                .unwrap_or_default();
+            if let Ok(mut sh) = self.st.plug.shared.lock() {
+                sh.results.insert(id.clone(), (q.to_string(), items));
+            }
+            self.launcher_woke();
+        }
+        if let Some(n) = v.get("notify") {
+            let g = |k: &str| n.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            self.toast_note(&g("title"), &g("body"));
+        }
+    }
+
+    /// события подписанным: трек, стол (уведомления — plug_notify из on_notif)
+    fn plug_events(&mut self) {
+        let m = &self.st.media;
+        let track = format!("{}\u{1}{}\u{1}{}", m.title, m.artist, m.status);
+        if track != self.st.plug.track {
+            self.st.plug.track = track;
+            let ev = json!({"event": "track", "title": m.title, "artist": m.artist, "status": m.status});
+            self.plug_broadcast("track", ev);
+        }
+        let ws = self.st.wm.ws.iter().find(|w| w.focused);
+        let wid = ws.map(|w| w.id);
+        if wid != self.st.plug.ws {
+            self.st.plug.ws = wid;
+            if let Some(w) = ws {
+                let ev = json!({"event": "workspace", "idx": w.idx, "name": w.name.clone().unwrap_or_default()});
+                self.plug_broadcast("workspace", ev);
+            }
+        }
+    }
+
+    pub fn plug_notify(&mut self, app: &str, summary: &str, body: &str) {
+        self.plug_broadcast(
+            "notify",
+            json!({"event": "notify", "app": app, "summary": summary, "body": body}),
+        );
+    }
+
+    fn plug_broadcast(&self, kind: &str, ev: Value) {
+        for p in &self.st.plug.list {
+            if p.man.events.iter().any(|e| e == kind) {
+                p.send(ev.clone());
+            }
+        }
+    }
+
+    fn plug_by(&self, id: &str) -> Option<&Plugin> {
+        self.st.plug.list.iter().find(|p| p.id == id)
+    }
+
+    /// щелчки и колесо по своему: модули бара, виджеты, вкладка; true — съедено
+    pub fn plug_click(&mut self, a: &crate::ui::Act, button: u32) -> bool {
+        use crate::ui::Act;
+        let btn = match button {
+            0x111 => "right",
+            0x112 => "middle",
+            _ => "left",
+        };
+        match a {
+            Act::PlugBar(m) => {
+                if let Some((pid, mid)) = split(m) {
+                    if let Some(p) = self.plug_by(pid) {
+                        p.send(json!({"event": "click", "bar": mid, "button": btn}));
+                    }
+                }
+            }
+            Act::PlugWidget(src) => {
+                if let Some((pid, wid)) = src.split_once(':') {
+                    if let Some(p) = self.plug_by(pid) {
+                        p.send(json!({"event": "click", "widget": wid, "button": btn}));
+                    }
+                }
+            }
+            Act::PlugToggle(pid) => {
+                let off = &mut self.st.set.plugins_off;
+                if let Some(i) = off.iter().position(|x| x == pid) {
+                    off.remove(i);
+                    // упавший — снова в строй по щелчку
+                    if let Some(p) = self.st.plug.list.iter_mut().find(|p| &p.id == pid) {
+                        if matches!(p.status, Status::Crashed(_)) {
+                            p.status = Status::Off;
+                            p.fails.clear();
+                        }
+                    }
+                } else {
+                    off.push(pid.clone());
+                }
+                self.settings_changed();
+                self.st.plug.scanned = None;
+                self.plug_scan();
+            }
+            Act::PlugRetry(pid) => {
+                if let Some(p) = self.st.plug.list.iter_mut().find(|p| &p.id == pid) {
+                    p.status = Status::Off;
+                    p.fails.clear();
+                    p.sig.clear();
+                }
+                self.plug_scan();
+            }
+            Act::PlugBarPlace(m) => {
+                let s = &mut self.st.set;
+                let at = if s.bar_left.contains(m) {
+                    1
+                } else if s.bar_center.contains(m) {
+                    2
+                } else if s.bar_right.contains(m) {
+                    3
+                } else {
+                    0
+                };
+                s.bar_left.retain(|x| x != m);
+                s.bar_center.retain(|x| x != m);
+                s.bar_right.retain(|x| x != m);
+                match (at + 1) % 4 {
+                    1 => s.bar_left.push(m.clone()),
+                    2 => s.bar_center.push(m.clone()),
+                    3 => s.bar_right.insert(0, m.clone()),
+                    _ => {}
+                }
+                self.settings_changed();
+            }
+            Act::PlugWidgetAdd(src) => {
+                let s = &mut self.st.set;
+                let id = s.next_widget_id();
+                let mut w = crate::config::Widget::new(id, "plugin");
+                w.source = src.clone();
+                s.widgets.push(w);
+                self.settings_changed();
+            }
+            Act::PlugParam(pid, key) => {
+                let Some(p) = self.plug_by(pid) else { return true };
+                let Some(prm) = p.man.param.iter().find(|x| &x.key == key).cloned() else {
+                    return true;
+                };
+                let cur = params(&self.st, p).get(key).cloned().unwrap_or(Value::Null);
+                let v = match prm.kind.as_str() {
+                    "bool" => Value::Bool(!cur.as_bool().unwrap_or(false)),
+                    "choice" if !prm.choices.is_empty() => {
+                        let c = cur.as_str().unwrap_or("");
+                        let i = prm.choices.iter().position(|x| x == c).map_or(0, |i| i + 1);
+                        Value::String(prm.choices[i % prm.choices.len()].clone())
+                    }
+                    _ => return true,
+                };
+                self.plug_set_param(pid, key, v);
+            }
+            Act::PlugField(pid, key) => {
+                let cur = self
+                    .plug_by(pid)
+                    .map(|p| params(&self.st, p))
+                    .and_then(|m| m.get(key).and_then(|v| v.as_str().map(String::from)))
+                    .unwrap_or_default();
+                self.st.plug_field.set(&cur);
+                self.st.plug_edit = Some((pid.clone(), key.clone()));
+                self.st.field_focus = Some("plugin_param");
+            }
+            Act::PlugDir => {
+                let d = dir();
+                let _ = std::fs::create_dir_all(&d);
+                let _ = Command::new("xdg-open")
+                    .arg(&d)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .map(|mut c| std::thread::spawn(move || c.wait()));
+            }
+            _ => return false,
+        }
+        self.dirty_panels();
+        true
+    }
+
+    /// колесо над модулем бара
+    pub fn plug_wheel(&mut self, a: &crate::ui::Act, up: bool) -> bool {
+        if let crate::ui::Act::PlugBar(m) = a {
+            if let Some((pid, mid)) = split(m) {
+                if let Some(p) = self.plug_by(pid) {
+                    p.send(json!({"event": "scroll", "bar": mid, "dir": if up { "up" } else { "down" }}));
+                }
+            }
+            return true;
+        }
+        false
+    }
+
+    /// Enter в поле текстового параметра
+    pub fn plug_field_apply(&mut self) {
+        if let Some((pid, key)) = self.st.plug_edit.take() {
+            let v = Value::String(self.st.plug_field.text.clone());
+            self.plug_set_param(&pid, &key, v);
+        }
+        self.st.field_focus = None;
+    }
+
+    fn plug_set_param(&mut self, pid: &str, key: &str, v: Value) {
+        self.st
+            .set
+            .plugin_params
+            .entry(pid.to_string())
+            .or_default()
+            .insert(key.to_string(), v);
+        self.settings_changed();
+        if let Some(p) = self.plug_by(pid) {
+            let prm = params(&self.st, p);
+            p.send(json!({"event": "params", "params": prm}));
+        }
+    }
+
+    /// пункт лаунчера с "id": выбор уходит плагину
+    pub fn plug_pick(&mut self, pid: &str, id: &str) {
+        if let Some(p) = self.plug_by(pid) {
+            p.send(json!({"event": "pick", "id": id}));
+        }
+    }
+
+}
+
+/// гайд для ИИ-агентов и людей: лежит в папке плагинов, при новой версии — переписывается
+const GUIDE: &str = include_str!("../examples/plugins/AGENTS.md");
+
+fn write_guide(root: &Path) {
+    let path = root.join("AGENTS.md");
+    if std::fs::read_to_string(&path).is_ok_and(|s| s == GUIDE) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(root);
+    let _ = std::fs::write(path, GUIDE);
+}
+
+/// "plugin:<папка>:<id>" → (папка, id)
+pub fn split(m: &str) -> Option<(&str, &str)> {
+    m.strip_prefix("plugin:")?.split_once(':')
+}
+
+/// метка в argv: такой «запуск» лаунчер отдаёт плагину (launcher.rs)
+pub const PICK: &str = "\u{0}plugin";
+
+fn launch_item(pid: &str, v: &Value) -> Option<yami_launch::Item> {
+    use yami_launch::{Action, Icon, Item, Spawn};
+    let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
+    let title = s("title")?;
+    let action = if let Some(c) = s("copy") {
+        Action::Copy(c)
+    } else if let Some(u) = s("open") {
+        Action::Open(u)
+    } else if let Some(a) = v.get("exec").and_then(|x| x.as_array()) {
+        let argv: Vec<String> = a.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+        if argv.is_empty() {
+            return None;
+        }
+        Action::Spawn(Spawn::new(argv))
+    } else if let Some(id) = s("id") {
+        Action::Spawn(Spawn::new(vec![PICK.into(), pid.into(), id]))
+    } else {
+        Action::None
+    };
+    let mut it = Item::new(
+        format!("plugin:{pid}:{title}"),
+        title,
+        s("sub").unwrap_or_default(),
+        s("icon").map(Icon::Name).unwrap_or(Icon::Builtin("run")),
+        action,
+    );
+    it.keywords = s("keywords").unwrap_or_default();
+    Some(it)
+}
+
+/// поставщик лаунчера: запрос — плагинам (по префиксу), ответ — их последние строки на этот запрос
+pub struct Provider {
+    pub shared: Arc<Mutex<Shared>>,
+}
+
+impl yami_launch::Provider for Provider {
+    fn id(&self) -> &'static str {
+        "plugins"
+    }
+    fn answer(&mut self, query: &str) -> Vec<yami_launch::Item> {
+        let Ok(mut sh) = self.shared.lock() else {
+            return vec![];
+        };
+        let mut out = vec![];
+        let targets: Vec<(String, String, mpsc::Sender<String>)> = sh
+            .senders
+            .iter()
+            .map(|(k, (pre, tx))| (k.clone(), pre.clone(), tx.clone()))
+            .collect();
+        for (pid, pre, tx) in targets {
+            let Some(q) = query.strip_prefix(pre.as_str()) else {
+                continue;
+            };
+            if q.trim().is_empty() {
+                continue;
+            }
+            if sh.asked.get(&pid).map(String::as_str) != Some(q) {
+                sh.asked.insert(pid.clone(), q.to_string());
+                let _ = tx.send(json!({"event": "query", "text": q}).to_string());
+            }
+            if let Some((rq, items)) = sh.results.get(&pid) {
+                if rq == q {
+                    out.extend(items.iter().cloned());
+                }
+            }
+        }
+        out
+    }
+}
+
+// ── рисование ───────────────────────────────────────────────────────────────
+
+use crate::font::PX;
+use crate::gfx::R;
+use crate::ui::{Act, Cur, Ui};
+
+/// модуль бара плагина: значок и текст; нет плагина или он молчит — модуля нет
+pub fn bar_module(ui: &mut Ui, st: &State, m: &str, x: i32, h: i32, measure: bool) -> i32 {
+    let Some((pid, mid)) = split(m) else { return 0 };
+    let Some(o) = st
+        .plug
+        .list
+        .iter()
+        .find(|p| p.id == pid)
+        .and_then(|p| p.bars.get(mid))
+    else {
+        return 0;
+    };
+    if o.text.is_empty() && o.icon.is_empty() {
+        return 0;
+    }
+    let t = ui.t;
+    let c = color_of(&t, &o.color);
+    let iw = if o.icon.is_empty() { 0 } else { 18 };
+    let tw = if o.text.is_empty() { 0 } else { ui.f.width(PX, &o.text) };
+    let w = 8 + iw + tw + if iw > 0 && tw > 0 { 2 } else { 0 } + 8;
+    if measure {
+        return w;
+    }
+    let r = R::new(x, 0, w, h - 1);
+    if ui.hover(r) {
+        ui.cv.fill(r, t.surface_hi);
+    }
+    let mut cx = x + 8;
+    if iw > 0 {
+        ui.cv.icon(&o.icon, cx, (h - 1) / 2 - 7, 2, c);
+        cx += iw + 2;
+    }
+    if tw > 0 {
+        ui.text_in(PX, R::new(cx, 0, tw + 2, h - 1), &o.text, if iw > 0 { t.text } else { c });
+    }
+    ui.zone(r, Act::PlugBar(m.to_string()), Cur::Pointer);
+    w
+}
+
+/// виджет стола плагина: заголовок, строки, полоска value
+pub fn widget(ui: &mut Ui, st: &State, src: &str, r: R, c: crate::gfx::C, framed: bool) {
+    let t = ui.t;
+    let pad = if framed { 12 } else { 4 };
+    let r = R::new(r.x + pad, r.y + pad, r.w - 2 * pad, r.h - 2 * pad);
+    let Some((pid, wid)) = src.split_once(':') else { return };
+    let p = st.plug.list.iter().find(|p| p.id == pid);
+    let o = p.and_then(|p| p.widgets.get(wid));
+    let Some(o) = o else {
+        let msg = match p {
+            None => crate::tf!("плагина {} нет", "plugin {} is gone", pid),
+            Some(p) if !p.running() => crate::tf!("{} выключен", "{} is off", p.man.title(pid)),
+            Some(p) => crate::tf!("{}: ждём данные", "{}: waiting for data", p.man.title(pid)),
+        };
+        ui.text_in(PX, R::new(r.x, r.y, r.w, 18), &msg, t.text_faint);
+        return;
+    };
+    let mut y = r.y;
+    if !o.title.is_empty() {
+        ui.text_in(PX, R::new(r.x, y, r.w, 18), &o.title, t.text_dim);
+        y += 22;
+    }
+    if !o.text.is_empty() {
+        let face = crate::font::px(24);
+        ui.text_in(face, R::new(r.x, y, r.w, 30), &o.text, if o.color.is_empty() { c } else { color_of(&t, &o.color) });
+        y += 32;
+    }
+    for l in &o.lines {
+        if y + 18 > r.bottom() - if o.value.is_some() { 12 } else { 0 } {
+            break;
+        }
+        ui.text_in(PX, R::new(r.x, y, r.w, 18), l, t.text);
+        y += 20;
+    }
+    if let Some(v) = o.value {
+        let b = R::new(r.x, r.bottom() - 6, r.w, 6);
+        ui.cv.fill(b, t.border);
+        ui.cv.fill(R::new(b.x, b.y, (b.w as f32 * v.clamp(0.0, 1.0)) as i32, b.h), c);
+    }
+    ui.zone(r, Act::PlugWidget(src.to_string()), Cur::Pointer);
+}
+
+
+// ── вкладка «плагины» ───────────────────────────────────────────────────────
+
+pub fn tab(ui: &mut Ui, st: &State, b: R) {
+    use crate::gfx::BoxStyle;
+    use crate::ui::Tone;
+    let t = ui.t;
+    let mut y = crate::settings::title(ui, b.x, b.y, b.w, "плагины");
+    let path = dir().display().to_string().replace(
+        &yami_px::paths::home().display().to_string(),
+        "~",
+    );
+    ui.text_in(
+        PX,
+        R::new(b.x, y, b.w - 150, 18),
+        &crate::tf!("папка: {}  · положил — работает, убрал — выключен", "folder: {}  · drop in — runs, remove — stops", path),
+        t.text_dim,
+    );
+    ui.button(
+        R::new(b.right() - 140, y - 3, 140, 24),
+        "открыть папку",
+        "folder",
+        Tone::Ghost,
+        false,
+        true,
+        Act::PlugDir,
+    );
+    y += 32;
+    if st.plug.list.is_empty() {
+        ui.text_in(
+            PX,
+            R::new(b.x, y, b.w, 18),
+            "плагинов нет: папка с plugin.toml и программой внутри",
+            t.text_faint,
+        );
+        return;
+    }
+    for p in &st.plug.list {
+        let on = !st.set.plugins_off.contains(&p.id);
+        let desc = lang(&p.man.description, &p.man.description_en);
+        let half = b.w * 2 / 3;
+        ui.toggle(
+            R::new(b.x, y, half, 40),
+            p.man.title(&p.id),
+            if desc.is_empty() { &p.id } else { desc },
+            on && matches!(p.status, Status::Running | Status::Off),
+            Act::PlugToggle(p.id.clone()),
+        );
+        let (s, c) = match &p.status {
+            Status::Running => (crate::tf!("работает", "running").to_string(), t.ok),
+            Status::Off if on => (crate::tf!("запускается…", "starting…").to_string(), t.text_dim),
+            Status::Off => (crate::tf!("выключен", "off").to_string(), t.text_faint),
+            Status::Crashed(e) => (crate::tf!("упал: {}", "crashed: {}", e), crate::gfx::C::hex(0xe05555)),
+            Status::Bad(e) => (crate::tf!("plugin.toml: {}", "plugin.toml: {}", e), crate::gfx::C::hex(0xe05555)),
+        };
+        let sr = R::new(b.x + half + 10, y, b.w - half - 10, 18);
+        ui.text_right(PX, sr, &s, c);
+        if matches!(p.status, Status::Crashed(_) | Status::Bad(_)) {
+            ui.button(
+                R::new(b.right() - 110, y + 20, 110, 22),
+                "перезапуск",
+                "reboot",
+                Tone::Ghost,
+                false,
+                true,
+                Act::PlugRetry(p.id.clone()),
+            );
+        }
+        y += 48;
+        if !p.running() && !on {
+            ui.cv.fill(R::new(b.x, y - 4, b.w, 1), t.border);
+            y += 8;
+            continue;
+        }
+        let col = (b.w - 20) / 2;
+        let mut k = 0;
+        let place = |y: &mut i32, k: &mut i32| {
+            let x = b.x + if *k % 2 == 0 { 0 } else { col + 20 };
+            let r = R::new(x, *y, col, 28);
+            *k += 1;
+            if *k % 2 == 0 {
+                *y += 34;
+            }
+            r
+        };
+        for part in &p.man.bar {
+            let m = format!("plugin:{}:{}", p.id, part.id);
+            let s = &st.set;
+            let at = if s.bar_left.contains(&m) {
+                "слева"
+            } else if s.bar_center.contains(&m) {
+                "по центру"
+            } else if s.bar_right.contains(&m) {
+                "справа"
+            } else {
+                "нет"
+            };
+            let r = place(&mut y, &mut k);
+            crate::settings::opt_btn(
+                ui,
+                r,
+                &crate::tf!("бар: {}", "bar: {}", lang(&part.name, &part.name_en)),
+                at,
+                Act::PlugBarPlace(m),
+            );
+        }
+        for part in &p.man.widget {
+            let r = place(&mut y, &mut k);
+            let hov = ui.hover(r);
+            ui.cv.pxbox(
+                r,
+                &BoxStyle::new(
+                    if hov { t.surface_hi } else { t.surface },
+                    if hov { t.red } else { t.border },
+                )
+                .bevel(true),
+            );
+            ui.text_in(
+                PX,
+                R::new(r.x + 8, r.y, r.w - 16, r.h),
+                &crate::tf!("+ на стол: {}", "+ to desktop: {}", lang(&part.name, &part.name_en)),
+                t.text,
+            );
+            ui.zone(r, Act::PlugWidgetAdd(format!("{}:{}", p.id, part.id)), Cur::Pointer);
+        }
+        let vals = params(st, p);
+        for prm in &p.man.param {
+            let name = lang(&prm.name, &prm.name_en);
+            let name = if name.is_empty() { prm.key.as_str() } else { name };
+            let v = vals.get(&prm.key).cloned().unwrap_or(Value::Null);
+            let r = place(&mut y, &mut k);
+            match prm.kind.as_str() {
+                "bool" => ui.toggle(
+                    R::new(r.x, r.y + 4, r.w, 24),
+                    name,
+                    "",
+                    v.as_bool().unwrap_or(false),
+                    Act::PlugParam(p.id.clone(), prm.key.clone()),
+                ),
+                "choice" => crate::settings::opt_btn(
+                    ui,
+                    r,
+                    name,
+                    v.as_str().unwrap_or(""),
+                    Act::PlugParam(p.id.clone(), prm.key.clone()),
+                ),
+                _ => {
+                    let editing = st.plug_edit.as_ref().is_some_and(|(a, b)| a == &p.id && b == &prm.key)
+                        && st.field_focus == Some("plugin_param");
+                    let lw = ui.f.width(PX, name).min(r.w / 3) + 16;
+                    ui.text_in(PX, R::new(r.x, r.y, lw, r.h), name, t.text_dim);
+                    let fr = R::new(r.x + lw, r.y, r.w - lw, r.h);
+                    if editing {
+                        ui.field(fr, &st.plug_field, "", true, false, Act::PlugField(p.id.clone(), prm.key.clone()));
+                    } else {
+                        let mut f = crate::ui::Field::default();
+                        f.set(v.as_str().unwrap_or(""));
+                        ui.field(fr, &f, "Enter — сохранить", false, false, Act::PlugField(p.id.clone(), prm.key.clone()));
+                    }
+                }
+            }
+        }
+        if k % 2 == 1 {
+            y += 34;
+        }
+        let ids: Vec<&str> = [p.man.launcher.as_ref().map(|l| l.prefix.as_str())]
+            .into_iter()
+            .flatten()
+            .collect();
+        if let Some(pre) = ids.first() {
+            ui.text_in(
+                PX,
+                R::new(b.x, y, b.w, 18),
+                &if pre.is_empty() {
+                    crate::tf!("в лаунчере: на любой запрос", "in the launcher: any query").to_string()
+                } else {
+                    crate::tf!("в лаунчере: запрос с «{}»", "in the launcher: queries starting with “{}”", pre)
+                },
+                t.text_faint,
+            );
+            y += 24;
+        }
+        ui.cv.fill(R::new(b.x, y, b.w, 1), t.border);
+        y += 12;
+    }
+}

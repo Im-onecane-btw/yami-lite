@@ -1,0 +1,66 @@
+# Что нового · What's new
+
+<!--
+Журнал вшит в шелл (src/news.rs) и показан во вкладке «новое» настроек.
+  ## 0.2.0 — 2026-12-14          — релиз (новые сверху)
+  ### Бар · Bar                  — раздел: русское · английское
+  - ru: текст | en: text         — строка
+Ссылка: [слово](адрес) — видно только подчёркнутое слово, при наведении подсказка «куда
+ведёт». Адреса — таблица TARGETS в src/news.rs.
+-->
+
+## 0.2.0 — 2026-12-14
+
+### Бар · Bar
+- ru: [Батарея](bar.battery.time) показывает оставшееся время (4ч42м) вместо процентов | en: [Battery](bar.battery.time) shows time left (4h42m) instead of percent
+- ru: Окно [батареи](bar.battery) стало компактнее — без подписей под профилями | en: The [battery](bar.battery) popup is shorter, no hints under profiles
+- ru: Вкладка [бара](tab.bar) в три колонки: у каждого модуля свои настройки, можно прятать и добавлять | en: Three-column [bar](tab.bar) tab: per-module settings, hide and add modules
+- ru: Режим [динамического острова](bar.island): плитки, живые события, редактор | en: [Dynamic island](bar.island) mode: tiles, live events, editor
+- ru: Пиксельное [скругление углов](bar.corners) бара | en: Pixel [corner rounding](bar.corners) for the bar
+- ru: Модули [погода](bar.weather), [вентилятор](bar.fan), [кофеин](bar.caffeine), [выбор обоев](bar.wallpaper) | en: [Weather](bar.weather), [fan](bar.fan), [caffeine](bar.caffeine), [wallpaper picker](bar.wallpaper) modules
+- ru: [Индикаторы приватности](bar.privacy): микрофон, запись экрана, камера | en: [Privacy indicators](bar.privacy): mic, screen sharing, camera
+- ru: Меню по ПКМ на модулях, [пункт управления](bar.control) на пустом месте бара | en: Right-click menus on modules, [control panel](bar.control) on empty bar space
+- ru: [Умные часы](bar.smartclock): колесо задач и таймеры из лаунчера | en: [Smart clock](bar.smartclock): task wheel and timers from the launcher
+
+### Пункт управления · Control panel
+- ru: Вкладки: wifi, bluetooth, музыка, мини-btop, погода, календарь | en: Tabs: wifi, bluetooth, music, mini btop, weather, calendar
+- ru: Вкладки калькулятора и часов (таймер, секундомер) | en: Calculator and clock tabs (timer, stopwatch)
+- ru: Bluetooth: доверенные устройства подключаются сами | en: Bluetooth: trusted devices auto-connect
+
+### Док · Dock
+- ru: [Увеличение под курсором](dock.magnify) как в macOS, значки остаются кликабельными | en: macOS-style [magnification](dock.magnify), magnified icons stay clickable
+- ru: Настройки [вида панели](dock.look): фон, углы, огоньки, размытие | en: [Panel look](dock.look) settings: background, corners, dots, blur
+
+### Рабочий стол · Desktop
+- ru: [Виджеты](tab.widgets): каталог, живые превью, стили, слой, сетка и магниты | en: [Widgets](tab.widgets): catalog, live previews, styles, layer, grid and magnets
+- ru: Виджеты [таймер](widget.timer), [заметки](widget.notes), [винил](widget.vinyl), [часы со стилями](widget.clock) | en: [Timer](widget.timer), [notes](widget.notes), [vinyl](widget.vinyl), [clock styles](widget.clock) widgets
+- ru: [Значки на столе](tab.desktop) из ~/Desktop | en: [Desktop icons](tab.desktop) from ~/Desktop
+- ru: [Эффекты обоев](tab.wallfx): вырезка объекта, погода, часы за объектом, [снег](wallfx.snow) | en: [Wallpaper effects](tab.wallfx): object cutout, weather, clock behind object, [snow](wallfx.snow)
+- ru: Пиксельная [смена обоев](tab.wallpaper) и Wallhaven прямо в выборе | en: Pixel [wallpaper transition](tab.wallpaper) and Wallhaven in the picker
+- ru: [Визуализатор](tab.viz) по краям экрана | en: Edge [visualizer](tab.viz)
+
+### Инструменты · Tools
+- ru: Встроенный [лаунчер](tab.launcher) и [эмодзи](launcher.emoji) с поиском по-русски и по-английски | en: Built-in [launcher](tab.launcher) and [emoji picker](launcher.emoji) with ru/en search
+- ru: [Буфер обмена](tab.clipboard) в пиксельном стиле | en: Pixel [clipboard](tab.clipboard) manager
+- ru: [Скриншоты](tab.snap) встроены в шелл | en: Built-in [screenshots](tab.snap)
+- ru: [Умная пауза](tab.smartpause) плееров | en: Player [smart pause](tab.smartpause)
+- ru: [Плагины](tab.plugins) на любых скриптах | en: Script [plugins](tab.plugins)
+- ru: [Резервные копии](tab.backups) настроек | en: Settings [backups](tab.backups)
+
+### Уведомления и OSD · Notifications & OSD
+- ru: Карточки выезжают с края и растворяются, цветные эмодзи | en: Cards slide in and dissolve, colour emoji
+- ru: Авто-«не беспокоить» во время записи экрана, скрытие окон при трансляции | en: Auto DND while casting, window privacy for screencasts
+- ru: [Углы OSD](tab.osd) и время уведомлений | en: [OSD corners](tab.osd) and notification timing
+
+### Блокировка · Lock
+- ru: Плеер и уведомления на [экране блокировки](tab.lock), блокировка перед сном | en: Player and notifications on the [lock screen](tab.lock), lock before sleep
+- ru: [Смена раскладки](lock.layout) на экране блокировки | en: [Keyboard layout switch](lock.layout) on the lock screen
+
+### Внешний вид · Look
+- ru: [Шрифты](tab.fonts): любой установленный, отдельный для виджетов, размер интерфейса | en: [Fonts](tab.fonts): any installed family, separate widget font, UI size
+- ru: Цвета из обоев со вторым акцентом, [стили значков](tab.icons) | en: Wallpaper colours with a second accent, [icon styles](tab.icons)
+- ru: Настройки — настоящее окно с размытием | en: Settings is a real window with blur
+
+### Система · System
+- ru: Сборка под niri, sway, Hyprland, umbriel и labwc | en: Builds for niri, sway, Hyprland, umbriel and labwc
+- ru: Английский для всех строк | en: English for every string

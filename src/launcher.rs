@@ -670,6 +670,10 @@ impl App {
                     (p, es, exec::default_terminal())
                 }
             };
+            let mut providers = providers;
+            providers.push(Box::new(crate::plugins::Provider {
+                shared: self.st.plug.shared.clone(),
+            }));
             let mut engine = Engine::new(providers, 50);
             engine.set_history(yami_launch::base::history::History::open());
             let tx = std::sync::Mutex::new(self.tx.clone());
@@ -946,6 +950,17 @@ impl App {
         let l = &mut self.st.launch;
         let Some(row) = l.rows.get_mut(i) else { return };
         let id = row.item.id.clone();
+        // пункт плагина с "id": выбор — ему, лаунчер закрывается
+        if let Action::Spawn(s) = &row.item.action {
+            if s.argv.first().map(String::as_str) == Some(crate::plugins::PICK) && s.argv.len() == 3 {
+                let (pid, pick) = (s.argv[1].clone(), s.argv[2].clone());
+                self.plug_pick(&pid, &pick);
+                self.launcher_leave(0);
+                return;
+            }
+        }
+        let l = &mut self.st.launch;
+        let Some(row) = l.rows.get_mut(i) else { return };
         match &row.item.action {
             // последняя линия защиты: что бы ни сказал провайдер, команда, что выключит машину
             // или завершит сеанс, ждёт второго Enter

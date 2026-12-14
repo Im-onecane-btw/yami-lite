@@ -37,6 +37,10 @@ impl App {
             || !self.st.dock_bounce.is_empty()
             || self.st.dock_pop.is_some()
             || self.st.icons_job.is_some();
+        // «новое»: точка дышит, рамка мигает (news.rs) — только пока окно настроек открыто
+        let fast = fast
+            || (self.st.settings_shown
+                && (crate::news::unread(&self.st) || self.st.flash.is_some()));
         // смена обоев: свой темп кадров (обои под окнами niri будит редко); скриншот — вспышка и
         // курсор в горячем углу (snap_tick)
         let ms = if self.st.wall_fade.is_some() {
@@ -50,6 +54,8 @@ impl App {
         };
         // задачи крутятся: кадр бару на каждый шаг хвоста
         let ms = crate::jobs::step_ms(&self.st).map_or(ms, |s| ms.min(s));
+        // пластинка крутится: ~12 кадров в секунду, по-пиксельному ступеньками
+        let ms = if crate::vinyl::spinning(&self.st) { ms.min(80) } else { ms };
         Duration::from_millis(ms)
     }
 
@@ -88,7 +94,9 @@ impl App {
         reap_inherited();
         // скриншот: вспышка догорела, курсор ушёл из горячего угла — закрыть оверлей
         self.snap_tick();
+        self.bak_tick();
         self.icons_poll();
+        self.news_tick();
         let now = Instant::now();
         // старт позади (конфиги, темы значков, шрифты, все модули) или окно закрыто полминуты
         // назад: их код больше не исполняется — из памяти; нужное вернётся из кеша страниц
@@ -126,6 +134,18 @@ impl App {
             self.dirty(&SKind::Modal);
         }
         self.jobs_tick();
+        self.plug_tick();
+        if crate::vinyl::spinning(&self.st) {
+            let ids: Vec<u32> = self
+                .st
+                .set
+                .widgets
+                .iter()
+                .filter(|w| w.on && w.kind == "vinyl")
+                .map(|w| w.id)
+                .collect();
+            self.dirty_where(|k| matches!(k, SKind::Widget(id) if ids.contains(id)));
+        }
         if now.duration_since(self.last_sample) >= Duration::from_millis(990) {
             self.last_sample = now;
             // После перетаскивания на HiDPI в пуле остаются десятки МБ.
@@ -302,6 +322,25 @@ impl App {
         if cfg.1 > 0 {
             self.idle_notes
                 .push(idle.get_idle_notification(cfg.1 * 60_000, &seat, &self.qh, 1));
+        }
+    }
+}
+
+impl App {
+    /// «новое»: долистать к подсвеченной строке, кадры дыханию точки и миганию рамки
+    fn news_tick(&mut self) {
+        if let Some(o) = self.st.flash_off.take() {
+            self.st.sscroll = (o, self.st.stab);
+        }
+        if !self.st.settings_shown {
+            return;
+        }
+        let flash = self.st.flash.is_some();
+        if flash && !crate::news::flashing(&self.st) {
+            self.st.flash = None;
+        }
+        if flash || crate::news::unread(&self.st) {
+            self.dirty_where(|k| matches!(k, SKind::Settings));
         }
     }
 }

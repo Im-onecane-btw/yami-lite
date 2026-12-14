@@ -456,6 +456,7 @@ impl App {
     }
 
     pub fn on_notif(&mut self, n: Incoming) {
+        self.plug_notify(&n.app, &n.summary, &n.body);
         let tm = local_now();
         let critical = n.urgency >= 2;
         // своё время программы — только если так выбрано, и не дольше минуты

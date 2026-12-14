@@ -229,6 +229,8 @@ pub enum Msg {
     Weather(crate::weather::Weather),
     /// провайдер лаунчера получил данные из сети (курсы, перевод): спросить заново
     LaunchWake,
+    /// строка от плагина: папка, поколение процесса, строка (None — вышел)
+    Plug(String, u64, Option<String>),
     /// курсы по кнопке «обновить сейчас»: время загрузки или ошибка
     LaunchRates(Result<u64, String>),
     /// рабочий стол (desk.rs): список папки, миниатюра картинки, итог действия с файлами
@@ -320,6 +322,14 @@ pub struct State {
     pub sscroll_h: std::cell::Cell<i32>,
     pub stab_scroll: i32,
     pub stab_h: std::cell::Cell<i32>,
+    /// «новое» (news.rs): показать и прошлые релизы; вопрос «добавить модуль в бар?» (адрес ссылки)
+    pub news_old: bool,
+    pub news_ask: Option<&'static str>,
+    /// подсветка настройки после перехода по ссылке: ключ и когда началась
+    pub flash: Option<(&'static str, std::time::Instant)>,
+    /// найти подсвеченную строку и долистать до неё (следующий кадр); куда долистали
+    pub flash_seek: std::cell::Cell<bool>,
+    pub flash_off: std::cell::Cell<Option<i32>>,
     pub hex: Field,
     pub field_focus: Option<&'static str>,
     pub bar_ed: crate::settings::BarEd,
@@ -342,6 +352,8 @@ pub struct State {
     /// ползунок панели управления тянут: до этого времени на экране — его значение (ответ системы
     /// приходит позже и со старым), и OSD громкости и яркости молчит
     pub ctl_hold: Option<Instant>,
+    /// панель управления: открыты карточки выхода и микрофона
+    pub ctl_out: bool,
     /// открытый выпадающий список
     pub drop: Option<crate::dropdown::Drop>,
     pub wh: crate::wallhaven::Wh,
@@ -379,6 +391,8 @@ pub struct State {
     pub seek: Option<f32>,
     pub net: net::NetState,
     pub bt: net::BtState,
+    /// итог последнего действия во вкладке «копии»
+    pub bak_msg: String,
     pub wifi_pass: Field,
     pub wifi_target: String,
     /// вкладка bluetooth: раскрытое устройство (путь BlueZ)
@@ -464,6 +478,10 @@ pub struct State {
     pub weather_field: Field,
     /// своя команда лаунчера (настройки → бар)
     pub launcher_field: Field,
+    /// плагины (plugins.rs) и поле их текстового параметра
+    pub plug: crate::plugins::Hub,
+    pub plug_field: Field,
+    pub plug_edit: Option<(String, String)>,
     /// список шрифтов во вкладке «вид»: открыт ли, поиск, первая видимая строка
     /// какой список открыт: font_shell или font_widgets
     pub font_open: Option<&'static str>,
@@ -670,6 +688,11 @@ impl State {
             sscroll_h: Default::default(),
             stab_scroll: 0,
             stab_h: Default::default(),
+            news_old: false,
+            news_ask: None,
+            flash: None,
+            flash_seek: Default::default(),
+            flash_off: Default::default(),
             hex: Field::default(),
             field_focus: None,
             bar_ed: Default::default(),
@@ -685,6 +708,7 @@ impl State {
             leds: Default::default(),
             camera: vec![],
             ctl_hold: None,
+            ctl_out: false,
             drop: None,
             wh: Default::default(),
             fan: Default::default(),
@@ -709,6 +733,7 @@ impl State {
             seek: None,
             net: net::NetState::default(),
             bt: net::BtState::default(),
+            bak_msg: String::new(),
             wifi_pass: Field::default(),
             wifi_target: String::new(),
             bt_open: String::new(),
@@ -765,6 +790,9 @@ impl State {
             weather_try: None,
             weather_field: Field::default(),
             launcher_field: Field::default(),
+            plug: Default::default(),
+            plug_field: Field::default(),
+            plug_edit: None,
             font_open: None,
             font_search: Field::default(),
             set_search: Field::default(),

@@ -87,6 +87,10 @@ pub enum Act {
     IslSlotDel(usize, usize),
     // настройки
     STab(&'static str),
+    /// «новое»: ссылка журнала (адрес), прошлые релизы, ответ на «добавить модуль в бар?»
+    NewsLink(&'static str),
+    NewsOld,
+    NewsAsk(bool),
     /// колесо над содержимым вкладки и над списком вкладок
     SScroll,
     SSideScroll,
@@ -227,6 +231,10 @@ pub enum Act {
     VolSlider,
     VolMute,
     Sink(String),
+    /// разъём выхода (выход, разъём): колонки или наушники одной карты
+    SinkPort(String, String),
+    /// панель управления: карточки выбора выхода и микрофона (щелчок по значку громкости)
+    CtlOut(bool),
     /// микрофон по умолчанию (всплывашка звука, #10)
     Source(String),
     MicSlider,
@@ -234,6 +242,18 @@ pub enum Act {
     AppVol(u32),
     AppMute(u32),
     MediaPlay,
+    /// пластинка на столе: щелчок — пауза, колесо — трек
+    Vinyl,
+    /// плагины (plugins.rs): модуль бара, виджет, вкладка
+    PlugBar(String),
+    PlugWidget(String),
+    PlugToggle(String),
+    PlugRetry(String),
+    PlugBarPlace(String),
+    PlugWidgetAdd(String),
+    PlugParam(String, String),
+    PlugField(String, String),
+    PlugDir,
     MediaRepeat,
     MediaShuffle,
     MediaNext,
@@ -260,6 +280,8 @@ pub enum Act {
     BtList(bool),
     BtForget(String),
     BtScan,
+    BakRestore(String),
+    BakDel(String),
     /// полный менеджер bluetooth (blueman или bluetoothctl в терминале)
     BtManager,
     Dnd,

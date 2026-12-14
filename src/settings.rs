@@ -88,6 +88,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
         &[
             tab("launcher", "лаунчер", "search", crate::launchset::tab, "лаунчер, приложения, калькулятор, курсы, единицы, перевод, питание, выполнить команду, ширина окна, терминал"),
             tab("clipboard", "буфер обмена", "copy", crate::clipboard::tab, "буфер обмена, история буфера, сколько хранить, приват режим, звёздочки, очистить историю"),
+            tab("plugins", "плагины", "grid", crate::plugins::tab, "плагины, расширения, скрипты, модули бара, команды лаунчера, виджеты плагинов, папка плагинов"),
             tab("snap", "скриншоты", "camera", crate::snap::tab, "скриншоты, снимок, куда сохранять, папка, шаблон имени, лупа у курсора, курсор на снимке, уведомление"),
         ],
     ),
@@ -96,13 +97,18 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
         &[
             tab("system", "блокировка", "lock", tab_system, "заблокировать через, погасить экран, простой, блокировка, процессы"),
             tab("place", "место и погода", "snow", tab_place, "ночной свет, wlsunset, температура, координаты, закат, восход, погода, город, единицы"),
+            tab("bt", "bluetooth", "bt", crate::bttab::tab, "bluetooth, блютуз, наушники, колонки, мышь, клавиатура, сопряжение, подключить, забыть, заряд"),
             tab("media", "звук и плееры", "speaker", tab_media, "обложки из сети, умная пауза, плееры, микшер, музыка"),
             tab("games", "игры", "play", crate::games::tab, "игры, не беспокоить в играх, steam, gamescope, app-id"),
             tab("svc", "язык и службы", "gear", tab_svc, "язык, english, русский, сервер уведомлений, трей, mako, dunst, файл настроек, перечитать"),
+            tab("backups", "копии", "save", crate::backups::tab, "копии, резервные, бэкап, сохранить, вернуть, восстановить"),
             tab("about", "о шелле", "about", tab_about, "о шелле, версия, память, модули"),
         ],
     ),
 ];
+
+/// «новое» — не в группах: своя кнопка внизу списка (news.rs)
+pub const NEWS: Tab = tab("news", "новое", "spark", crate::news::tab, "новое, что нового, изменения, релиз, версия");
 
 /// все вкладки подряд
 pub fn tabs() -> impl Iterator<Item = &'static Tab> {
@@ -144,7 +150,7 @@ pub fn visible(st: &State) -> Vec<&'static Tab> {
 
 /// вкладка по ключу (из IPC)
 pub fn find(id: &str) -> Option<&'static Tab> {
-    tabs().find(|t| t.id == id)
+    tabs().chain(std::iter::once(&NEWS)).find(|t| t.id == id)
 }
 
 /// где рисовать содержимое (видимая часть) — общее для рисования и колеса
@@ -160,14 +166,21 @@ fn side_rect(h: i32) -> R {
 /// поле поиска над списком вкладок
 const SEARCH_H: i32 = 42;
 
+/// кнопка «новое» под списком
+const NEWS_H: i32 = 38;
+
 /// список вкладок под полем поиска (листается)
 fn list_rect(h: i32) -> R {
     let s = side_rect(h);
-    R::new(s.x, s.y + SEARCH_H, s.w, s.h - SEARCH_H)
+    R::new(s.x, s.y + SEARCH_H, s.w, s.h - SEARCH_H - NEWS_H)
 }
 
 /// прокрутка открытой вкладки (сдвиг запомнен для неё; другая вкладка начинается сверху)
 pub fn scroll_of(st: &State) -> i32 {
+    // только что долистали к подсвеченной строке (news.rs) — App ещё не перенёс в sscroll
+    if let Some(o) = st.flash_off.get() {
+        return o;
+    }
     if st.sscroll.1 == st.stab {
         st.sscroll.0
     } else {
@@ -308,9 +321,38 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         side_full,
         st.stab_scroll,
     );
+    // «новое» — под списком, отделено чертой
+    let nb = R::new(side.x, list.bottom(), side.w, NEWS_H);
+    ui.cv.fill(R::new(nb.x, nb.y, nb.w, 1), t.border);
+    crate::news::side_button(ui, st, R::new(nb.x + 8, nb.y + 6, nb.w - 16, ROW_H));
     // содержимое: фон-зона для колеса, вкладка со сдвигом, полоса прокрутки справа
     let body = body_rect(w, h);
     let tb = find(st.stab).unwrap_or(&GROUPS[0].1[0]);
+    let flash = st.flash.filter(|_| crate::news::flashing(st)).map(|f| f.0);
+    // переход по ссылке «нового»: пробный проход без рисования — где строка — и долистать к ней
+    if st.flash_seek.get() && !tb.own_scroll {
+        st.flash_seek.set(false);
+        if let Some(key) = flash {
+            let (n0, bl) = (ui.zones.len(), ui.cv.blur.len());
+            ui.cv.probe = true;
+            ui.cv.reach = i32::MIN;
+            ui.cv.push_clip(R::new(0, 0, 0, 0));
+            (tb.draw)(ui, st, body);
+            ui.cv.pop_clip();
+            ui.cv.probe = false;
+            let full = (ui.cv.reach + 12 - body.y).max(body.h);
+            let at = ui.zones[n0..]
+                .iter()
+                .find(|z| crate::news::act_key(&z.act) == Some(key))
+                .map(|z| z.r.y - ui.cv.oy - body.y);
+            ui.zones.truncate(n0);
+            ui.cv.blur.truncate(bl);
+            if let Some(y) = at {
+                st.flash_off
+                    .set(Some((y - body.h / 3).clamp(0, (full - body.h).max(0))));
+            }
+        }
+    }
     let off = if tb.own_scroll { 0 } else { scroll_of(st) };
     ui.zone(
         R::new(
@@ -325,7 +367,26 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.cv
         .push_clip(R::new(body.x - 4, body.y - 4, body.w + 8, body.h + 8));
     ui.cv.reach = i32::MIN;
+    let n0 = ui.zones.len();
     (tb.draw)(ui, st, R::new(body.x, body.y - off, body.w, body.h));
+    // рамка акцентом вокруг строки, к которой привела ссылка, — мигает пару секунд
+    if let Some(key) = flash {
+        let hit = ui.zones[n0..]
+            .iter()
+            .find(|z| crate::news::act_key(&z.act) == Some(key))
+            .map(|z| z.r);
+        if let (Some(z), true) = (hit, crate::news::flash_on(st)) {
+            let r = R::new(z.x - ui.cv.ox - 4, z.y - ui.cv.oy - 4, z.w + 8, z.h + 8);
+            for q in [
+                R::new(r.x, r.y, r.w, 2),
+                R::new(r.x, r.bottom() - 2, r.w, 2),
+                R::new(r.x, r.y, 2, r.h),
+                R::new(r.right() - 2, r.y, 2, r.h),
+            ] {
+                ui.cv.fill(q, t.red);
+            }
+        }
+    }
     // вкладка ничего не нарисовала (reach не сдвинулся с MIN) — высота окна, без переполнения
     let full = if tb.own_scroll || ui.cv.reach == i32::MIN {
         body.h
@@ -573,6 +634,8 @@ impl App {
                         self.font_first();
                     } else if f.starts_with("launcher.") {
                         self.launch_field_apply(f);
+                    } else if f == "plugin_param" {
+                        self.plug_field_apply();
                     } else if f == "launcher_cmd" {
                         self.settings_click(&Act::SCycle("launcher_apply"));
                     } else {
@@ -588,6 +651,7 @@ impl App {
                         "night_geo" => &mut self.st.geo_field,
                         "weather_city" => &mut self.st.weather_field,
                         "launcher_cmd" => &mut self.st.launcher_field,
+                        "plugin_param" => &mut self.st.plug_field,
                         f if f.starts_with("launcher.") => &mut self.st.lset.edit,
                         "font_search" => &mut self.st.font_search,
                         "set_search" => &mut self.st.set_search,

@@ -1,0 +1,44 @@
+# Пример плагина yami-lite. Скопируй папку в ~/.config/yami-lite/plugins/ — шелл подхватит сам.
+name = "Пример"
+name_en = "Demo"
+description = "счётчик в баре, виджет, команды в лаунчере"
+description_en = "a counter in the bar, a widget, launcher commands"
+exec = "main.py"
+# на что подписан: смена трека, уведомление, смена стола
+events = ["track", "notify", "workspace"]
+
+[[bar]]
+id = "count"
+name = "счётчик"
+name_en = "counter"
+
+[[widget]]
+id = "card"
+name = "карточка"
+name_en = "card"
+
+[launcher]
+prefix = "!"
+name = "пример"
+
+[[param]]
+key = "greeting"
+name = "приветствие"
+name_en = "greeting"
+type = "text"
+default = "привет"
+
+[[param]]
+key = "step"
+name = "шаг колеса"
+name_en = "wheel step"
+type = "choice"
+choices = ["1", "5", "10"]
+default = "1"
+
+[[param]]
+key = "seconds"
+name = "секунды в баре"
+name_en = "seconds in the bar"
+type = "bool"
+default = false

@@ -17,6 +17,15 @@ pub struct Dev {
     pub desc: String,
     pub vol: f64,
     pub muted: bool,
+    /// разъёмы карты, куда сейчас можно переключиться (колонки, наушники), и выбранный
+    pub ports: Vec<Port>,
+    pub port: String,
+}
+
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Port {
+    pub name: String,
+    pub desc: String,
 }
 
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -82,7 +91,34 @@ fn dev(v: &Value) -> Dev {
         desc: v["description"].as_str().unwrap_or("").into(),
         vol: vol_of(v),
         muted: v["mute"].as_bool().unwrap_or(false),
+        ports: ports(v),
+        port: v["active_port"].as_str().unwrap_or("").into(),
     }
+}
+
+/// разъёмы без «not available» (наушники не воткнуты — их нет): выбирать есть из чего, только
+/// когда их два и больше. Выбранный остаётся, даже если пропал
+fn ports(v: &Value) -> Vec<Port> {
+    let on = v["active_port"].as_str().unwrap_or("");
+    let Some(a) = v["ports"].as_array() else {
+        return vec![];
+    };
+    a.iter()
+        .filter_map(|p| {
+            let name = p["name"].as_str().filter(|n| !n.is_empty())?;
+            if name != on && p["availability"].as_str() == Some("not available") {
+                return None;
+            }
+            let desc = p["description"]
+                .as_str()
+                .filter(|d| !d.is_empty() && *d != "(null)")
+                .unwrap_or(name);
+            Some(Port {
+                name: name.into(),
+                desc: desc.into(),
+            })
+        })
+        .collect()
 }
 
 /// как показывать устройство: своё имя из настроек (audioNames) или описание PipeWire
@@ -300,6 +336,9 @@ pub fn mute_stream(idx: u32) {
 }
 pub fn set_sink(name: &str) {
     run_pactl(vec!["set-default-sink".into(), name.into()]);
+}
+pub fn set_port(sink: &str, port: &str) {
+    run_pactl(vec!["set-sink-port".into(), sink.into(), port.into()]);
 }
 pub fn set_source(name: &str) {
     run_pactl(vec!["set-default-source".into(), name.into()]);

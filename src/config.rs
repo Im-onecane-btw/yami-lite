@@ -254,6 +254,10 @@ pub struct Settings {
     pub bar_right: Vec<String>,
     /// модули, что стоят в бар-листах, но скрыты (глаз во вкладке «бар»)
     pub bar_hidden: Vec<String>,
+    /// плагины (plugins.rs), что лежат в папке, но выключены: имена их папок
+    pub plugins_off: Vec<String>,
+    /// параметры плагинов: папка → ключ → значение (по умолчанию — из plugin.toml)
+    pub plugin_params: std::collections::BTreeMap<String, serde_json::Map<String, serde_json::Value>>,
     /// gauge | graph | number
     pub cpu_style: String,
     /// модуль fan: gauge | graph | number — как цп и память (процент работы), rpm — значок и обороты
@@ -270,6 +274,8 @@ pub struct Settings {
     pub tray_pinned: Vec<String>,
     /// модуль bat прячется от сети без зарядки: полная или держит порог заряда (#21)
     pub bat_hide_full: bool,
+    /// последний релиз, который открыли во вкладке «новое» (news.rs): другой — точка дышит
+    pub news_seen: String,
     /// чужие программы в цветах палитры (recolor::APPS; настройки → цвет → программы); по умолчанию
     /// ни одной: выключенную шелл не трогает
     pub theme_apps: Vec<String>,
@@ -475,6 +481,9 @@ pub struct Settings {
     /// bluetooth: при включении адаптера (и запуске шелла) подключить доверенные устройства —
     /// один проход, по одному, как у Noctalia
     pub bt_connect_on: bool,
+    /// копия настроек раз в сутки (backups.rs) и сколько хранить суточных
+    pub backup_daily: bool,
+    pub backup_keep: u32,
     /// приватность: приложения (app-id), спрятанные из трансляции экрана (hide.rs)
     pub hide_apps: Vec<String>,
     /// рабочий стол (desk.rs): значки файлов из папки стола, их размер, скрытые файлы
@@ -693,6 +702,8 @@ impl Default for Settings {
             bar_left: v(&["launcher", "sep", "workspaces"]),
             bar_center: v(&["tasks"]),
             bar_hidden: vec![],
+            plugins_off: vec![],
+            plugin_params: Default::default(),
             bar_right: v(&[
                 "privacy_mic",
                 "privacy_screen",
@@ -720,6 +731,7 @@ impl Default for Settings {
             tray_pixel: false,
             tray_pinned: vec![],
             bat_hide_full: false,
+            news_seen: String::new(),
             theme_apps: vec![],
             clock_seconds: false,
             clock_date: true,
@@ -865,6 +877,8 @@ impl Default for Settings {
             night_geo: String::new(),
             weather_city: String::new(),
             bt_connect_on: true,
+            backup_daily: true,
+            backup_keep: 7,
             hide_apps: vec![],
             desk: true,
             desk_size: 56,
@@ -972,7 +986,9 @@ impl Settings {
         ] {
             // модули, которых нет в каталоге или не собранных (features.rs), — убрать
             l.retain(|m| {
-                ALL_MODULES.iter().any(|(id, _)| id == m) && crate::features::module_on(m)
+                // модуль плагина живёт, пока лежит сам плагин: пропавший просто не рисуется
+                m.starts_with("plugin:")
+                    || ALL_MODULES.iter().any(|(id, _)| id == m) && crate::features::module_on(m)
             });
         }
         self.widgets
