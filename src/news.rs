@@ -346,10 +346,11 @@ fn item(
             Span::Text(s) => (*s, None),
             Span::Link(w, a) => (*w, target(a)),
         };
-        // слова по одному: перенос на границе слова; пробелы на краях куска сохраняем
+        // слова по одному: перенос на границе слова; пробелы на краях куска сохраняем. Сначала
+        // раскладка, потом рисование: ссылка из нескольких слов подсвечивается целиком
         let lead = text.starts_with(' ');
-        let words: Vec<&str> = text.split_whitespace().collect();
-        for (i, w) in words.iter().enumerate() {
+        let mut placed: Vec<(&str, i32, R)> = vec![];
+        for (i, w) in text.split_whitespace().enumerate() {
             let mut gap = 0;
             if (i > 0 || lead) && x > x0 {
                 x += space;
@@ -363,23 +364,30 @@ fn item(
             }
             // слова одной ссылки: подчёркивание и зона щелчка — и через пробел между ними
             let pad = if i > 0 { gap } else { 0 };
-            let r = R::new(x - pad, y, ww + pad, lh - 2);
-            match link {
-                Some(tg) => {
-                    let hov = ui.hover(r);
-                    let c = if hov { t.ember } else { t.red };
-                    ui.cv.text(ui.f, PX, x, y, w, c);
-                    ui.cv.fill(R::new(r.x, y + lh - 4, r.w, 1), c.alpha(0.8));
-                    ui.zone(r, Act::NewsLink(tg.addr), Cur::Pointer);
-                    if hov {
-                        *tip = Some((tg, r));
+            placed.push((w, x, R::new(x - pad, y, ww + pad, lh - 2)));
+            x += ww;
+        }
+        match link {
+            Some(tg) => {
+                let hov = placed.iter().any(|p| ui.hover(p.2));
+                let c = if hov { t.ember } else { t.red };
+                for (w, wx, r) in &placed {
+                    ui.cv.text(ui.f, PX, *wx, r.y, w, c);
+                    ui.cv
+                        .fill(R::new(r.x, r.y + lh - 4, r.w, 1), c.alpha(0.8));
+                    ui.zone(*r, Act::NewsLink(tg.addr), Cur::Pointer);
+                }
+                if hov {
+                    if let Some(p) = placed.first() {
+                        *tip = Some((tg, p.2));
                     }
                 }
-                None => {
-                    ui.cv.text(ui.f, PX, x, y, w, t.text_dim);
+            }
+            None => {
+                for (w, wx, r) in &placed {
+                    ui.cv.text(ui.f, PX, *wx, r.y, w, t.text_dim);
                 }
             }
-            x += ww;
         }
         // кусок кончился пробелом — следующий начнётся через пробел
         if text.ends_with(' ') && x > x0 {
