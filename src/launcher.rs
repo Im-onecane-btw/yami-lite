@@ -37,6 +37,8 @@ pub struct View {
     /// "free" — где оставил, "fifth" — на пятой части сверху, "center" — по центру экрана
     pub place: String,
     pub anim: bool,
+    pub grid: bool,
+    pub descriptions: bool,
 }
 
 pub fn view(st: &State) -> View {
@@ -54,6 +56,14 @@ pub fn view(st: &State) -> View {
             .and_then(serde_json::Value::as_str)
             .unwrap_or("free")
             .to_string(),
+        grid: v
+            .and_then(|v| v.get("style"))
+            .and_then(serde_json::Value::as_str)
+            == Some("grid"),
+        descriptions: v
+            .and_then(|v| v.get("descriptions"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true),
         anim: v
             .and_then(|v| v.get("animations"))
             .and_then(serde_json::Value::as_bool)
@@ -110,29 +120,83 @@ impl Launcher {
 
 // ── рисование ───────────────────────────────────────────────────────────────
 
+// Один расчёт для отрисовки, колеса и клавиатуры. Перевод, команды и
+// смешанные результаты остаются строками с подсказками и подтверждениями.
+#[derive(Clone, Copy)]
+struct Layout {
+    cols: usize,
+    lines: usize,
+    height: i32,
+}
+
+impl Layout {
+    fn new(v: &View, rows: &[Row]) -> Self {
+        if v.grid && !rows.is_empty() && rows.iter().all(|r| r.item.id.starts_with("app:")) {
+            let height = if v.descriptions { 106 } else { 86 };
+            Self {
+                cols: ((v.width - 14) / 112).max(1) as usize,
+                lines: (v.rows * ROW as usize / height as usize).max(1),
+                height,
+            }
+        } else {
+            Self {
+                cols: 1,
+                lines: v.rows,
+                height: ROW,
+            }
+        }
+    }
+
+    fn max_scroll(self, count: usize) -> usize {
+        count.div_ceil(self.cols).saturating_sub(self.lines) * self.cols
+    }
+
+    fn reveal(self, index: usize, scroll: usize) -> usize {
+        let line = index / self.cols;
+        let first = (scroll / self.cols).clamp((line + 1).saturating_sub(self.lines), line);
+        first * self.cols
+    }
+}
+
 /// рисует окно; возвращает прямоугольник рамки — ввод только над ним
 pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) -> R {
     let t = ui.t;
     let l = &st.launch;
     let fw = w - 6;
-    let rows_n = view(st).rows;
-    // высота списка: сколько строк влезает по своим высотам
-    let heights: Vec<i32> = l
+    let v = view(st);
+    let layout = Layout::new(&v, &l.rows);
+    let cols = layout.cols as i32;
+    let mut cells = Vec::new();
+    let mut list_h = 0;
+    let start = if cols == 1 {
+        l.scroll
+    } else {
+        (l.scroll / layout.cols * layout.cols).min(layout.max_scroll(l.rows.len()))
+    };
+    for (k, row) in l
         .rows
         .iter()
-        .skip(l.scroll)
-        .take(rows_n)
-        .map(|r| row_h(ui, r, fw))
-        .collect();
-    let mut list_h = 0;
-    let mut shown = 0;
-    for h in &heights {
-        if list_h + h > rows_n as i32 * ROW {
-            break;
+        .skip(start)
+        .take(layout.lines * layout.cols)
+        .enumerate()
+    {
+        let h = if cols == 1 {
+            row_h(ui, row, fw)
+        } else {
+            layout.height
+        };
+        let col = k as i32 % cols;
+        if col == 0 {
+            if list_h + h > v.rows as i32 * ROW {
+                break;
+            }
+            list_h += h;
         }
-        list_h += h;
-        shown += 1;
+        let x = col * (fw - 8) / cols;
+        let right = (col + 1) * (fw - 8) / cols;
+        cells.push(R::new(4 + x, HEAD + 6 + list_h - h, right - x, h));
     }
+    let shown = cells.len().div_ceil(layout.cols);
     let fh = HEAD + if shown > 0 { list_h + 12 } else { 0 };
     let fr = R::new(0, 0, fw, fh);
     ui.frame(fr, false);
@@ -196,27 +260,23 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) -> R {
     ui.cv.fill(R::new(8, HEAD - 1, fw - 16, 1), t.border);
     let lr = R::new(4, HEAD + 6, fw - 8, list_h);
     ui.cv.push_clip(lr);
-    let mut y = lr.y;
-    for (k, h) in heights.iter().take(shown).enumerate() {
-        let i = l.scroll + k;
-        let r = R::new(lr.x, y, lr.w, *h);
-        draw_row(ui, st, &l.rows[i], i, r);
-        y += h;
+    ui.zone(lr, Act::LaunchList, Cur::Default);
+    for (k, r) in cells.into_iter().enumerate() {
+        let i = start + k;
+        let row = &l.rows[i];
+        if cols > 1 {
+            draw_tile(ui, &row.item, i == l.sel, r, v.descriptions);
+        } else {
+            draw_row(ui, st, row, i, r, v.descriptions);
+        }
+        ui.zone(r, Act::LaunchRow(i), Cur::Pointer);
     }
     ui.cv.pop_clip();
-    ui.zone(lr, Act::LaunchList, Cur::Default);
-    for (k, h) in heights.iter().take(shown).enumerate() {
-        let i = l.scroll + k;
-        let yy = lr.y + heights[..k].iter().sum::<i32>();
-        ui.zone(R::new(lr.x, yy, lr.w, *h), Act::LaunchRow(i), Cur::Pointer);
-    }
-    // полоса прокрутки, если строк больше, чем видно
-    if l.rows.len() > shown {
-        let track = R::new(fw - 6, lr.y, 2, list_h);
-        let n = l.rows.len() as i32;
-        let th = (list_h * shown as i32 / n).max(10);
-        let ty = track.y + (list_h - th) * l.scroll as i32 / (n - shown as i32).max(1);
-        ui.cv.fill(R::new(track.x, ty, 2, th), t.text_faint);
+    let total = l.rows.len().div_ceil(layout.cols);
+    if total > shown {
+        let th = (list_h * shown as i32 / total as i32).max(10);
+        let ty = lr.y + (list_h - th) * (start / layout.cols) as i32 / (total - shown) as i32;
+        ui.cv.fill(R::new(fw - 6, ty, 2, th), t.text_faint);
     }
     fr
 }
@@ -236,7 +296,38 @@ const fn text_x() -> i32 {
     54
 }
 
-fn draw_row(ui: &mut Ui, st: &State, row: &Row, i: usize, r: R) {
+fn draw_tile(ui: &mut Ui, item: &Item, selected: bool, r: R, descriptions: bool) {
+    let t = ui.t;
+    if selected {
+        ui.cv.pxbox(
+            R::new(r.x + 2, r.y + 2, r.w - 4, r.h - 4),
+            &BoxStyle::new(t.surface_hi, t.red),
+        );
+    }
+    let icon = R::new(r.x + (r.w - 48) / 2, r.y + 8, 48, 48);
+    draw_icon(ui, &item.icon, &item.title, icon, selected);
+    let title = R::new(r.x + 7, r.y + 59, r.w - 14, 21);
+    let label = ui.f.elide(PX, &item.title, title.w);
+    ui.cv.text_center(
+        ui.f,
+        PX,
+        title,
+        &label,
+        if selected { t.text_hi } else { t.text },
+    );
+    if descriptions {
+        let sub = ui.f.elide(PX, &item.subtitle, title.w);
+        ui.cv.text_center(
+            ui.f,
+            PX,
+            R::new(title.x, title.y + 20, title.w, 20),
+            &sub,
+            t.text_dim,
+        );
+    }
+}
+
+fn draw_row(ui: &mut Ui, st: &State, row: &Row, i: usize, r: R, descriptions: bool) {
     let t = ui.t;
     let l = &st.launch;
     let it = &row.item;
@@ -265,7 +356,8 @@ fn draw_row(ui: &mut Ui, st: &State, row: &Row, i: usize, r: R) {
     let tw = r.right() - x - 10 - hint_w;
     let lh = ui.f.line(PX);
     let title_c = if sel { t.text_hi } else { t.text };
-    let mut y = r.y + 6;
+    let subtitle = descriptions || !it.id.starts_with("app:");
+    let mut y = r.y + if subtitle { 6 } else { (r.h - lh) / 2 };
     if it.wrap {
         let lines = ui.f.wrap(PX, &it.title, tw, WRAP_LINES);
         for ln in &lines {
@@ -304,20 +396,22 @@ fn draw_row(ui: &mut Ui, st: &State, row: &Row, i: usize, r: R) {
         y += lh;
     }
     // подпись: «Нажмите Enter ещё раз…», «✓ скопировано» или от провайдера
-    let sub_c = if armed {
-        t.warn
-    } else if sel {
-        t.text_dim
-    } else {
-        t.text_faint
-    };
-    let sub = if l.copied.as_deref() == Some(it.id.as_str()) {
-        crate::tf!("✓ скопировано", "✓ copied")
-    } else {
-        it.subtitle.clone()
-    };
-    let sub = ui.f.elide(PX, &sub, tw);
-    ui.cv.text(ui.f, PX, x, y + 1, &sub, sub_c);
+    if subtitle {
+        let sub_c = if armed {
+            t.warn
+        } else if sel {
+            t.text_dim
+        } else {
+            t.text_faint
+        };
+        let sub = if l.copied.as_deref() == Some(it.id.as_str()) {
+            crate::tf!("✓ скопировано", "✓ copied")
+        } else {
+            it.subtitle.clone()
+        };
+        let sub = ui.f.elide(PX, &sub, tw);
+        ui.cv.text(ui.f, PX, x, y + 1, &sub, sub_c);
+    }
     // подсказка у выбранной строки: что сделает Enter
     if sel {
         let hint = match &it.action {
@@ -701,11 +795,25 @@ impl App {
 
     /// пересчитать строки по запросу
     fn launcher_update(&mut self) {
+        let grid = view(&self.st).grid;
         let l = &mut self.st.launch;
         let q = l.field.text().to_owned();
         l.armed = None;
         l.asked = q.clone();
-        l.rows = l.engine.as_mut().map(|e| e.query(&q)).unwrap_or_default();
+        l.rows = l
+            .engine
+            .as_mut()
+            .map(|e| {
+                if grid && q.trim().is_empty() {
+                    e.all()
+                        .into_iter()
+                        .filter(|r| r.item.id.starts_with("app:"))
+                        .collect()
+                } else {
+                    e.query(&q)
+                }
+            })
+            .unwrap_or_default();
         l.sel = 0;
         l.scroll = 0;
         // таймер фразой («5m чай», «в 18:30 созвон», «секундомер») — первой строкой
@@ -777,7 +885,7 @@ impl App {
     }
 
     fn launcher_move(&mut self, delta: isize) {
-        let rows_n = view(&self.st).rows;
+        let layout = Layout::new(&view(&self.st), &self.st.launch.rows);
         let l = &mut self.st.launch;
         if l.rows.is_empty() {
             return;
@@ -790,11 +898,7 @@ impl App {
         } else {
             next.clamp(0, last)
         } as usize;
-        if l.sel < l.scroll {
-            l.scroll = l.sel;
-        } else if l.sel >= l.scroll + rows_n {
-            l.scroll = l.sel + 1 - rows_n;
-        }
+        l.scroll = layout.reveal(l.sel, l.scroll);
         self.launcher_disarm();
     }
 
@@ -807,13 +911,13 @@ impl App {
 
     /// колесо над списком
     pub fn launcher_scroll(&mut self, up: bool) {
-        let rows_n = view(&self.st).rows;
+        let layout = Layout::new(&view(&self.st), &self.st.launch.rows);
         let l = &mut self.st.launch;
-        let max = l.rows.len().saturating_sub(rows_n);
+        let max = layout.max_scroll(l.rows.len());
         l.scroll = if up {
-            l.scroll.saturating_sub(1)
+            l.scroll.saturating_sub(layout.cols)
         } else {
-            (l.scroll + 1).min(max)
+            (l.scroll + layout.cols).min(max)
         };
         self.dirty(&SKind::Modal);
     }
@@ -1027,11 +1131,18 @@ impl App {
         } else {
             None
         };
+        let layout = Layout::new(&view(&self.st), &self.st.launch.rows);
+        let cols = layout.cols as isize;
+        let grid_nav = cols > 1 && !m.ctrl && !m.shift;
         let step: Option<isize> = match e.keysym {
-            Keysym::Up | Keysym::ISO_Left_Tab => Some(-1),
-            Keysym::Down | Keysym::Tab => Some(1),
-            Keysym::Page_Up => Some(-(view(&self.st).rows as isize)),
-            Keysym::Page_Down => Some(view(&self.st).rows as isize),
+            Keysym::Up => Some(-cols),
+            Keysym::Down => Some(cols),
+            Keysym::Left if grid_nav => Some(-1),
+            Keysym::Right if grid_nav => Some(1),
+            Keysym::ISO_Left_Tab => Some(-1),
+            Keysym::Tab => Some(1),
+            Keysym::Page_Up => Some(-cols * layout.lines as isize),
+            Keysym::Page_Down => Some(cols * layout.lines as isize),
             _ => match ctrl_letter {
                 Some('K' | 'P') => Some(-1),
                 Some('J' | 'N') => Some(1),
@@ -1135,8 +1246,10 @@ impl App {
     /// `launcher key down|up|enter|shift-enter|esc` (nest.sh)
     pub fn launcher_test_key(&mut self, k: &str) {
         match k {
-            "down" => self.launcher_move(1),
-            "up" => self.launcher_move(-1),
+            "down" | "up" => {
+                let cols = Layout::new(&view(&self.st), &self.st.launch.rows).cols as isize;
+                self.launcher_move(if k == "down" { cols } else { -cols });
+            }
             "enter" => {
                 let i = self.st.launch.sel;
                 self.launcher_activate(i, false);
@@ -1172,4 +1285,24 @@ pub fn copy_text(text: &str) -> bool {
 /// открыт ли лаунчер — для тика (точки ожидания сети)
 pub fn busy(st: &State) -> bool {
     st.modal == Some(Modal::Launcher) && st.launch.rows.iter().any(|r| r.item.busy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Layout;
+
+    #[test]
+    fn scroll_to_partial_grid_row() {
+        let layout = Layout {
+            cols: 5,
+            lines: 3,
+            height: 106,
+        };
+        assert_eq!(layout.max_scroll(0), 0);
+        assert_eq!(layout.max_scroll(15), 0);
+        assert_eq!(layout.max_scroll(16), 5);
+        assert_eq!(layout.reveal(15, 0), 5);
+        assert_eq!(layout.reveal(4, 5), 0);
+        assert_eq!(layout.reveal(24, 15), 15);
+    }
 }
