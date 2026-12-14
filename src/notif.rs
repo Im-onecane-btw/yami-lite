@@ -323,6 +323,15 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
     }
 }
 
+pub fn switch_osd(st: &State, kind: &str) -> Option<(&'static str, &'static str, bool)> {
+    match kind {
+        "caps" => Some(("up", "Caps Lock", st.leds.caps)),
+        "num" => Some(("calc", "Num Lock", st.leds.num)),
+        "touchpad" => Some(("dev_tablet", "тачпад", st.touchpad_on)),
+        _ => None,
+    }
+}
+
 pub fn draw_osd(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let t = ui.t;
     let Some((kind, _)) = st.osd else { return };
@@ -411,10 +420,8 @@ pub fn draw_osd(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     } else if kind == "bright" {
         let b = st.leds.bright.unwrap_or(0.0);
         gauge(ui, "sun", "яркость", &pct(b as f64), b, false);
-    } else if kind == "caps" {
-        state(ui, "up", "Caps Lock", st.leds.caps);
-    } else if kind == "num" {
-        state(ui, "calc", "Num Lock", st.leds.num);
+    } else if let Some((icon, label, on)) = switch_osd(st, kind) {
+        state(ui, icon, label, on);
     } else {
         let b = R::new(10, 12, 44, 32);
         ui.cv.pxbox(b, &BoxStyle::new(t.red, t.ember).bevel(true));
@@ -677,6 +684,7 @@ pub const OSD_KINDS: &[(&str, &str)] = &[
     ("layout", "раскладка"),
     ("caps", "Caps Lock"),
     ("num", "Num Lock"),
+    ("touchpad", "тачпад"),
 ];
 
 impl App {

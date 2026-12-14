@@ -339,6 +339,7 @@ pub struct State {
     pub notifs: notif::Notifs,
     pub osd: Option<(&'static str, Instant)>,
     pub leds: crate::leds::Leds,
+    pub touchpad_on: bool,
     pub camera: Vec<String>,
     /// ползунок панели управления тянут: до этого времени на экране — его значение (ответ системы
     /// приходит позже и со старым), и OSD громкости и яркости молчит
@@ -685,6 +686,7 @@ impl State {
             walls_anchored: false,
             notifs: notif::Notifs::default(),
             osd: None,
+            touchpad_on: true,
             leds: Default::default(),
             camera: vec![],
             ctl_hold: None,

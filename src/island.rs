@@ -91,6 +91,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("layout", "раскладка"),
     ("caps", "Caps Lock"),
     ("num", "Num Lock"),
+    ("touchpad", "тачпад"),
     ("power", "зарядка"),
     ("bt", "bluetooth"),
 ];
@@ -872,9 +873,10 @@ fn live_w(ui: &mut Ui, st: &State, l: &Live) -> i32 {
             let (_, _, v, _) = osd_val(st, k);
             14 + 10 + GAUGE_W + 10 + ui.w(PX, &v).max(ui.w(PX, "100%"))
         }
-        Live::Osd("caps") => 14 + 10 + ui.w(PX, "Caps Lock") + 10 + ui.w(PX, "выключен"),
-        Live::Osd("num") => 14 + 10 + ui.w(PX, "Num Lock") + 10 + ui.w(PX, "выключен"),
-        Live::Osd(_) => {
+        Live::Osd(k) => {
+            if let Some((_, label, _)) = crate::notif::switch_osd(st, k) {
+                return 14 + 10 + ui.w(PX, label) + 10 + ui.w(PX, "выключен");
+            }
             let name = st
                 .wm
                 .kb_names
@@ -949,41 +951,23 @@ fn live_draw(ui: &mut Ui, st: &State, l: &Live, r: R) {
                 if off { t.text_faint } else { t.text },
             );
         }
-        Live::Osd(k @ ("caps" | "num")) => {
-            let on = if *k == "caps" {
-                st.leds.caps
-            } else {
-                st.leds.num
-            };
-            ui.cv.icon(
-                if *k == "caps" { "up" } else { "calc" },
-                x,
-                cy - 7,
-                2,
-                if on { t.red } else { t.text_faint },
-            );
-            let lw = ui.text_in(
-                PX,
-                R::new(x + 24, 0, r.w, H - 1),
-                if *k == "caps" {
-                    "Caps Lock"
-                } else {
-                    "Num Lock"
-                },
-                t.text,
-            );
-            ui.text_in(
-                PX,
-                R::new(x + 34 + lw, 0, r.w, H - 1),
-                if on {
-                    "включён"
-                } else {
-                    "выключен"
-                },
-                if on { t.red } else { t.text_faint },
-            );
-        }
-        Live::Osd(_) => {
+        Live::Osd(k) => {
+            if let Some((icon, label, on)) = crate::notif::switch_osd(st, k) {
+                ui.cv
+                    .icon(icon, x, cy - 7, 2, if on { t.red } else { t.text_faint });
+                let lw = ui.text_in(PX, R::new(x + 24, 0, r.w, H - 1), label, t.text);
+                ui.text_in(
+                    PX,
+                    R::new(x + 34 + lw, 0, r.w, H - 1),
+                    if on {
+                        "включён"
+                    } else {
+                        "выключен"
+                    },
+                    if on { t.red } else { t.text_faint },
+                );
+                return;
+            }
             let short = st.wm.kb_short();
             let bw = ui.w(PX, &short) + 12;
             let b = R::new(x, cy - 10, bw, 20);

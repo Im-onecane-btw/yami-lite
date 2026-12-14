@@ -260,6 +260,11 @@ fn help_msg(y: &Sty) {
             "toggle idle inhibition",
         ),
         (
+            "touchpad on|off",
+            "показать состояние тачпада в OSD",
+            "show the touchpad state in the OSD",
+        ),
+        (
             "reload | restart | quit",
             "перечитать настройки / перезапуск / выход",
             "reload settings / restart / quit",
@@ -281,6 +286,7 @@ pub fn msg_ok(cmd: &str) -> bool {
     let head = w.next().unwrap_or("");
     let one = |w: &mut std::str::SplitWhitespace| w.next().is_none();
     match head {
+        "touchpad" => matches!(cmd.trim(), "touchpad on" | "touchpad off"),
         "hide" => crate::features::PRIVACY && one(&mut w),
         "power" | "lock" | "bar" | "edit" | "reload" | "quit" | "ping" | "restart" | "night"
         | "walls" | "calculator" | "caffeine" => one(&mut w),
@@ -627,6 +633,8 @@ mod tests {
             "wallpaper /a b.png",
             "wallpaper",
             "night",
+            "touchpad on",
+            "touchpad off",
             "caffeine",
             "launcher",
             "launcher query 2+2",
@@ -641,6 +649,9 @@ mod tests {
             "settings nope",
             "power now",
             "caffeine bogus",
+            "touchpad",
+            "touchpad toggle",
+            "touchpad on off",
             "launcher nope",
             "launcher key left",
             "",
