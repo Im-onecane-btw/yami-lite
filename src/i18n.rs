@@ -419,6 +419,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("перезапустить после установки", "restart after install"),
     ("через 10 секунд, если не отменить", "in 10 seconds unless cancelled"),
     ("сборка", "build"),
+    ("потоки сборки", "build threads"),
     ("компоновщик", "compositor"),
     ("как сейчас", "as now"),
     ("приватность окон", "window privacy"),

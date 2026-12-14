@@ -154,6 +154,16 @@ impl Upd {
     }
 }
 
+/// сколько потоков даёт ползунок «потоки сборки»: 1, половина ядер, все
+fn threads(level: u8) -> usize {
+    let n = std::thread::available_parallelism().map_or(1, |n| n.get());
+    match level {
+        1 => 1,
+        2 => (n / 2).max(1),
+        _ => n,
+    }
+}
+
 fn src_dir() -> PathBuf {
     hikari_px::paths::cache_dir().join("hikari/src")
 }
@@ -297,7 +307,16 @@ impl App {
         // всегда по одному флагу: --all не включает fan
         flags.extend(u.mods.iter().map(|m| format!("--{m}")));
         let src = src_dir();
+        let level = self.st.set.upd_threads;
         let mut cmd = std::process::Command::new("sh");
+        // через окружение, не флагом: старый install.sh (откат, прошлый тег) флага не знает.
+        // 1 — профиль как в Cargo.toml (fat LTO); иначе thin LTO и потоки по ползунку,
+        // codegen-units постоянный — чтобы бинарник не зависел от числа ядер
+        if level >= 2 {
+            cmd.env("CARGO_PROFILE_RELEASE_LTO", "thin")
+                .env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")
+                .env("CARGO_BUILD_JOBS", threads(level).to_string());
+        }
         cmd.arg("-c")
             .arg(SCRIPT)
             .arg("sh")
@@ -324,9 +343,14 @@ impl App {
             .map(|t| t.matches("[[package]]").count() as u32)
             .unwrap_or(0);
         u.log.push(format!(
-            "$ install.sh --no-install {}   ({})",
+            "$ install.sh --no-install {}   ({}, {})",
             flags.join(" "),
-            refs.split(' ').next().unwrap_or("")
+            refs.split(' ').next().unwrap_or(""),
+            if level >= 2 {
+                format!("thin LTO, -j {}", threads(level))
+            } else {
+                "fat LTO".into()
+            }
         ));
         let mut child = match cmd.spawn() {
             Ok(c) => c,
@@ -823,6 +847,17 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         );
     }
     y += ((MODS.len() as i32 + cols - 1) / cols) * 32 + 6;
+    // потоки сборки: 1 · половина · все — значение числом потоков
+    ui.slider(
+        R::new(b.x, y, (b.w - 12) / 2, 40),
+        "потоки сборки",
+        (s.upd_threads.clamp(1, 3) - 1) as f32 / 2.0,
+        &threads(s.upd_threads).to_string(),
+        2,
+        // ввод квантуется вверх (ceil): 0..3 на 3 шага — каждой трети ползунка своё значение
+        Act::SSlider("upd_threads", 0.0, 3.0, 3),
+    );
+    y += 48;
     let third = (b.w - 12) / 3;
     if u.building() {
         ui.button(

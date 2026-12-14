@@ -262,6 +262,7 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         "task_width" => s.task_width = (v / 10.0).round() as i32 * 10,
         "wall_pixel" => s.wall_pixel = v.round().max(1.0) as i32,
         "wall_dim" => s.wall_dim = (v * 20.0).round() / 20.0,
+        "upd_threads" => s.upd_threads = (v.round() as u8).clamp(1, 3),
         _ => {}
     }
 }
@@ -296,6 +297,7 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "task_width" => s.task_width as f32,
         "wall_pixel" => s.wall_pixel as f32,
         "wall_dim" => s.wall_dim,
+        "upd_threads" => s.upd_threads as f32,
         _ => 0.0,
     }
 }
