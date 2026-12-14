@@ -124,6 +124,8 @@ fn main() {
         libc::mallopt(libc::M_ARENA_MAX, 2);
     }
     #[cfg(feature = "rename")]
+    rename::adopt();
+    #[cfg(feature = "rename")]
     let renamed = rename::migrate();
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 1 {

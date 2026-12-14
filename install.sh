@@ -92,6 +92,9 @@ if [ -n "$features" ]; then
 else
     cargo build --release
 fi
+# обновлялка шелла под старым именем (≤ 1.1.2) забирает target/release/yami-lite: отдать ей
+# hikari под этим именем — запустившись, он сам переселится в hikari (src/rename.rs)
+case ",$features," in *,rename,*) cp -f target/release/hikari target/release/yami-lite ;; esac
 
 if [ "$install" = 1 ]; then
     mkdir -p "$prefix"

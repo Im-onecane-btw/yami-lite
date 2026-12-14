@@ -17,6 +17,30 @@ fn state_base() -> PathBuf {
         .unwrap_or_else(|| paths::home().join(".local/state"))
 }
 
+/// запущены под старым именем (поставила обновлялка 1.1.2 на место yami-lite): положить себя
+/// рядом как hikari, поставить ярлык и значок и перезапуститься уже им — тот уберёт yami-lite
+pub fn adopt() {
+    use std::os::unix::process::CommandExt;
+    let exe = paths::self_exe();
+    if exe.file_name().is_none_or(|n| n != OLD) || exe.components().any(|c| c.as_os_str() == "target") {
+        return;
+    }
+    let new = exe.with_file_name(NEW);
+    let tmp = exe.with_file_name(format!("{NEW}.new"));
+    if std::fs::copy(&exe, &tmp).is_err() || std::fs::rename(&tmp, &new).is_err() {
+        return;
+    }
+    let data = paths::data_dir();
+    let icons = data.join("icons/hicolor/scalable/apps");
+    let apps = data.join("applications");
+    let _ = std::fs::create_dir_all(&icons);
+    let _ = std::fs::create_dir_all(&apps);
+    let _ = std::fs::write(icons.join("hikari.svg"), include_str!("../assets/hikari.svg"));
+    let _ = std::fs::write(apps.join("hikari.desktop"), include_str!("../assets/hikari.desktop"));
+    // exec на месте: тот же pid, тот же родитель (компоновщик); вернулся — значит, не вышло
+    let _ = std::process::Command::new(&new).args(std::env::args_os().skip(1)).exec();
+}
+
 /// перенести старые папки; true — что-то перенесено (значит, это первый запуск после смены имени)
 pub fn migrate() -> bool {
     let mut moved = false;
@@ -33,8 +57,8 @@ pub fn migrate() -> bool {
     }
     if moved {
         fix_settings();
-        remove_old_install();
     }
+    remove_old_install();
     moved
 }
 
