@@ -127,6 +127,9 @@ pub struct Surf {
     pub born: Instant,
     pub viewport: Option<wp_viewport::WpViewport>,
     pub margin: (i32, i32),
+    /// отложенный сдвиг при ресайзе `(x, y, w, h, к_правому, к_нижнему)`: применяется
+    /// в одном commit с новым буфером после configure, чтобы противоположный край не прыгал
+    pub pending_margin: Option<(i32, i32, i32, i32, bool, bool)>,
     /// где поверхность сейчас у композитора (подтверждено wl_display.sync): события
     /// курсора приходят относительно именно этого места, а не только что запрошенного
     pub applied: (i32, i32),
@@ -334,6 +337,12 @@ pub struct State {
     pub bar_ed: crate::settings::BarEd,
     pub sel_widget: u32,
     pub editing: bool,
+    /// старые сетки EditGrid, удерживающие затемнение до первого кадра новой после restack
+    pub stale_grids: Vec<u32>,
+    /// растягивание виджета за угол: его рамка (x, y, w, h) в начале
+    pub wresize_from: Option<(i32, i32, i32, i32)>,
+    /// вид, который добавит «+» в редакторе
+    pub add_kind: &'static str,
     /// выбранный в календаре день (days_from_civil); None — не выбран
     pub cal_pick: Option<i64>,
     /// виджет прилип к кресту посередине экрана: (по x, по y) — линия креста горит
@@ -453,6 +462,10 @@ pub struct State {
     pub caffeine: crate::caffeine::Caffeine,
     /// виджет без подложки стоит на светлых обоях (widgets.rs, widget_contrast)
     pub widget_bg: HashMap<u32, bool>,
+    /// цвет обоев под виджетом (widgets.rs, режим «из обоев»)
+    pub widget_tint: HashMap<u32, crate::gfx::C>,
+    /// поле своего #hex цвета в окне настроек виджета
+    pub w_hex: Field,
     /// окно ответа из уведомления
     pub reply: crate::reply::Reply,
     /// лаунчер: поиск, запрос, строки (launcher.rs)
@@ -701,7 +714,10 @@ impl State {
             field_focus: None,
             bar_ed: Default::default(),
             sel_widget: 0,
+            wresize_from: None,
+            add_kind: "clock",
             editing: false,
+            stale_grids: vec![],
             cal_pick: None,
             snap_cross: (false, false),
             edit_reopen: false,
@@ -781,6 +797,8 @@ impl State {
             night: Default::default(),
             caffeine: Default::default(),
             widget_bg: HashMap::new(),
+            widget_tint: HashMap::new(),
+            w_hex: Field::default(),
             reply: Default::default(),
             launch: Default::default(),
             clip: Default::default(),
@@ -1233,6 +1251,7 @@ impl App {
                 born: Instant::now(),
                 viewport,
                 margin: (margin.3, margin.0),
+                pending_margin: None,
                 applied: (margin.3, margin.0),
                 input: None,
                 input_set: None,

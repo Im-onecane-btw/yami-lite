@@ -416,6 +416,7 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
         "clock" => {
             tog(ui, &mut y, "секунды", s.clock_seconds, "clock_seconds");
             tog(ui, &mut y, "дата", s.clock_date, "clock_date");
+            tog(ui, &mut y, "12 часов (AM/PM)", s.clock_12h, "clock_12h");
         }
         "cpu" | "ram" | "gpu" | "disk" => opt(
             ui,
@@ -627,12 +628,105 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
     let _ = y;
 }
 
+/// пресеты формы: (подпись, плавает, ширина %, отступ, скругление). Только форма — модули и
+/// их порядок не трогаются. Последний пресет — островок (отдельный режим бара)
+pub const SHAPES: [(&str, bool, i32, i32, i32); 3] = [
+    ("плоский", false, 100, 6, 0),
+    ("плавающий", true, 100, 8, 3),
+    ("капсула", true, 60, 8, 8),
+];
+
+/// какой пресет совпадает с текущими настройками (SHAPES.len() — островок)
+fn shape_now(s: &crate::config::Settings) -> Option<usize> {
+    if s.bar_island {
+        return Some(SHAPES.len());
+    }
+    SHAPES.iter().position(|&(_, f, w, m, r)| {
+        s.bar_float == f
+            && s.num("bar_width_pc") == w
+            && (!f || s.num("bar_margin") == m)
+            && s.num("bar_radius") == r
+    })
+}
+
+/// ряд пресетов формы с мини-превью: экран и бар на нём
+fn shape_presets(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
+    let n = SHAPES.len() as i32 + 1;
+    let gap = 8;
+    let tw = (b.w - gap * (n - 1)) / n;
+    let th = 64;
+    let cur = shape_now(s);
+    let low = crate::bar::low(s);
+    for k in 0..n as usize {
+        let r = R::new(b.x + k as i32 * (tw + gap), y, tw, th);
+        let on = cur == Some(k);
+        let hov = ui.hover(r);
+        ui.cv.pxbox(
+            r,
+            &BoxStyle::new(
+                if hov { t.surface_hi } else { t.surface },
+                if on { t.red } else { t.border },
+            ),
+        );
+        // «экран» превью
+        let scr = R::new(r.x + 8, r.y + 8, r.w - 16, r.h - 30);
+        ui.cv.fill(scr, t.bg);
+        let bh = 5;
+        let ink = if on { t.red } else { t.text_dim };
+        let (bw, inset, rad, island) = match SHAPES.get(k) {
+            Some(&(_, f, w, _, rad)) => (scr.w * w / 100, if f { 3 } else { 0 }, rad, false),
+            None => (scr.w / 3, 0, 8, true),
+        };
+        let bw = if inset > 0 { bw.min(scr.w - 2 * inset) } else { bw };
+        let bx = scr.x + (scr.w - bw) / 2;
+        let by = if low {
+            scr.bottom() - bh - inset
+        } else {
+            scr.y + inset
+        };
+        let bar = R::new(bx, by, bw, bh);
+        if rad > 0 || island {
+            ui.cv.round_box(
+                bar,
+                &crate::gfx::RoundBox {
+                    cell: 1,
+                    rad: 2,
+                    corners: if island && low {
+                        [true, true, false, false]
+                    } else if island {
+                        [false, false, true, true]
+                    } else {
+                        [true; 4]
+                    },
+                    fill: ink,
+                    outline: ink,
+                    shadow: 0,
+                },
+            );
+        } else {
+            ui.cv.fill(bar, ink);
+        }
+        let label = SHAPES.get(k).map_or("островок", |p| p.0);
+        ui.text_center(
+            PX,
+            R::new(r.x, r.bottom() - 22, r.w, 18),
+            label,
+            if on { t.text_hi } else { t.text_dim },
+        );
+        ui.zone(r, Act::BarShape(k), Cur::Pointer);
+    }
+    y + th + 14
+}
+
 /// вкладка «бар» под модулями: форма бара, отступы, плитки панели управления и схема. Вид самих
 /// модулей — в их настройках (шестерёнка), здесь не повторяется
 fn bar_layout(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     let t = ui.t;
     let s = &st.set;
     let mut y = title(ui, b.x, y, b.w, "форма бара");
+    y = shape_presets(ui, st, b, y);
     let cw = (b.w - 24) / 3;
     let col = |i: i32| b.x + i * (cw + 12);
     ui.toggle(

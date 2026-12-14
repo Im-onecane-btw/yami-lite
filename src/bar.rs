@@ -967,11 +967,7 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
         }
         "clock" => {
             let tm = local_now();
-            let time = if st.set.clock_seconds {
-                format!("{:02}:{:02}:{:02}", tm.hour, tm.min, tm.sec)
-            } else {
-                format!("{:02}:{:02}", tm.hour, tm.min)
-            };
+            let time = hikari_px::time::hm(&tm, st.set.clock_seconds);
             let date = format!(
                 "{} {:02}.{:02}",
                 crate::i18n::tr(RU_DAY[tm.wday as usize]),

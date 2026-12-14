@@ -12,7 +12,7 @@ use crate::font::PX;
 use crate::gfx::{BoxStyle, R};
 use crate::settabs::{
     tab_about, tab_anim, tab_color, tab_dock, tab_look, tab_media, tab_notif, tab_osd, tab_ovm,
-    tab_place, tab_svc, tab_system, tab_widgets,
+    tab_place, tab_svc, tab_system,
 };
 use crate::ui::{Act, Cur, Ui};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
@@ -68,8 +68,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
         &[
             tab("wall", "обои", "image", crate::wall::tab, "обои, картинка, папка обоев, подгонка, окраска, затемнение, пиксельные клетки, смена обоев, wallhaven, ключ"),
             tab("wallfx", "эффекты обоев", "snow", crate::wallfx::tab, "осадки, снег, дождь, гроза, листья, сакура, туман, свет, объекты на обоях, вырезка, глубина, ореол, кадров в секунду"),
-            tab("widgets", "виджеты", "grid", tab_widgets, "виджеты, часы, график, сеть, музыка, календарь, таймер, заметки, часы за объектом, подложка, расставить, шрифт виджетов, в тон обоям"),
-            tab("desk", "значки на столе", "folder", crate::desk::tab, "значки файлов, рабочий стол, скрытые файлы, миниатюры, строк в подписи"),
+            tab("desk", "рабочий стол", "grid", crate::desk::tab, "рабочий стол, виджеты, редактор виджетов, часы, график, сеть, музыка, календарь, таймер, заметки, часы за объектом, подложка, расставить, шрифт виджетов, в тон обоям, значки файлов, скрытые файлы, миниатюры, строк в подписи"),
         ],
     ),
     (
@@ -568,14 +567,6 @@ pub fn opt_btn(ui: &mut Ui, r: R, label: &str, val: &str, act: Act) {
     ui.zone(r, act, Cur::Pointer);
 }
 
-pub(crate) fn cycle<'a>(list: &[(&'a str, &'a str)], cur: &str) -> &'a str {
-    let i = list
-        .iter()
-        .position(|x| x.0 == cur)
-        .map(|i| (i + 1) % list.len())
-        .unwrap_or(0);
-    list[i].0
-}
 
 impl App {
     /// при открытии вкладки: свои темы читаются с диска

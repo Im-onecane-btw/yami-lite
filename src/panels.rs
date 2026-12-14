@@ -460,6 +460,9 @@ impl App {
         );
     }
     pub fn close_menu(&mut self) {
+        if self.st.field_focus == Some("w_hex") {
+            self.st.field_focus = None;
+        }
         if self.st.menu.take().is_some() {
             self.close_kind(&SKind::Menu);
             if self.st.popup.is_none() {

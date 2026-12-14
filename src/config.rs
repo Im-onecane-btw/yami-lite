@@ -30,8 +30,12 @@ pub struct Widget {
     pub anim: String,
     /// s | m | l
     pub size: String,
-    /// accent | bright | ok | warn | text
+    /// accent | bright | blue | cyan | teal | ok | warn | orange | coral | pink | violet |
+    /// text | wall | #RRGGBB
     pub color: String,
+    /// авто-контраст текста/тени от яркости обоев: None — как в общих настройках
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contrast: Option<bool>,
     /// подложка-панель или прямо по обоям
     pub frame: bool,
     pub label: bool,
@@ -45,6 +49,11 @@ pub struct Widget {
     /// рамка, растянутая за уголок (0 — по размеру s | m | l)
     pub weather: bool,
     pub auto: bool,
+    /// подложка: углы square | step | round, тон glass | surface | accent | clear, тень
+    /// hard | soft | none; пусто — как раньше (square, glass, hard)
+    pub plate_shape: String,
+    pub plate_tone: String,
+    pub plate_shadow: String,
     pub w: i32,
     pub h: i32,
 }
@@ -62,6 +71,7 @@ impl Default for Widget {
             anim: "scroll".into(),
             size: "m".into(),
             color: "accent".into(),
+            contrast: None,
             frame: true,
             label: true,
             seconds: true,
@@ -70,6 +80,9 @@ impl Default for Widget {
             volume: 0.7,
             weather: true,
             auto: true,
+            plate_shape: String::new(),
+            plate_tone: String::new(),
+            plate_shadow: String::new(),
             w: 0,
             h: 0,
         }
@@ -280,6 +293,8 @@ pub struct Settings {
     pub theme_apps: Vec<String>,
     pub clock_seconds: bool,
     pub clock_date: bool,
+    /// 12-часовой формат с AM/PM — для всех часов шелла (бар, виджеты, блокировка, остров)
+    pub clock_12h: bool,
     /// задачи (модуль `jobs`, jobs.rs): процент — сектором или точками (sector | dots); подпись
     /// справа — процент / время таймера, только число задач или ничего (pct | count | off); без
     /// задач — модуля нет или тусклое колесо (hide | dim); скорость хвоста (slow | normal | fast);
@@ -471,6 +486,8 @@ pub struct Settings {
     /// виджеты без подложки — в тон обоям под ними: на светлом месте тёмный текст, на тёмном
     /// светлый, и жёсткая тень у букв (widgets.rs)
     pub widget_contrast: bool,
+    /// все виджеты стола разом (настройки → рабочий стол); выключено — ни один не рисуется
+    pub widgets_shown: bool,
 
     pub game_dnd: bool,
     /// ночной свет (wlsunset): температура, координаты «lat, lon» или часы вкл/выкл
@@ -732,6 +749,7 @@ impl Default for Settings {
             theme_apps: vec![],
             clock_seconds: false,
             clock_date: true,
+            clock_12h: false,
             jobs_pct: "sector".into(),
             jobs_label: "pct".into(),
             jobs_idle: "hide".into(),
@@ -867,6 +885,7 @@ impl Default for Settings {
                 Widget::new(2, "wallclock"),
             ],
             widget_contrast: true,
+            widgets_shown: true,
             game_dnd: true,
             night: false,
             night_temp: 4000,
@@ -925,6 +944,7 @@ impl Settings {
                 // виджета агента больше нет
                 s.widgets.retain(|w| w.kind != "agent");
                 s.sanitize();
+                hikari_px::time::set_12h(s.clock_12h);
                 s
             }
             Err(_) => Settings::default(),

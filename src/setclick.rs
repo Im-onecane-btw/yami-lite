@@ -3,10 +3,8 @@
 
 use crate::app::{App, SKind};
 use crate::config::Widget;
-use crate::settings::cycle;
 use crate::theme::{parse_hex, PRESETS};
 use crate::ui::Act;
-use crate::widgets::{self, ANIMS, COLORS, SOURCES, STYLES};
 
 impl App {
     /// клики внутри настроек; true — обработано
@@ -114,9 +112,11 @@ impl App {
                     "bar_float" => s.bar_float = !s.bar_float,
                     "bar_peek" => s.bar_peek = !s.bar_peek,
                     "widget_contrast" => s.widget_contrast = !s.widget_contrast,
+                    "widgets_shown" => s.widgets_shown = !s.widgets_shown,
                     "opaque" => s.opaque = !s.opaque,
                     "blur_shell" => s.blur_shell = !s.blur_shell,
                     "clock_seconds" => s.clock_seconds = !s.clock_seconds,
+                    "clock_12h" => s.clock_12h = !s.clock_12h,
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
                     "bat_time" => s.bat_time = !s.bat_time,
@@ -398,7 +398,6 @@ impl App {
                 *s.side_mut(*si) = [d.bar_left, d.bar_center, d.bar_right][*si].clone();
                 self.settings_changed();
             }
-            Act::SWidgetSel(id) => self.st.sel_widget = *id,
             Act::SWidgetAdd(k) => {
                 // часы за объектом — одни: вторые не добавляются, выбираются первые (и включаются)
                 if *k == "wallclock" {
@@ -421,37 +420,9 @@ impl App {
                 self.st.sel_widget = id;
                 self.settings_changed();
             }
-            Act::SWidgetDel(id) => {
-                s.widgets.retain(|w| w.id != *id);
-                self.st.sel_widget = self.st.set.widgets.first().map(|w| w.id).unwrap_or(0);
-                self.settings_changed();
-            }
-            Act::SWidgetOpt(id, key) => {
-                if let Some(w) = s.widget_mut(*id) {
-                    let v = match *key {
-                        "source" => cycle(SOURCES, &w.source).to_string(),
-                        "style" => cycle(STYLES, &w.style).to_string(),
-                        "anim" => cycle(ANIMS, &w.anim).to_string(),
-                        "size" => cycle(widgets::sizes_of(&w.kind), &w.size).to_string(),
-                        "color" => cycle(COLORS, &w.color).to_string(),
-                        _ => String::new(),
-                    };
-                    widgets::set_opt(w, key, &v);
-                }
-                self.settings_changed();
-            }
             Act::SEdit => {
                 self.close_all();
                 self.set_editing(true);
-            }
-            Act::SResetPos => {
-                let id = self.st.sel_widget;
-                if let Some(w) = self.st.set.widget_mut(id) {
-                    w.x = -1;
-                    w.y = -1;
-                    w.auto = true;
-                }
-                self.settings_changed();
             }
             Act::SField(k) => {
                 self.st.field_focus = Some(k);

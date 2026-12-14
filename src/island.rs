@@ -2153,7 +2153,7 @@ fn clock(ui: &mut Ui, b: R) {
     ui.text_center(
         PX24,
         R::new(b.x, b.y, b.w, b.h - 18),
-        &format!("{:02}:{:02}", tm.hour, tm.min),
+        &hikari_px::time::hm(&tm, false),
         t.text_hi,
     );
     ui.text_center(
@@ -3493,6 +3493,27 @@ impl App {
                 }
                 self.dirty(&crate::app::SKind::Popup);
                 return true;
+            }
+            Act::BarShape(k) => {
+                match crate::bartab::SHAPES.get(*k) {
+                    Some(&(_, f, w, m, r)) => {
+                        s.bar_float = f;
+                        s.bar_width_pc = w;
+                        if f {
+                            s.bar_margin = m;
+                        }
+                        s.bar_radius = r;
+                        if s.bar_island {
+                            s.bar_island = false;
+                            self.close_kind(&crate::app::SKind::Bar);
+                        }
+                    }
+                    None if !s.bar_island => {
+                        s.bar_island = true;
+                        self.close_kind(&crate::app::SKind::Bar);
+                    }
+                    None => {}
+                }
             }
             Act::SIsland(on) => {
                 if s.bar_island != *on {

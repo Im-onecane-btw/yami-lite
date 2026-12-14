@@ -970,6 +970,7 @@ impl App {
                 KeyboardInteractivity::OnDemand,
             );
             self.desk_watch();
+            self.restack_above(&SKind::Desk);
         }
         self.desk_relayout();
         // размер значка сменился или миниатюры включили: ключ у миниатюры с размером — новые
@@ -2029,8 +2030,10 @@ fn video_thumb(it: &Item) -> Option<PathBuf> {
 
 // ── вкладка настроек ────────────────────────────────────────────────────────
 /// значки файлов
+/// вкладка «рабочий стол»: сверху виджеты (вкл, редактор, общее), под ними значки файлов
 pub fn tab(ui: &mut Ui, st: &State, b: R) {
-    tab_icons(ui, st, b);
+    let y = crate::settabs::desk_widgets(ui, st, b);
+    tab_icons(ui, st, R::new(b.x, y + 8, b.w, b.h));
 }
 
 /// значки файлов; возвращает низ

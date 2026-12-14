@@ -410,7 +410,7 @@ pub fn second(cands: &[u32], pick: usize) -> Option<u32> {
         })
 }
 
-fn hue(r: f32, g: f32, b: f32, mx: f32, mn: f32) -> f32 {
+pub(crate) fn hue(r: f32, g: f32, b: f32, mx: f32, mn: f32) -> f32 {
     let d = (mx - mn).max(1e-6);
     let h = if mx == r {
         (g - b) / d
@@ -422,7 +422,7 @@ fn hue(r: f32, g: f32, b: f32, mx: f32, mn: f32) -> f32 {
     (h * 60.0).rem_euclid(360.0)
 }
 
-fn hsv(h: f32, s: f32, v: f32) -> u32 {
+pub(crate) fn hsv(h: f32, s: f32, v: f32) -> u32 {
     let c = v * s;
     let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
     let (r, g, b) = match (h / 60.0) as u32 {

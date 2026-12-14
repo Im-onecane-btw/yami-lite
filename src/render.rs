@@ -37,18 +37,30 @@ impl App {
         {
             self.resize_popup();
         }
+        let grid_waiting = self.surfs.iter().any(|(id, s)| {
+            s.kind == SKind::EditGrid
+                && !self.st.stale_grids.contains(id)
+                && s.drawn == 0
+        });
         let mut ids: Vec<u32> = self
             .surfs
             .iter()
-            .filter(|(_, s)| {
+            .filter(|(id, s)| {
                 s.dirty
                     && s.configured
                     && !s.frame_pending
                     && !under(s)
+                    && !self.st.stale_grids.contains(id)
+                    && !(grid_waiting && s.kind == SKind::WallObj)
                     && !matches!(s.kind, SKind::Snow | SKind::Atmo)
             })
             .map(|(i, _)| *i)
             .collect();
+        // сетка расстановки рисует рамку по положению и размеру виджета — после него
+        if let Some(pos) = ids.iter().position(|i| self.surfs[i].kind == SKind::EditGrid) {
+            let last = ids.len() - 1;
+            ids.swap(pos, last);
+        }
         // обои отложены в копии (wall_park): поверхность обоев ждёт полную картинку
         if self.st.wall_parked && ids.iter().any(|i| self.surfs[i].kind == SKind::Wall) {
             self.wall_need();
@@ -56,6 +68,23 @@ impl App {
         }
         for id in ids {
             self.draw(id);
+        }
+        if grid_waiting
+            && !self.surfs.iter().any(|(id, s)| {
+                s.kind == SKind::EditGrid && !self.st.stale_grids.contains(id) && s.drawn == 0
+            })
+        {
+            let wids: Vec<u32> = self
+                .surfs
+                .iter()
+                .filter(|(_, s)| {
+                    s.kind == SKind::WallObj && s.dirty && s.configured && !s.frame_pending
+                })
+                .map(|(i, _)| *i)
+                .collect();
+            for id in wids {
+                self.draw(id);
+            }
         }
         for i in 0..self.lock_surfs.len() {
             if self.lock_surfs[i].dirty {
@@ -90,6 +119,12 @@ impl App {
         } else {
             crate::gfx::phys(bw, bh, s.scale)
         };
+        // поверхность ещё без размера (до первого configure): пул в 0 байт — ошибка протокола,
+        // композитор рвёт соединение со всем шеллом
+        if pw <= 0 || ph <= 0 {
+            self.surfs.insert(id, s);
+            return;
+        }
         let up = (pw, ph) != (bw, bh);
         if s.kind == SKind::Desk {
             self.desk_drawn_at = Some(Instant::now());
@@ -284,7 +319,32 @@ impl App {
                 SKind::Osd => crate::notif::draw_osd(&mut ui, st, w, h),
                 SKind::Widget(wid) => crate::widgets::draw(&mut ui, st, *wid, w, h),
                 SKind::EditBar => crate::widgets::draw_editbar(&mut ui, st, w, h),
-                SKind::EditGrid => crate::widgets::draw_grid(&mut ui, st, w, h),
+                SKind::EditGrid => {
+                    let out = s.output.clone();
+                    let wc_id = crate::wallclock::widget(st).map(|w| w.id);
+                    let sel = self
+                        .surfs
+                        .values()
+                        .find(|o| {
+                            o.output == out
+                                && (o.kind == SKind::Widget(st.sel_widget)
+                                    || (o.kind == SKind::WallClock && wc_id == Some(st.sel_widget)))
+                        })
+                        .map(|o| {
+                            if o.kind == SKind::WallClock {
+                                R::new(o.margin.0, o.margin.1, o.w, o.h)
+                            } else {
+                                let rise = crate::widgets::RISE;
+                                R::new(
+                                    o.margin.0,
+                                    o.margin.1 + rise,
+                                    o.w - 4,
+                                    (o.h - rise - 4).max(16),
+                                )
+                            }
+                        });
+                    s.input = Some(crate::widgets::draw_grid(&mut ui, st, w, h, sel));
+                }
                 // уходящий док (смена размера, скрытие) рисуется без курсора: состояние наведения ведёт
                 // только живой, иначе они по очереди сбрасывали бы увеличение
                 // область ввода — в координатах поверхности: холст дока сдвинут на всплытие (oy),
@@ -458,8 +518,21 @@ impl App {
             surf.frame(&self.qh, surf.clone());
             s.frame_pending = true;
         }
+        if let Some((tx, ty, tw, th, ar, ab)) = s.pending_margin {
+            let mx = if ar { tx + tw - s.w } else { tx };
+            let my = if ab { ty + th - s.h } else { ty };
+            if s.margin != (mx, my) {
+                s.layer.set_margin(my, 0, 0, mx);
+                s.margin = (mx, my);
+                self.conn.display().sync(&self.qh, (id, mx, my));
+            }
+            if (s.w, s.h) == (tw, th) {
+                s.pending_margin = None;
+            }
+        }
         let _ = buffer.attach_to(&surf);
         s.layer.commit();
+        let grid_ready = s.kind == SKind::EditGrid && !self.st.stale_grids.contains(&id);
         if split {
             // Пока композитор держит один буфер, его memfd остаётся целиком.
             // Чередуем два пула, чтобы отпустить предыдущий независимо.
@@ -471,6 +544,12 @@ impl App {
             s.release_pool = true;
         }
         self.surfs.insert(id, s);
+        if grid_ready && !self.st.stale_grids.is_empty() {
+            for old in std::mem::take(&mut self.st.stale_grids) {
+                self.destroy(old);
+            }
+            self.dirty(&SKind::WallObj);
+        }
         if done_closing {
             // Как и при немедленном закрытии, освободить Wayland-объекты и захват мыши.
             self.destroy(id);

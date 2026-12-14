@@ -503,12 +503,14 @@ impl App {
                 self.open_sysmon();
             }
             // ── виджеты ─────────────────────────────────────────────────────
-            Act::WDrag(id) | Act::WMenu(id) | Act::WResize(id) => {
+            Act::WDrag(id) | Act::WMenu(id) | Act::WResize(id, _) => {
+                self.select_widget(id);
                 if button == RMB || matches!(a, Act::WMenu(_)) {
                     self.open_widget_menu(id);
                 }
             }
             Act::EditDone => self.set_editing(false),
+            Act::EditAdd => self.edit_add_menu(),
             Act::LockField => {}
             _ => {}
         }
@@ -517,17 +519,8 @@ impl App {
 
     pub fn on_wheel(&mut self, a: Act, d: i32) {
         let up = d < 0;
-        // режим расстановки: колесо над виджетом — его размер
-        if let Act::WDrag(id) | Act::WMenu(id) = a {
-            if let Some(w) = self.st.set.widget_mut(id) {
-                let n = crate::widgets::next_size(w, d);
-                if n != w.size {
-                    w.size = n;
-                    w.w = 0;
-                    w.h = 0;
-                    self.settings_changed();
-                }
-            }
+        // режим расстановки: колесо над виджетом ничего не делает (размер — за углы)
+        if let Act::WDrag(_) | Act::WMenu(_) = a {
             return;
         }
         // большой вид уведомлений островка: колесо листает карточки

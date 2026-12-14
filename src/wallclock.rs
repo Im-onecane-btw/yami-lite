@@ -14,10 +14,9 @@
 // При расстановке поверхность поднимается на нижний слой (над значками стола) и ловит мышь.
 
 use crate::app::{App, SKind, State};
-use crate::clock::{local_now, RU_DAY_FULL, RU_MON};
 use crate::config::{Settings, Widget};
 use crate::gfx::{C, R};
-use crate::ui::{Act, Cur, Tone, Ui};
+use crate::ui::{Act, Cur, Ui};
 use smithay_client_toolkit::compositor::Region;
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 
@@ -28,8 +27,6 @@ pub const SIZES: &[(&str, &str)] = &[("s", "небольшие"), ("m", "сре�
 pub struct WallClock {
     pub rect: R,
     key: String,
-    /// растягивают за уголок: размер рамки в начале
-    pub resize_from: Option<(i32, i32)>,
 }
 
 const PAD: i32 = 12;
@@ -42,21 +39,12 @@ pub fn widget(st: &State) -> Option<&Widget> {
     st.set
         .widgets
         .iter()
-        .find(|w| w.kind == "wallclock" && w.on)
-        .filter(|_| !st.locked)
+        .find(|w| w.kind == "wallclock" && (w.on || st.editing))
+        .filter(|_| !st.locked && st.set.widgets_shown)
 }
 
 pub fn on(st: &State) -> bool {
     widget(st).is_some()
-}
-
-/// кегль цифр по размеру s | m | l (рамка по умолчанию)
-fn preset(w: &Widget) -> crate::font::Face {
-    crate::font::px(match w.size.as_str() {
-        "s" => 96,
-        "l" => 192,
-        _ => 144,
-    })
 }
 
 /// верхняя строка (дата, погода) — её высота с отступом; 0 — строки нет
@@ -85,44 +73,18 @@ fn stack_n(w: &Widget) -> i32 {
     }
 }
 
-/// ячейка знака: у цифр — шаг «0» (Tiny5: «1» уже, по своему шагу строка ездила бы каждую
-/// секунду), у двоеточия — свой
-fn cell(f: &mut crate::font::Fonts, fc: crate::font::Face, ch: char) -> i32 {
-    f.advance(fc, if ch.is_ascii_digit() { '0' } else { ch })
-}
-
-/// ширина строки по ячейкам
-fn mono_w(f: &mut crate::font::Fonts, fc: crate::font::Face, s: &str) -> i32 {
-    s.chars().map(|c| cell(f, fc, c)).sum()
-}
-
-/// строка по ячейкам: каждый знак — по середине своей ячейки, по нарисованным точкам, а не по шагу
-/// (справа у знаков Tiny5 пустой столбец — блок уезжал влево)
-fn mono(ui: &mut Ui, fc: crate::font::Face, x: i32, y: i32, s: &str, c: C) {
-    let mut pen = x;
-    for ch in s.chars() {
-        let cw = cell(ui.f, fc, ch);
-        let mut b = [0u8; 4];
-        let one = ch.encode_utf8(&mut b);
-        let dx = ui.f.ink(fc, one).map_or(0, |(lo, w)| (cw - w) / 2 - lo);
-        ui.text(fc, pen + dx, y, one, c);
-        pen += cw;
-    }
-}
-
 /// рамка часов: растянутая за уголок или по содержимому размера s | m | l
 pub fn frame_size(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
     if w.w > 0 && w.h > 0 {
         return (w.w.max(MIN.0), w.h.max(MIN.1));
     }
-    let fc = preset(w);
-    (
-        f.width(fc, row_tpl(w)) + 2 * PAD,
-        f.line(fc) + info_h(w, f) + 2 * PAD,
-    )
+    // по содержимому — как у часов над обоями: смена слоя не меняет размер
+    let (a, b) = crate::widgets::clock_size(w, f);
+    (a.max(MIN.0), b.max(MIN.1))
 }
 
-/// раскладка цифр в рамке W×H
+/// раскладка цифр в рамке W×H (по ней — место «за объектом»)
+#[cfg_attr(not(test), allow(dead_code))]
 pub struct Lay {
     pub face: crate::font::Face,
     /// «12» над «34»
@@ -284,112 +246,42 @@ fn place(
 pub fn draw(ui: &mut Ui, st: &State, fw: i32, fh: i32) {
     ui.cv.clear(C(0));
     let Some(w) = widget(st) else { return };
+    let saved = crate::widgets::apply_contrast(ui, st, w);
     let t = ui.t;
-    // стиль часов не «цифры»: тот же рисунок, что у обычных часов, вписанный в рамку
-    if crate::widgets::clock_style_of(w) != "digits" {
-        let mut w2 = w.clone();
-        w2.frame = false;
-        crate::widgets::clock_fit(
-            ui,
-            &w2,
-            R::new(0, 0, fw, fh),
-            crate::widgets::color(&t, &w.color),
-        );
-    } else {
-        let l = lay(w, ui.f, fw, fh);
-        let fc = l.face;
-        let tm = local_now();
-        let ink = t.text_hi;
-        let shade = C(0xff00_0000).alpha(0.35);
-        let off = (fc.px as i32 / 32).max(3);
-        // ширина блока цифр — по ней строка даты и секунды; блок по середине рамки
-        let dw = mono_w(ui.f, fc, if l.stacked { "00" } else { row_tpl(w) });
-        let cw = dw.max(if w.date || w.weather {
-            (fw - 2 * PAD).min(dw.max(320))
-        } else {
-            0
-        });
-        let x0 = (fw - cw) / 2;
-        let mut y = l.top;
-        // сверху — дата и погода: объект заходит на цифры снизу, а эта строка остаётся видна
-        if w.date || w.weather {
-            let f24 = crate::font::PX24;
-            if w.date {
-                let s = crate::tf!(
-                    "{}, {} {}",
-                    "{}, {} {}",
-                    crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]),
-                    tm.day,
-                    crate::i18n::tr(RU_MON[(tm.mon - 1) as usize])
-                );
-                ui.text(f24, x0 + 2, y + 2, &s, shade);
-                ui.text(f24, x0, y, &s, ink);
-            }
-            let wt = &st.weather;
-            if w.weather && wt.at > 0 {
-                let s = crate::weather::deg(wt.temp);
-                let tw = ui.f.width(f24, &s);
-                let tx = x0 + cw - tw;
-                ui.text(f24, tx + 2, y + 2, &s, shade);
-                ui.text(f24, tx, y, &s, ink);
-                let cell = 3;
-                let iy = y + (ui.f.line(f24) - 7 * cell) / 2;
-                let icon = crate::weather::icon(wt.code, wt.day);
-                ui.cv
-                    .icon(icon, tx - 7 * cell - 10 + 2, iy + 2, cell, shade);
-                ui.cv.icon(icon, tx - 7 * cell - 10, iy, cell, ink);
-            }
-        }
-        y = l.dig_y;
-        // цифры с мягкой тенью — на любых обоях читаются
-        let dx = (fw - dw) / 2;
-        let mut parts = vec![format!("{:02}", tm.hour), format!("{:02}", tm.min)];
-        if w.seconds {
-            parts.push(format!("{:02}", tm.sec));
-        }
-        let rows: Vec<String> = if l.stacked {
-            parts
-        } else {
-            vec![parts.join(":")]
-        };
-        for r in &rows {
-            mono(ui, fc, dx + off, y + off, r, shade);
-            mono(ui, fc, dx, y, r, ink);
-            y += ui.f.line(fc);
-        }
+    let c = crate::widgets::widget_color(&t, st, w);
+    // тот же рисунок, что у часов над обоями, — слой меняется, вид нет
+    let mut w2 = w.clone();
+    w2.frame = false;
+    crate::widgets::clock_fit(ui, &w2, R::new(0, 0, fw, fh), c);
+    // погода — строкой в правом верхнем углу: объект заходит на цифры снизу, она видна
+    let wt = &st.weather;
+    if w.weather && wt.at > 0 {
+        let f = crate::font::PX;
+        let s = crate::weather::deg(wt.temp);
+        let tw = ui.f.width(f, &s);
+        let tx = fw - PAD - tw;
+        let ty = PAD / 2;
+        ui.text(f, tx, ty, &s, t.text_hi);
+        let icon = crate::weather::icon(wt.code, wt.day);
+        ui.cv.icon(icon, tx - 14 - 6, ty + 1, 2, t.text_hi);
     }
-    // расстановка: рамка, вся — ручка, шестерёнка — меню, уголок — размер
+    if let Some(s) = saved {
+        ui.t = s;
+        ui.cv.text_shade = None;
+    }
+    let t = ui.t;
+    // расстановка: рамка как у обычных виджетов, ручки углов — на EditGrid
     if st.editing {
         let r = R::new(0, 0, fw, fh);
-        ui.cv.fill(r, t.red.fade(0.08));
-        ui.cv.outline(r, t.red, 2);
-        let name = crate::i18n::tr(crate::widgets::name_of(crate::widgets::KINDS, "wallclock"));
-        let tag = R::new(2, 2, ui.f.width(crate::font::PX, name) + 12, 22);
-        ui.cv.fill(tag, t.red);
-        ui.text_in(
-            crate::font::PX,
-            R::new(tag.x + 6, tag.y, tag.w, tag.h),
-            name,
-            t.on_accent,
-        );
-        ui.zone(r, Act::WDrag(w.id), Cur::Grab);
-        ui.button(
-            R::new(fw - 28, 4, 24, 22),
-            "",
-            "gear",
-            Tone::Primary,
-            false,
-            true,
-            Act::WMenu(w.id),
-        );
-        // уголок: три ступеньки пикселей
-        let g = R::new(fw - 22, fh - 22, 20, 20);
-        for i in 0..3 {
-            let k = 4 + i * 6;
-            ui.cv
-                .fill(R::new(g.right() - k, g.bottom() - 4 - i * 6, k, 4), t.red);
+        let sel = st.sel_widget == w.id;
+        if sel {
+            ui.cv.fill(r, t.red.fade(0.10));
+            ui.cv.outline(r, t.red, 2);
+        } else {
+            ui.cv.fill(r, t.red.fade(0.04));
+            ui.cv.ants(r, t.red.fade(0.7), 4, 0);
         }
-        ui.zone(g, Act::WResize(w.id), Cur::Resize);
+        ui.zone(r, Act::WDrag(w.id), Cur::Grab);
     }
 }
 
@@ -417,11 +309,7 @@ impl App {
             for id in have {
                 self.destroy(id);
             }
-            // начало растягивания обычных часов (widgets::widget_resize) живёт тут же — не терять его
-            self.st.wclock = WallClock {
-                resize_from: self.st.wclock.resize_from,
-                ..Default::default()
-            };
+            self.st.wclock = WallClock::default();
             self.sync_wallobj();
             return;
         };
@@ -490,8 +378,16 @@ impl App {
                     }
                 }
                 if fresh {
-                    // тащат мышью — двигает on_drag, место то же
-                    self.move_surface(id, r.x, r.y);
+                    let has_pending = self
+                        .surfs
+                        .get(&id)
+                        .is_some_and(|s| s.pending_margin.is_some());
+                    if !has_pending {
+                        self.move_surface(id, r.x, r.y);
+                        if edit {
+                            self.dirty(&SKind::EditGrid);
+                        }
+                    }
                     if let Some(s) = self.surfs.get_mut(&id) {
                         if s.w != r.w || s.h != r.h {
                             s.layer.set_size(r.w as u32, r.h as u32);
@@ -500,6 +396,9 @@ impl App {
                     }
                 }
                 self.dirty(&SKind::WallClock);
+                if edit {
+                    self.dirty(&SKind::EditGrid);
+                }
                 if back {
                     // вернулись на слой обоев — встали над объектом, атмосферой, снегом и столом
                     self.restack_above(&SKind::WallClock);
@@ -538,6 +437,8 @@ impl App {
                 }
                 if !edit {
                     self.restack_above(&SKind::WallClock);
+                } else {
+                    self.dirty(&SKind::EditGrid);
                 }
             }
         }
@@ -546,7 +447,7 @@ impl App {
     }
 
     /// тянут уголок часов: размер от начального на сдвиг мыши; место перестаёт быть «само»
-    pub fn wallclock_resize(&mut self, id: u32, dx: f64, dy: f64) {
+    pub fn wallclock_resize(&mut self, id: u32, corner: u8, dx: f64, dy: f64) {
         let Some(sid) = self.find(&SKind::WallClock).into_iter().next() else {
             return;
         };
@@ -557,21 +458,30 @@ impl App {
         else {
             return;
         };
-        let from = *self.st.wclock.resize_from.get_or_insert((sw, sh));
+        let (fx, fy, fw, fh) = *self.st.wresize_from.get_or_insert((mx, my, sw, sh));
         let (ow, oh) = self.output_size(&out);
-        // ступенями по 8 px: меньше пересчётов и новых буферов
-        let nw = ((from.0 as f64 + dx).round() as i32).clamp(MIN.0, (ow - mx).max(MIN.0)) / 8 * 8;
-        let nh = ((from.1 as f64 + dy).round() as i32).clamp(MIN.1, (oh - my).max(MIN.1)) / 8 * 8;
+        let left = corner == 0 || corner == 2;
+        let top = corner == 0 || corner == 1;
+        let (nx, ny, nw, nh) = crate::widgets::resize_rect(
+            fx, fy, fw, fh, MIN.0, MIN.1, ow, oh, corner, dx, dy,
+        );
         if let Some(w) = self.st.set.widget_mut(id) {
-            if (w.w, w.h) == (nw, nh) && !w.auto {
+            if (w.w, w.h, w.x, w.y) == (nw, nh, nx, ny) && !w.auto {
                 return;
             }
             w.w = nw;
             w.h = nh;
-            if w.auto {
-                w.auto = false;
-                w.x = mx;
-                w.y = my;
+            w.auto = false;
+            w.x = nx;
+            w.y = ny;
+        }
+        if let Some(s) = self.surfs.get_mut(&sid) {
+            if s.w == nw && s.h == nh {
+                s.pending_margin = None;
+                self.move_surface(sid, nx, ny);
+                self.dirty(&SKind::EditGrid);
+            } else {
+                s.pending_margin = Some((nx, ny, nw, nh, left, top));
             }
         }
         self.sync_wallclock();

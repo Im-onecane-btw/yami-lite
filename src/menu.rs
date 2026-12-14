@@ -13,6 +13,8 @@ pub enum MAct {
     Tray(String, String, i32),
     Widget(u32, &'static str, String),
     WidgetDel(u32),
+    /// редактор виджетов: вид для «+»
+    WidgetAdd(&'static str),
     Dock(&'static str, &'static str),
     /// смешанный трей: закрепить или открепить программу (ключ — popups::tray_key)
     TrayPin(String),
@@ -444,6 +446,11 @@ impl App {
 
     pub fn menu_act(&mut self, a: MAct) {
         match a {
+            MAct::WidgetAdd(k) => {
+                // выбор вида в редакторе: его добавит «+»
+                self.st.add_kind = k;
+                self.dirty(&crate::app::SKind::EditBar);
+            }
             MAct::Win(id, op) => self.window_op(id, op),
             MAct::Tray(svc, path, item) => {
                 crate::dbus::tray_menu_click(&svc, &path, item);
@@ -466,9 +473,23 @@ impl App {
                         w.auto = false;
                     }
                 }
-                if let Some(w) = s.widget_mut(id) {
+                // часы остаются где стояли и того же размера: рамку берём с нынешней поверхности
+                let cur = self
+                    .surfs
+                    .values()
+                    .find(|o| o.kind == SKind::Widget(id) || o.kind == SKind::WallClock)
+                    .map(|o| (o.margin, o.w, o.h));
+                if let Some(w) = self.st.set.widget_mut(id) {
                     if w.kind != kind {
-                        w.auto = kind == "wallclock" && w.w == 0;
+                        if let Some(((x, y), sw, sh)) = cur {
+                            w.x = x;
+                            w.y = y;
+                            if w.w == 0 || w.h == 0 {
+                                w.w = (sw - 4).max(crate::widgets::CLOCK_MIN.0);
+                                w.h = (sh - 4).max(crate::widgets::CLOCK_MIN.1);
+                            }
+                        }
+                        w.auto = false;
                         w.kind = kind;
                         if w.kind == "wallclock" {
                             w.frame = false;
@@ -477,6 +498,49 @@ impl App {
                 }
                 self.settings_changed();
                 self.sync_wallclock();
+                // смена слоя — без анимаций: прежняя поверхность уходит сразу, новая — сразу
+                // целиком, будто часы и не исчезали
+                let gone: Vec<u32> = self
+                    .surfs
+                    .iter()
+                    .filter(|(_, o)| {
+                        o.closing && (o.kind == SKind::Widget(id) || o.kind == SKind::WallClock)
+                    })
+                    .map(|(k, _)| *k)
+                    .collect();
+                for k in gone {
+                    self.destroy(k);
+                }
+                let past = std::time::Instant::now()
+                    .checked_sub(std::time::Duration::from_secs(10))
+                    .unwrap_or_else(std::time::Instant::now);
+                for o in self.surfs.values_mut() {
+                    if o.fresh && (o.kind == SKind::Widget(id) || o.kind == SKind::WallClock) {
+                        o.fresh = false;
+                        o.born = past;
+                    }
+                }
+                self.dirty(&SKind::EditGrid);
+            }
+            MAct::Widget(id, "hex_focus", _) => {
+                if let Some(w) = self.st.set.widget_mut(id) {
+                    if w.color.starts_with('#') && self.st.w_hex.text.is_empty() {
+                        self.st.w_hex.set(&w.color);
+                    }
+                }
+                self.st.field_focus = Some("w_hex");
+                self.dirty(&SKind::Menu);
+            }
+            MAct::Widget(id, "hex_apply", _) => {
+                self.apply_widget_hex(id, true);
+            }
+            MAct::Widget(id, "contrast", _) => {
+                let def = self.st.set.widget_contrast;
+                if let Some(w) = self.st.set.widget_mut(id) {
+                    let cur = w.contrast.unwrap_or(def);
+                    w.contrast = Some(!cur);
+                }
+                self.settings_changed();
             }
             MAct::Widget(id, "dup", _) => {
                 let s = &mut self.st.set;
@@ -491,6 +555,12 @@ impl App {
                 self.settings_changed();
             }
             MAct::Widget(id, key, val) => {
+                if key == "color" {
+                    self.st.field_focus = None;
+                    if !val.starts_with('#') {
+                        self.st.w_hex.wipe();
+                    }
+                }
                 if let Some(w) = self.st.set.widget_mut(id) {
                     crate::widgets::set_opt(w, key, &val);
                 }
@@ -524,7 +594,51 @@ impl App {
         }
     }
 
+    fn apply_widget_hex(&mut self, id: u32, close_focus: bool) {
+        let mut h = self.st.w_hex.text.trim().to_string();
+        if !h.starts_with('#') {
+            h.insert(0, '#');
+        }
+        if crate::theme::parse_hex(&h).is_some() {
+            if let Some(w) = self.st.set.widget_mut(id) {
+                w.color = h.clone();
+            }
+            self.st.w_hex.set(&h);
+            if close_focus {
+                self.st.field_focus = None;
+            }
+            self.settings_changed();
+            self.menu_refresh();
+        } else if close_focus {
+            self.st.field_focus = None;
+            self.dirty(&SKind::Menu);
+        }
+    }
+
     pub fn menu_key(&mut self, e: &KeyEvent) {
+        if self.st.field_focus == Some("w_hex") {
+            if let Some(id) = self.st.menu.as_ref().and_then(|m| m.widget) {
+                match e.keysym {
+                    Keysym::Escape => {
+                        self.st.field_focus = None;
+                        self.dirty(&SKind::Menu);
+                    }
+                    Keysym::Return | Keysym::KP_Enter => {
+                        self.apply_widget_hex(id, true);
+                    }
+                    _ if Self::edit_field(&mut self.st.w_hex, e, &self.mods) => {
+                        let raw = self.st.w_hex.text.trim().trim_start_matches('#');
+                        if raw.len() == 6 && raw.chars().all(|c| c.is_ascii_hexdigit()) {
+                            self.apply_widget_hex(id, false);
+                        } else {
+                            self.dirty(&SKind::Menu);
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
+        }
         let Some(m) = self.st.menu.as_mut() else {
             return;
         };

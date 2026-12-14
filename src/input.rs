@@ -205,6 +205,9 @@ impl App {
                         start,
                         origin: (sx, sy),
                     });
+                    if let Act::WDrag(id) | Act::WMenu(id) | Act::WResize(id, _) = z.act {
+                        self.select_widget(id);
+                    }
                     if matches!(z.act, Act::DeskItem(_) | Act::DeskBg) {
                         self.desk_press(&z.act, button, x as i32, y as i32);
                     }
@@ -447,8 +450,9 @@ impl App {
                         w.x = nx;
                         w.y = ny;
                     }
-                    // двигаем только эту поверхность, без перерисовки и без записи настроек
+                    // двигаем только эту поверхность, без записи настроек; ручки на сетке — за ней
                     self.move_surface(sid, nx, ny);
+                    self.dirty(&SKind::EditGrid);
                     // часы за объектом: перетащили — место своё, заплатка объекта — под новое
                     if self.surf_kind(sid) == Some(SKind::WallClock) {
                         if let Some(w) = self.st.set.widget_mut(id) {
@@ -456,21 +460,46 @@ impl App {
                         }
                         self.sync_wallclock();
                     }
+                    if self
+                        .st
+                        .set
+                        .widgets
+                        .iter()
+                        .any(|w| w.id == id && w.color == "wall")
+                    {
+                        self.widget_contrast();
+                    }
                 }
                 return;
             }
-            Act::WResize(id) => {
+            Act::EditBarDrag => {
+                if p.moved {
+                    let out = self
+                        .surfs
+                        .get(&sid)
+                        .map(|s| s.output.clone())
+                        .unwrap_or_default();
+                    let (ow, oh) = self.output_size(&out);
+                    let (bw, bh) = self.surfs.get(&sid).map(|s| (s.w, s.h)).unwrap_or((0, 0));
+                    let nx = ((start.0 as f64 + dx).round() as i32).clamp(0, (ow - bw).max(0));
+                    let ny = ((start.1 as f64 + dy).round() as i32).clamp(0, (oh - bh).max(0));
+                    self.move_surface(sid, nx, ny);
+                }
+                return;
+            }
+            Act::WResize(id, corner) => {
                 if p.moved {
                     if self
                         .st
                         .set
                         .widgets
                         .iter()
-                        .any(|w| w.id == id && w.kind == "clock")
+                        .any(|w| w.id == id && w.kind != "wallclock")
                     {
-                        self.widget_resize(id, dx, dy);
+                        // ручки — на сетке во весь экран: она не двигается, сдвиг указателя точный
+                        self.widget_resize(id, corner, dx, dy);
                     } else {
-                        self.wallclock_resize(id, dx, dy);
+                        self.wallclock_resize(id, corner, dx, dy);
                     }
                 }
                 return;
@@ -537,8 +566,8 @@ impl App {
             // ползунок отпустили: теперь пересчитать обои (если это был их ползунок)
             self.sync_wall();
         }
-        if let Act::WResize(_) = p.act {
-            self.st.wclock.resize_from = None;
+        if let Act::WResize(..) = p.act {
+            self.st.wresize_from = None;
         }
         if let Act::WDrag(_) = p.act {
             // виджет переставили: обои под ним другие; крест гаснет

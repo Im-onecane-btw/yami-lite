@@ -185,17 +185,27 @@ impl App {
             SKind::WallObj,
             SKind::Snow,
             SKind::Desk,
+            SKind::EditGrid,
         ];
         let Some(i) = order.iter().position(|o| o == k) else {
             return;
         };
         let above = &order[i + 1..];
-        let ids: Vec<u32> = above.iter().flat_map(|k| self.find(k)).collect();
+        let ids: Vec<(SKind, u32)> = above
+            .iter()
+            .flat_map(|k| self.find(k).into_iter().map(|id| (k.clone(), id)))
+            .collect();
         if ids.is_empty() {
             return;
         }
-        for id in ids {
-            self.destroy(id);
+        for (kind, id) in ids {
+            if kind == SKind::EditGrid {
+                if !self.st.stale_grids.contains(&id) {
+                    self.st.stale_grids.push(id);
+                }
+            } else {
+                self.destroy(id);
+            }
         }
         self.st.snow.drop_bufs();
         self.st.atmo.drop_bufs();
@@ -205,6 +215,7 @@ impl App {
                 SKind::WallObj => self.sync_wallobj(),
                 SKind::Atmo => self.sync_atmo(),
                 SKind::Snow => self.sync_snow(),
+                SKind::EditGrid => self.sync_edit_grid(),
                 _ => self.sync_desk(),
             }
         }
