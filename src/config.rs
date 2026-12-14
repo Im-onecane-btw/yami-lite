@@ -1,4 +1,4 @@
-// Настройки шелла: ~/.config/yami-lite/settings.json. Меняются в панели настроек,
+// Настройки шелла: ~/.config/hikari/settings.json. Меняются в панели настроек,
 // перетаскиванием виджетов и руками — файл перечитывается на лету.
 
 use serde::{Deserialize, Serialize};
@@ -10,7 +10,7 @@ use std::path::PathBuf;
 pub use yami_px::paths::{config_dir, data_dir, home, state_dir, write_atomic};
 
 pub fn settings_path() -> PathBuf {
-    config_dir().join("yami-lite/settings.json")
+    config_dir().join("hikari/settings.json")
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -1130,7 +1130,7 @@ impl Settings {
             })
         else {
             eprintln!(
-                "yami-lite: {} is not JSON, defaults used",
+                "hikari: {} is not JSON, defaults used",
                 settings_path().display()
             );
             return Settings::default();
@@ -1146,7 +1146,7 @@ impl Settings {
             }
         }
         for k in &bad {
-            eprintln!("yami-lite: bad value for {k} in the settings, default used");
+            eprintln!("hikari: bad value for {k} in the settings, default used");
         }
         serde_json::from_value(serde_json::Value::Object(v)).unwrap_or_default()
     }

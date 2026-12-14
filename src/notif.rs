@@ -529,7 +529,7 @@ impl App {
     pub fn toast_note(&mut self, summary: &str, body: &str) {
         let n = crate::dbus::Incoming {
             id: 9_000_000 + (self.st.started.elapsed().as_millis() % 1_000_000) as u32,
-            app: "yami-lite".into(),
+            app: "hikari".into(),
             icon: String::new(),
             summary: crate::i18n::tr(summary).into(),
             body: crate::i18n::tr(body).into(),

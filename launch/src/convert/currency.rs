@@ -180,7 +180,7 @@ impl Rates {
     }
 }
 
-/// `$XDG_CACHE_HOME/yami-lite/rates.json`.
+/// `$XDG_CACHE_HOME/hikari/rates.json`.
 pub fn cache_path() -> PathBuf {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .filter(|v| !v.is_empty())
@@ -191,7 +191,7 @@ pub fn cache_path() -> PathBuf {
                 .unwrap_or_default()
                 .join(".cache")
         });
-    base.join("yami-lite/rates.json")
+    base.join("hikari/rates.json")
 }
 
 pub fn load_cache() -> Option<Rates> {

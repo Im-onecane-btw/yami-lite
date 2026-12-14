@@ -1,9 +1,9 @@
-// YAMI-LITE // личный шелл для niri на Rust, один бинарник: бар, док, питание, настройки,
+// HIKARI // личный шелл для niri на Rust, один бинарник: бар, док, питание, настройки,
 // уведомления, трей, всплывашки (календарь, звук, сеть, bluetooth, система), виджеты рабочего
 // стола, блокировка. Рисует сам, пикселями, в shm — без тулкитов.
 //
-//   yami-lite                 запустить (так зовёт niri)
-//   yami-lite <команда>       справка — `yami-lite help` (cmd.rs)
+//   hikari                 запустить (так зовёт niri)
+//   hikari <команда>       справка — `hikari help` (cmd.rs)
 
 pub use yami_px::{font, gfx, icons, theme};
 
@@ -75,6 +75,8 @@ mod power;
 mod prefs;
 mod privacy;
 mod proc;
+#[cfg(feature = "rename")]
+mod rename;
 mod profiles;
 mod re;
 mod recolor;
@@ -121,11 +123,17 @@ fn main() {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 256 << 10);
         libc::mallopt(libc::M_ARENA_MAX, 2);
     }
+    #[cfg(feature = "rename")]
+    let renamed = rename::migrate();
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 1 {
         // один экземпляр: шелл уже работает — открыть его настройки (ярлык в лаунчере), иначе стартовать
         if ipc::send("settings") {
             return;
+        }
+        #[cfg(feature = "rename")]
+        if renamed {
+            rename::report();
         }
         app::run();
         return;

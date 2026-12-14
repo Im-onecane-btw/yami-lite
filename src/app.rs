@@ -841,7 +841,7 @@ pub fn run() {
     // из TTY или по ssh: понятная строка вместо паники
     let Ok(conn) = Connection::connect_to_env() else {
         eprintln!(
-            "yami-lite: no Wayland display (start it inside {}, or set WAYLAND_DISPLAY)",
+            "hikari: no Wayland display (start it inside {}, or set WAYLAND_DISPLAY)",
             wm::NAME
         );
         std::process::exit(1);

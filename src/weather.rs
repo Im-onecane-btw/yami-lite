@@ -1,7 +1,7 @@
 // Погода: вкладка панели управления. Open-Meteo, без ключа: город из настроек → координаты
 // (geocoding-api.open-meteo.com; «широта, долгота» — сразу), потом прогноз (api.open-meteo.com)
 // через curl. Уходят только город (или координаты) и единицы. Спрашивается раз в 20 минут (после
-// ошибки — через 5), пока город задан; ответ — в ~/.cache/yami-lite/weather.json: после перезапуска
+// ошибки — через 5), пока город задан; ответ — в ~/.cache/hikari/weather.json: после перезапуска
 // шелла сначала он. Нить — на один запрос. Во вкладке города нет — он только в настройках.
 
 use crate::app::{App, Msg, SKind, State};
@@ -65,7 +65,7 @@ pub fn key(s: &Settings) -> String {
 }
 
 fn cache() -> std::path::PathBuf {
-    yami_px::paths::cache_dir().join("yami-lite/weather.json")
+    yami_px::paths::cache_dir().join("hikari/weather.json")
 }
 
 /// прошлый ответ с диска (маленький файл: читается при старте)

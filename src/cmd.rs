@@ -1,5 +1,5 @@
-// Командная строка: `yami-lite` без команды запускает шелл (так его зовёт niri),
-// `yami-lite <команда>` — всё остальное. Справка — в цветах палитры, на языке шелла; NO_COLOR —
+// Командная строка: `hikari` без команды запускает шелл (так его зовёт niri),
+// `hikari <команда>` — всё остальное. Справка — в цветах палитры, на языке шелла; NO_COLOR —
 // без цвета. Команды для настроек — cli.rs.
 // i18n: inline pairs
 
@@ -96,7 +96,7 @@ fn banner(y: &Sty) {
     println!(
         " {} {}  {}",
         y.acc("▚▞"),
-        y.head(&format!("YAMI-LITE {}", env!("CARGO_PKG_VERSION"))),
+        y.head(&format!("HIKARI {}", env!("CARGO_PKG_VERSION"))),
         y.dim(&crate::tf!(
             "пиксельный шелл для {}",
             "pixel shell for {}",
@@ -108,7 +108,7 @@ fn banner(y: &Sty) {
 fn help(y: &Sty) {
     banner(y);
     println!(
-        "\n {}  yami-lite {} {}",
+        "\n {}  hikari {} {}",
         y.dim(&crate::tf!("как", "usage")),
         y.acc(&crate::tf!("<команда>", "<command>")),
         y.dim(&crate::tf!("[аргументы]", "[args]"))
@@ -117,15 +117,15 @@ fn help(y: &Sty) {
     y.row(
         "",
         &crate::tf!(
-            "без команды — запустить шелл (spawn-at-startup \"yami-lite\")",
-            "no command: run the shell (spawn-at-startup \"yami-lite\")"
+            "без команды — запустить шелл (spawn-at-startup \"hikari\")",
+            "no command: run the shell (spawn-at-startup \"hikari\")"
         ),
     );
     y.row(
         "msg <cmd>",
         &crate::tf!(
-            "команда запущенному шеллу (yami-lite help msg)",
-            "a command to the running shell (yami-lite help msg)"
+            "команда запущенному шеллу (hikari help msg)",
+            "a command to the running shell (hikari help msg)"
         ),
     );
     y.row(
@@ -340,8 +340,8 @@ fn send(y: &Sty, cmd: &str) -> i32 {
             " {} {}",
             y.bad("✕"),
             crate::tf!(
-                "шелл не запущен (yami-lite или войди в сеанс {})",
-                "the shell is not running (run yami-lite, or log into a {} session)",
+                "шелл не запущен (hikari или войди в сеанс {})",
+                "the shell is not running (run hikari, or log into a {} session)",
                 crate::wm::NAME
             )
         );
@@ -393,7 +393,7 @@ fn palette(y: &Sty, args: &[&str]) -> i32 {
                     y.bold(&format!("#{cur:06x}"))
                 );
             }
-            println!("\n   {}\n", y.dim(&crate::tf!("сменить: yami-lite palette ash  ·  свой цвет: yami-lite palette '#3a9fd0'  ·  из обоев: yami-lite palette wallpaper", "switch: yami-lite palette ash  ·  own colour: yami-lite palette '#3a9fd0'  ·  from the wallpaper: yami-lite palette wallpaper")));
+            println!("\n   {}\n", y.dim(&crate::tf!("сменить: hikari palette ash  ·  свой цвет: hikari palette '#3a9fd0'  ·  из обоев: hikari palette wallpaper", "switch: hikari palette ash  ·  own colour: hikari palette '#3a9fd0'  ·  from the wallpaper: hikari palette wallpaper")));
             0
         }
         Some(&"wallpaper") => {
@@ -423,8 +423,8 @@ fn palette(y: &Sty, args: &[&str]) -> i32 {
                     " {} {}",
                     y.bad("✕"),
                     crate::tf!(
-                        "нет такой палитры: {} (yami-lite palette — список)",
-                        "no such palette: {} (yami-lite palette lists them)",
+                        "нет такой палитры: {} (hikari palette — список)",
+                        "no such palette: {} (hikari palette lists them)",
                         v
                     )
                 );
@@ -456,8 +456,8 @@ fn restart(y: &Sty, force: bool) -> i32 {
             " {} {}",
             y.warn("!"),
             crate::tf!(
-                "в фокусе игра — не перезапускаю (yami-lite restart --force)",
-                "a game has focus: not restarting (yami-lite restart --force)"
+                "в фокусе игра — не перезапускаю (hikari restart --force)",
+                "a game has focus: not restarting (hikari restart --force)"
             )
         );
         return 3;
@@ -486,7 +486,7 @@ pub fn run(args: &[String]) -> i32 {
         Some("--version") | Some("-V") | Some("version") => {
             let m = crate::features::list();
             println!(
-                "yami-lite {} ({})",
+                "hikari {} ({})",
                 env!("CARGO_PKG_VERSION"),
                 if m.is_empty() {
                     "core".to_string()
@@ -508,8 +508,8 @@ pub fn run(args: &[String]) -> i32 {
                     " {} {}",
                     y.bad("✕"),
                     crate::tf!(
-                        "шелл не знает такой команды: {} (yami-lite help msg)",
-                        "the shell has no such command: {} (yami-lite help msg)",
+                        "шелл не знает такой команды: {} (hikari help msg)",
+                        "the shell has no such command: {} (hikari help msg)",
                         cmd
                     )
                 );
@@ -530,8 +530,8 @@ pub fn run(args: &[String]) -> i32 {
                     " {} {}",
                     y.bad("✕"),
                     crate::tf!(
-                        "шелл не знает такой команды: {} (yami-lite help msg)",
-                        "the shell has no such command: {} (yami-lite help msg)",
+                        "шелл не знает такой команды: {} (hikari help msg)",
+                        "the shell has no such command: {} (hikari help msg)",
                         cmd
                     )
                 );
@@ -547,8 +547,8 @@ pub fn run(args: &[String]) -> i32 {
                     " {} {}",
                     y.bad("✕"),
                     crate::tf!(
-                        "шелл не знает такой команды: {} (yami-lite help msg)",
-                        "the shell has no such command: {} (yami-lite help msg)",
+                        "шелл не знает такой команды: {} (hikari help msg)",
+                        "the shell has no such command: {} (hikari help msg)",
                         cmd
                     )
                 );
@@ -578,8 +578,8 @@ pub fn run(args: &[String]) -> i32 {
                         " {} {}",
                         y.bad("✕"),
                         crate::tf!(
-                            "шелл не знает такой команды: {} (yami-lite help msg)",
-                            "the shell has no such command: {} (yami-lite help msg)",
+                            "шелл не знает такой команды: {} (hikari help msg)",
+                            "the shell has no such command: {} (hikari help msg)",
                             cmd
                         )
                     );
@@ -611,8 +611,8 @@ pub fn run(args: &[String]) -> i32 {
                 " {} {}",
                 y.bad("✕"),
                 crate::tf!(
-                    "нет такой команды: {} (yami-lite help)",
-                    "no such command: {} (yami-lite help)",
+                    "нет такой команды: {} (hikari help)",
+                    "no such command: {} (hikari help)",
                     c
                 )
             );

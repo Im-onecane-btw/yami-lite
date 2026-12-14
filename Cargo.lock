@@ -523,6 +523,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "hikari"
+version = "1.1.2"
+dependencies = [
+ "async-channel",
+ "blocking",
+ "calloop",
+ "calloop-wayland-source",
+ "image",
+ "libc",
+ "nucleo-matcher",
+ "ort",
+ "serde",
+ "serde_json",
+ "smithay-client-toolkit",
+ "toml",
+ "unicode-segmentation",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "yami-launch",
+ "yami-px",
+ "zbus",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1593,31 +1618,6 @@ dependencies = [
  "nucleo-matcher",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "yami-lite"
-version = "1.1.2"
-dependencies = [
- "async-channel",
- "blocking",
- "calloop",
- "calloop-wayland-source",
- "image",
- "libc",
- "nucleo-matcher",
- "ort",
- "serde",
- "serde_json",
- "smithay-client-toolkit",
- "toml",
- "unicode-segmentation",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "yami-launch",
- "yami-px",
- "zbus",
 ]
 
 [[package]]

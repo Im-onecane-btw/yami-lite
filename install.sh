@@ -1,15 +1,15 @@
 #!/bin/sh
-# Сборка yami-lite с нужными модулями и установка в ~/.local/bin.
+# Сборка hikari с нужными модулями и установка в ~/.local/bin.
 #   ./install.sh                         — только ядро
 #   ./install.sh --fan --desktop         — ядро и выбранные модули
 #   ./install.sh --all                   — всё, кроме --fan (его — отдельно)
 #   ./install.sh --sway --all            — под sway (--hyprland, --umbriel, --labwc — под них; без них — niri)
-#   ./install.sh --all --no-install      — только собрать (target/release/yami-lite)
+#   ./install.sh --all --no-install      — только собрать (target/release/hikari)
 set -eu
 
 usage() {
     cat <<'EOF'
-yami-lite installer
+hikari installer
 
   --fan         ThinkPad fan control in the bar (thfn-gtk daemon)
   --wallhaven   Wallhaven wallpaper search and download
@@ -30,6 +30,7 @@ yami-lite installer
                 (privacy needs niri or umbriel: it is left out of sway, Hyprland and labwc builds)
 
   --prefix DIR  install into DIR (default ~/.local/bin)
+  --rename      move settings from the old name yami-lite (on by itself while traces remain)
   --no-install  only build
   -h, --help    this help
 EOF
@@ -62,6 +63,7 @@ while [ $# -gt 0 ]; do
             fi
             wm="${1#--}" ;;
         --prefix) shift; prefix="$1" ;;
+        --rename) add rename ;;
         --no-install) install=0 ;;
         -h | --help) usage; exit 0 ;;
         *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -72,7 +74,19 @@ done
 [ -n "$wm" ] && add "$wm"
 
 cd "$(dirname "$0")"
-echo "building yami-lite for ${wm:-niri} with: ${features:-core only}"
+# следы старого имени — собрать с переездом настроек (src/rename.rs); потом фича выключится сама
+case ",$features," in *,rename,*) ;; *)
+    for old in "${XDG_CONFIG_HOME:-$HOME/.config}/yami-lite" "${XDG_DATA_HOME:-$HOME/.local/share}/yami-lite" \
+               "${XDG_CACHE_HOME:-$HOME/.cache}/yami-lite" "${XDG_STATE_HOME:-$HOME/.local/state}/yami-lite" \
+               "$prefix/yami-lite"; do
+        if [ -e "$old" ] || [ -L "$old" ]; then
+            add rename
+            echo "migrating from yami-lite"
+            break
+        fi
+    done ;;
+esac
+echo "building hikari for ${wm:-niri} with: ${features:-core only}"
 if [ -n "$features" ]; then
     cargo build --release --features "$features"
 else
@@ -82,28 +96,35 @@ fi
 if [ "$install" = 1 ]; then
     mkdir -p "$prefix"
     # заменить файл, а не писать в него: запущенный шелл держит старый бинарник
-    cp target/release/yami-lite "$prefix/yami-lite.new"
-    mv -f "$prefix/yami-lite.new" "$prefix/yami-lite"
-    echo "installed: $prefix/yami-lite"
-    # значок и ярлык: `yami-lite` запускает шелл, а работающему открывает настройки
-    # (окно настроек, app-id yami-lite-settings, — со своим значком)
+    cp target/release/hikari "$prefix/hikari.new"
+    mv -f "$prefix/hikari.new" "$prefix/hikari"
+    echo "installed: $prefix/hikari"
+    # значок и ярлык: `hikari` запускает шелл, а работающему открывает настройки
+    # (окно настроек, app-id hikari-settings, — со своим значком)
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
     mkdir -p "$data/icons/hicolor/scalable/apps" "$data/applications"
-    cp assets/yami-lite.svg "$data/icons/hicolor/scalable/apps/yami-lite.svg"
-    cp assets/yami-lite.desktop "$data/applications/yami-lite.desktop"
-    rm -f "$data/applications/yami-lite-settings.desktop"
+    cp assets/hikari.svg "$data/icons/hicolor/scalable/apps/hikari.svg"
+    cp assets/hikari.desktop "$data/applications/hikari.desktop"
+    rm -f "$data/applications/hikari-settings.desktop"
     # лаунчеры и тема значков подхватят сразу, без перезахода
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$data/applications" || true
     command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$data/icons/hicolor" || true
-    echo "desktop entry: $data/applications/yami-lite.desktop (icon yami-lite)"
-    "$prefix/yami-lite" version
+    echo "desktop entry: $data/applications/hikari.desktop (icon hikari)"
+    "$prefix/hikari" version
     # запустить новый бинарник в фоне: работающий шелл перезапускается сам (exec на месте —
     # остаётся ребёнком компоновщика), иначе — новый сеанс без терминала, вывод в никуда
     if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-        if "$prefix/yami-lite" msg ping >/dev/null 2>&1; then
-            "$prefix/yami-lite" restart && echo "shell restarted" || echo "shell not restarted: yami-lite restart --force"
+        # шелл под старым именем (yami-lite) слушает свой сокет — остановить, чтобы не было двух
+        if [ -f "$prefix/yami-lite" ] && [ ! -L "$prefix/yami-lite" ] \
+            && "$prefix/yami-lite" msg ping >/dev/null 2>&1; then
+            "$prefix/yami-lite" msg quit || true
+            sleep 0.5
+            echo "old yami-lite shell stopped; hikari moves its settings on start"
+        fi
+        if "$prefix/hikari" msg ping >/dev/null 2>&1; then
+            "$prefix/hikari" restart && echo "shell restarted" || echo "shell not restarted: hikari restart --force"
         else
-            setsid -f "$prefix/yami-lite" </dev/null >/dev/null 2>&1
+            setsid -f "$prefix/hikari" </dev/null >/dev/null 2>&1
             echo "shell started in background"
         fi
     fi

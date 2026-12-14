@@ -305,7 +305,7 @@ fn with_include(t: &str, file: &str) -> Option<String> {
     } else {
         lines.extend([
             String::new(),
-            "# yami-lite: files the shell writes".into(),
+            "# hikari: files the shell writes".into(),
             "[include.optional]".into(),
             format!("files = [{quoted}]"),
         ]);
@@ -351,7 +351,7 @@ pub fn toml_str(s: &str) -> String {
 pub fn set_cursor(theme: &str, size: i32) {
     config_set("input.cursor.theme", theme);
     config_set("input.cursor.size", &size.to_string());
-    write_include("yami-lite-cursor.toml", &format!("# yami-lite: cursor theme from the shell; rewritten on every change\n[input.cursor]\ntheme = {}\nsize = {size}\n", toml_str(theme)));
+    write_include("hikari-cursor.toml", &format!("# hikari: cursor theme from the shell; rewritten on every change\n[input.cursor]\ntheme = {}\nsize = {size}\n", toml_str(theme)));
 }
 
 /// app-id окна в фокусе — для «скрыть из трансляции» (прицела, как у niri, у umbriel нет)
@@ -720,13 +720,13 @@ mod tests {
 
     #[test]
     fn include_added_once() {
-        let t = "[include]\nfiles = []\n\n[include.optional]\nfiles = [\"yami-lite-colors.toml\"]\n\n[general]\n";
-        let n = with_include(t, "yami-lite-cursor.toml").unwrap();
+        let t = "[include]\nfiles = []\n\n[include.optional]\nfiles = [\"hikari-colors.toml\"]\n\n[general]\n";
+        let n = with_include(t, "hikari-cursor.toml").unwrap();
         assert!(
-            n.contains("files = [\"yami-lite-cursor.toml\", \"yami-lite-colors.toml\"]"),
+            n.contains("files = [\"hikari-cursor.toml\", \"hikari-colors.toml\"]"),
             "{n}"
         );
-        assert!(with_include(&n, "yami-lite-cursor.toml").is_none());
+        assert!(with_include(&n, "hikari-cursor.toml").is_none());
         let e = with_include("[include.optional]\nfiles = []\n", "a.toml").unwrap();
         assert!(e.contains("files = [\"a.toml\"]"), "{e}");
         let none = with_include("[general]\nx = 1\n", "a.toml").unwrap();

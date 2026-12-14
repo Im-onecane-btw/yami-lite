@@ -1,17 +1,17 @@
-// Командная строка для тех, кто любит конфиги: yami-lite config ….
+// Командная строка для тех, кто любит конфиги: hikari config ….
 // Работающий шелл замечает правку файла сам (перечитывает по времени изменения).
 
 use crate::config::{settings_path, Settings};
 use serde_json::Value;
 
-const HELP: &str = "yami-lite config [list | get KEY | set KEY VALUE | reset [KEY] | check | path]
+const HELP: &str = "hikari config [list | get KEY | set KEY VALUE | reset [KEY] | check | path]
   list            every key with its value; * marks a value changed from the default
   get KEY         one value as JSON
   set KEY VALUE   VALUE is JSON (true, 12, [\"a\"], {…}) or else a plain string
   reset [KEY]     back to the default: one key, or the whole file (a .bak copy is kept)
   check           keys with a bad value (ignored, default used) and unknown keys
   path            where the file is
-Keys are camelCase, as in ~/.config/yami-lite/settings.json.";
+Keys are camelCase, as in ~/.config/hikari/settings.json.";
 
 pub fn file_json() -> serde_json::Map<String, Value> {
     std::fs::read_to_string(settings_path())
@@ -72,14 +72,14 @@ pub fn config(args: &[String]) -> i32 {
                     serde_json::to_string_pretty(&tidy(v)).unwrap_or_default()
                 ),
                 None => {
-                    eprintln!("no such key: {k} (yami-lite config list)");
+                    eprintln!("no such key: {k} (hikari config list)");
                     return 2;
                 }
             }
         }
         ["set", k, v] => {
             if !defaults().contains_key(*k) {
-                eprintln!("no such key: {k} (yami-lite config list)");
+                eprintln!("no such key: {k} (hikari config list)");
                 return 2;
             }
             let val: Value =

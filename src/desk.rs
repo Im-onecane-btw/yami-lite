@@ -2,7 +2,7 @@
 // Noctalia-desktop (wioletowa/Noctalia-desktop) на раст. Одна поверхность на слое обоев, над ними и
 // под виджетами; ловит мышь целиком (рамка и меню по пустому месту), клавиатуру — по щелчку.
 // Сетка: клетка по размеру значка (ширина значок+48, высота значок+22+строки подписи), отступ 16 от
-// краёв между барами. Места — в ~/.local/state/yami-lite/desktop.json по папкам; сначала стоят
+// краёв между барами. Места — в ~/.local/state/hikari/desktop.json по папкам; сначала стоят
 // сохранённые, остальные — в свободные клетки по столбцам (мимо виджетов) и сразу запоминаются.
 // Нажатие выделяет (Ctrl — добавить/убрать, Shift — прямоугольник от опорного), отпускание по
 // одному из нескольких — только его; двойной щелчок открывает. Тянут значок — перетаскивание
@@ -1886,7 +1886,7 @@ impl App {
         for id in self.find(&SKind::Info) {
             self.destroy(id);
         }
-        self.mk_window(SKind::Info, "yami-lite-properties", "свойства", INFO_SIZE);
+        self.mk_window(SKind::Info, "hikari-properties", "свойства", INFO_SIZE);
     }
 
     pub fn desk_info_close(&mut self) {
@@ -2008,7 +2008,7 @@ fn video_thumb(it: &Item) -> Option<PathBuf> {
         format!("{}|{}", it.path.display(), it.mtime).as_bytes(),
     );
     let out = yami_px::paths::cache_dir()
-        .join("yami-lite/thumbs")
+        .join("hikari/thumbs")
         .join(format!("v{h:016x}.png"));
     if out.exists() {
         return Some(out);

@@ -20,7 +20,7 @@ pub fn config_dir() -> PathBuf {
 pub fn state_dir() -> PathBuf {
     let d = xdg("XDG_STATE_HOME")
         .unwrap_or_else(|| home().join(".local/state"))
-        .join("yami-lite");
+        .join("hikari");
     let _ = std::fs::create_dir_all(&d);
     d
 }
@@ -157,7 +157,7 @@ pub fn private_tmp(name: &str) -> std::io::Result<PathBuf> {
 
 /// настройки шелла: оттуда же приложения берут палитру, язык и анимации
 pub fn shell_settings() -> PathBuf {
-    config_dir().join("yami-lite/settings.json")
+    config_dir().join("hikari/settings.json")
 }
 
 /// свой бинарь: после обновления старый файл удалён («… (deleted)») — берём новый по тому же пути
@@ -166,7 +166,7 @@ pub fn self_exe() -> PathBuf {
         .ok()
         .or_else(|| std::env::current_exe().ok())
     else {
-        return PathBuf::from("yami-lite");
+        return PathBuf::from("hikari");
     };
     let s = p.to_string_lossy();
     PathBuf::from(s.strip_suffix(" (deleted)").unwrap_or(&s))

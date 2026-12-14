@@ -6,7 +6,7 @@
 // шелла с миниатюрой. Режимы: область, окно (по раскладке niri), экран; снимок окна с рамкой
 // и тенью из конфига niri — winshot.rs; текст (tesseract) и QR (zbarimg) — в буфер.
 //
-//   yami-lite snap [area|window|screen] [--delay N]   (Print, Alt+Print, Ctrl+Print в конфиге niri)
+//   hikari snap [area|window|screen] [--delay N]   (Print, Alt+Print, Ctrl+Print в конфиге niri)
 
 use crate::app::{App, Msg, SKind};
 use crate::config::Settings;

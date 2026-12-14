@@ -1,7 +1,7 @@
 // «Обновление»: шелл обновляет себя с GitHub без терминала. Своя копия репозитория в
-// ~/.cache/yami-lite/src (рабочую папку разработчика не трогает), сборка — его же install.sh
+// ~/.cache/hikari/src (рабочую папку разработчика не трогает), сборка — его же install.sh
 // --no-install с выбранными модулями и компоновщиком, установка — сюда, на место работающего
-// бинарника, старый остаётся рядом (yami-lite.old: «вернуть прошлую версию»).
+// бинарника, старый остаётся рядом (hikari.old: «вернуть прошлую версию»).
 //
 // Проверка: канал «релизы» — теги vX.Y.Z новее этой версии; канал «main» — последний коммит main
 // не тот, из которого собран шелл (build.rs → YAMI_COMMIT). Сама — раз в день или только по кнопке.
@@ -155,25 +155,25 @@ impl Upd {
 }
 
 fn src_dir() -> PathBuf {
-    yami_px::paths::cache_dir().join("yami-lite/src")
+    yami_px::paths::cache_dir().join("hikari/src")
 }
 
 /// куда ставить: на место работающего бинарника; запущен из target/ (разработка) — ~/.local/bin
 pub fn install_path() -> PathBuf {
     // песочница (nest.sh) ставит в свою папку — не на место настоящего шелла
     if let Some(p) = std::env::var_os("YAMI_PREFIX").filter(|p| !p.is_empty()) {
-        return PathBuf::from(p).join("yami-lite");
+        return PathBuf::from(p).join("hikari");
     }
     let me = yami_px::paths::self_exe();
     if me.components().any(|c| c.as_os_str() == "target") || !me.is_absolute() {
-        yami_px::paths::home().join(".local/bin/yami-lite")
+        yami_px::paths::home().join(".local/bin/hikari")
     } else {
         me
     }
 }
 
 fn old_path() -> PathBuf {
-    install_path().with_file_name("yami-lite.old")
+    install_path().with_file_name("hikari.old")
 }
 
 pub fn can_rollback() -> bool {
@@ -358,7 +358,7 @@ impl App {
         u.job = Some(crate::jobs::Job {
             key: "upd".into(),
             kind: crate::jobs::Kind::Build,
-            name: crate::i18n::select("сборка yami-lite", "building yami-lite").into(),
+            name: crate::i18n::select("сборка hikari", "building hikari").into(),
             detail: String::new(),
             pid,
             chain: vec![pid],
@@ -380,10 +380,10 @@ impl App {
         self.restart = true;
     }
 
-    /// вернуть прошлую версию: поменять местами с yami-lite.old и перезапуститься
+    /// вернуть прошлую версию: поменять местами с hikari.old и перезапуститься
     pub fn upd_rollback(&mut self) {
         let (cur, old) = (install_path(), old_path());
-        let tmp = cur.with_file_name("yami-lite.swap");
+        let tmp = cur.with_file_name("hikari.swap");
         let r = std::fs::rename(&cur, &tmp)
             .and_then(|_| std::fs::rename(&old, &cur))
             .and_then(|_| std::fs::rename(&tmp, &old));
@@ -397,7 +397,7 @@ impl App {
 
     /// собранное — на место работающего, прошлое — в .old
     fn upd_install(&mut self) -> Result<PathBuf, String> {
-        let built = src_dir().join("target/release/yami-lite");
+        let built = src_dir().join("target/release/hikari");
         let dst = install_path();
         if let Some(d) = dst.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -406,7 +406,7 @@ impl App {
             std::fs::copy(&dst, old_path()).map_err(|e| e.to_string())?;
         }
         // заменить файл, а не писать в него: работающий шелл держит старый
-        let new = dst.with_file_name("yami-lite.new");
+        let new = dst.with_file_name("hikari.new");
         std::fs::copy(&built, &new).map_err(|e| e.to_string())?;
         std::fs::rename(&new, &dst).map_err(|e| e.to_string())?;
         Ok(dst)

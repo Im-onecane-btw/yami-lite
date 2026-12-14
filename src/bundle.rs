@@ -1,6 +1,6 @@
-// Свои темы: ~/.config/yami-lite/themes/<имя>.json — только вид (палитра и тона, светлая или
+// Свои темы: ~/.config/hikari/themes/<имя>.json — только вид (палитра и тона, светлая или
 // тёмная, эффекты, шрифт, бар, виджеты, вид дока) и картинка обоев внутри (base64). Тема ничего
-// не может запустить: в ней нет ни команд, ни путей этой машины. `yami-lite theme save | list |
+// не может запустить: в ней нет ни команд, ни путей этой машины. `hikari theme save | list |
 // apply | remove` и раздел «темы» во вкладке «цвет».
 // i18n: inline pairs
 
@@ -159,7 +159,7 @@ fn load(file: &Path) -> Result<Value, String> {
 }
 
 pub fn themes_dir() -> PathBuf {
-    config_dir().join("yami-lite/themes")
+    config_dir().join("hikari/themes")
 }
 
 /// имя темы (оно же имя файла): буквы, цифры, пробел, «-», «_»; не больше 40 знаков
@@ -354,7 +354,7 @@ pub fn apply(name: &str) -> Result<(), String> {
         .map_err(|_| crate::tf!("не могу записать настройки", "cannot write the settings"))
 }
 
-/// картинка обоев из темы → ~/.local/share/yami-lite/wallpapers: имя — только имя файла (без пути и
+/// картинка обоев из темы → ~/.local/share/hikari/wallpapers: имя — только имя файла (без пути и
 /// скрытых), расширение — по содержимому (PNG, JPEG, WebP; другое не обои); чужую картинку с тем же
 /// именем не затирает
 fn wall_file(name: &str, data: &[u8]) -> Option<PathBuf> {
@@ -377,7 +377,7 @@ fn wall_file(name: &str, data: &[u8]) -> Option<PathBuf> {
         .collect();
     let stem = stem.trim_start_matches('.').trim();
     let stem = if stem.is_empty() { "wallpaper" } else { stem };
-    let dir = crate::config::data_dir().join("yami-lite/wallpapers");
+    let dir = crate::config::data_dir().join("hikari/wallpapers");
     std::fs::create_dir_all(&dir).ok()?;
     let p = (0..100)
         .map(|n| {
@@ -420,8 +420,8 @@ pub fn run(y: &Sty, cmd: &str, args: &[&str]) -> i32 {
                 println!(
                     "   {}",
                     y.dim(&crate::tf!(
-                        "пусто: yami-lite theme save ИМЯ сохранит текущий вид",
-                        "empty: yami-lite theme save NAME keeps the current look"
+                        "пусто: hikari theme save ИМЯ сохранит текущий вид",
+                        "empty: hikari theme save NAME keeps the current look"
                     ))
                 );
             }
@@ -463,7 +463,7 @@ pub fn run(y: &Sty, cmd: &str, args: &[&str]) -> i32 {
             remove(&name).map(|_| crate::tf!("{} удалена", "{} removed", name)),
         ),
         _ => {
-            y.section("yami-lite theme");
+            y.section("hikari theme");
             y.row(
                 "theme save [NAME]",
                 &crate::tf!(

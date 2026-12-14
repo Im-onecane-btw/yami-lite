@@ -65,7 +65,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("открыть в редакторе", "open in editor"),
     ("размытие под панелями", "blur under panels"),
     ("строки развёртки", "scanlines"),
-    // yami-lite
+    // hikari
     ("сверху / снизу", "top / bottom"),
     ("от края экрана", "from the screen edge"),
     ("пиксели", "pixels"),
@@ -236,7 +236,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("include в fuzzel.ini", "include in fuzzel.ini"),
     ("рамки окон: include в конце config.kdl", "window borders: include at the end of config.kdl"),
     ("палитра — шелл и выбранные программы сразу", "palette: the shell and the chosen apps at once"),
-    ("файл цветов — yami-lite-colors.* рядом с конфигом программы; выключил — строка подключения уходит. Темы, значки и курсоры не ставятся", "the colours go to yami-lite-colors.* next to the app's config; off takes the include line out. No themes, icons or cursors are installed"),
+    ("файл цветов — hikari-colors.* рядом с конфигом программы; выключил — строка подключения уходит. Темы, значки и курсоры не ставятся", "the colours go to hikari-colors.* next to the app's config; off takes the include line out. No themes, icons or cursors are installed"),
     ("шрифт и значки", "font and icons"),
     ("пиксельные значки", "pixel icons"),
     ("значки в цвет палитры", "icons tinted to the palette"),
@@ -372,7 +372,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("до возврата", "before restore"),
     ("своя", "manual"),
     ("нет такой копии", "no such backup"),
-    ("копия — вся папка ~/.config/yami-lite. «вернуть» сперва сохраняет то, что сейчас, так что возврат можно отменить", "a backup is the whole ~/.config/yami-lite folder. «restore» saves the current state first, so a restore can be undone"),
+    ("копия — вся папка ~/.config/hikari. «вернуть» сперва сохраняет то, что сейчас, так что возврат можно отменить", "a backup is the whole ~/.config/hikari folder. «restore» saves the current state first, so a restore can be undone"),
     ("разъём", "port"),
     ("адаптер", "adapter"),
     ("подключать при включении", "connect on power-up"),

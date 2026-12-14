@@ -294,7 +294,7 @@ fn app_themes(ui: &mut Ui, st: &State, b: R, tw: i32) {
     if crate::recolor::apps().count() % 2 == 1 {
         y += 46;
     }
-    ui.wrap(PX, R::new(b.x, y, b.w, 60), "файл цветов — yami-lite-colors.* рядом с конфигом программы; выключил — строка подключения уходит. Темы, значки и курсоры не ставятся", t.text_faint, 3);
+    ui.wrap(PX, R::new(b.x, y, b.w, 60), "файл цветов — hikari-colors.* рядом с конфигом программы; выключил — строка подключения уходит. Темы, значки и курсоры не ставятся", t.text_faint, 3);
 }
 
 pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
@@ -944,7 +944,7 @@ pub(crate) fn tab_svc(ui: &mut Ui, st: &State, b: R) {
         Act::SBool("agent_tray"),
     );
     y += 36;
-    // для тех, кто правит руками: файл открывается в редакторе, справка — yami-lite config
+    // для тех, кто правит руками: файл открывается в редакторе, справка — hikari config
     y = title(ui, b.x, y, b.w, "файл настроек");
     ui.button(
         R::new(lx, y, half, 28),
@@ -1565,7 +1565,7 @@ pub(crate) fn tab_about(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let mut y = b.y;
     let face = crate::font::px(32);
-    ui.text(face, b.x, y, "YAMI-LITE", t.red);
+    ui.text(face, b.x, y, "HIKARI", t.red);
     y += ui.f.line(face) + 4;
     let mods = crate::features::list();
     let mods = if mods.is_empty() {
@@ -1576,7 +1576,7 @@ pub(crate) fn tab_about(ui: &mut Ui, st: &State, b: R) {
     ui.text_in(
         PX,
         R::new(b.x, y, b.w, 20),
-        &format!("yami-lite {} · {}", env!("CARGO_PKG_VERSION"), mods),
+        &format!("hikari {} · {}", env!("CARGO_PKG_VERSION"), mods),
         t.text_dim,
     );
     y += 34;
@@ -1589,8 +1589,8 @@ pub(crate) fn tab_about(ui: &mut Ui, st: &State, b: R) {
         ),
         ("окон", st.wm.wins.len().to_string()),
         ("уведомлений в истории", st.notifs.history.len().to_string()),
-        ("настройки", "~/.config/yami-lite/settings.json".to_string()),
-        ("команды", "yami-lite msg power|settings|lock|…".to_string()),
+        ("настройки", "~/.config/hikari/settings.json".to_string()),
+        ("команды", "hikari msg power|settings|lock|…".to_string()),
     ];
     for (k, v) in rows {
         ui.text_in(PX, R::new(b.x, y, 200, 22), k, t.text_faint);

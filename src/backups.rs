@@ -1,7 +1,7 @@
 // Резервные копии настроек (вкладка «копии», по мотивам yami 3.1): снимок всей папки
-// ~/.config/yami-lite одной кнопкой и сам раз в сутки (backupDaily), список копий с датой и размером,
+// ~/.config/hikari одной кнопкой и сам раз в сутки (backupDaily), список копий с датой и размером,
 // вернуть любую — текущее перед этим тоже сохраняется («до возврата»), так что возврат отменяем.
-// Копии — папки ~/.local/share/yami-lite/backups/<дата_время>-<вид> (0700); вид: manual, daily, before.
+// Копии — папки ~/.local/share/hikari/backups/<дата_время>-<вид> (0700); вид: manual, daily, before.
 // Свои (manual) живут, пока их не удалишь; daily и before — последние backupKeep штук каждого вида.
 
 use crate::app::{App, State};
@@ -26,11 +26,11 @@ pub struct Entry {
 }
 
 pub fn dir() -> PathBuf {
-    crate::config::data_dir().join("yami-lite/backups")
+    crate::config::data_dir().join("hikari/backups")
 }
 
 fn src() -> PathBuf {
-    crate::config::config_dir().join("yami-lite")
+    crate::config::config_dir().join("hikari")
 }
 
 fn now() -> i64 {
@@ -220,7 +220,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     ui.wrap(
         PX,
         R::new(b.x, y, b.w, 40),
-        "копия — вся папка ~/.config/yami-lite. «вернуть» сперва сохраняет то, что сейчас, так что возврат можно отменить",
+        "копия — вся папка ~/.config/hikari. «вернуть» сперва сохраняет то, что сейчас, так что возврат можно отменить",
         t.text_faint,
         2,
     );

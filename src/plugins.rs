@@ -1,4 +1,4 @@
-// Плагины: папки в ~/.config/yami-lite/plugins/<имя>/ с plugin.toml и любой программой. Шелл
+// Плагины: папки в ~/.config/hikari/plugins/<имя>/ с plugin.toml и любой программой. Шелл
 // запускает её и говорит с ней строками JSON: ей в stdin — события, от неё из stdout — что
 // показать. Папку смотрим раз в 2 с: положили — плагин запущен, убрали — остановлен, поправили
 // plugin.toml или программу — перезапущен. Упавший перезапускается, трижды за минуту — бросаем
@@ -168,7 +168,7 @@ pub struct Hub {
 }
 
 pub fn dir() -> PathBuf {
-    yami_px::paths::config_dir().join("yami-lite/plugins")
+    yami_px::paths::config_dir().join("hikari/plugins")
 }
 
 fn sig_of(dir: &Path, exec: &str) -> Vec<(PathBuf, Option<SystemTime>, u64)> {

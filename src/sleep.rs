@@ -32,7 +32,7 @@ pub(crate) fn logind_inhibit(
     )
     .ok()?;
     let m = p
-        .call_method("Inhibit", &(what, "yami-lite", crate::i18n::tr(why), mode))
+        .call_method("Inhibit", &(what, "hikari", crate::i18n::tr(why), mode))
         .ok()?;
     m.body().deserialize::<zbus::zvariant::OwnedFd>().ok()
 }

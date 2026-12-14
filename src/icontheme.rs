@@ -109,7 +109,7 @@ fn run(w: &Want, src_theme: &str, names: &[String]) -> Result<(), String> {
     }
     let dirs: Vec<String> = SIZES.iter().map(|s| format!("{s}x{s}/apps")).collect();
     let mut index = format!(
-        "[Icon Theme]\nName=yami icons\nComment=Значки программ в стиле yami-lite\nInherits={src_theme},hicolor\nDirectories={}\n",
+        "[Icon Theme]\nName=yami icons\nComment=Значки программ в стиле hikari\nInherits={src_theme},hicolor\nDirectories={}\n",
         dirs.join(",")
     );
     for s in SIZES {

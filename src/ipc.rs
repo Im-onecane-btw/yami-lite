@@ -1,4 +1,4 @@
-// Команды шеллу: `yami-lite msg power` → сокет $XDG_RUNTIME_DIR/yami-lite.sock.
+// Команды шеллу: `hikari msg power` → сокет $XDG_RUNTIME_DIR/hikari.sock.
 // Ими пользуются бинды niri. Второй экземпляр шелла сюда же и упирается — и выходит.
 // Безопасность: сокет 0600, говорим только с процессами своего пользователя (SO_PEERCRED),
 // строка не длиннее 4 КБ и ждём её не дольше 2 с — зависший клиент не заткнёт шелл.
@@ -15,7 +15,7 @@ use std::path::PathBuf;
 pub fn path() -> PathBuf {
     let dir = std::env::var("XDG_RUNTIME_DIR")
         .unwrap_or_else(|_| format!("/run/user/{}", unsafe { libc::getuid() }));
-    PathBuf::from(dir).join("yami-lite.sock")
+    PathBuf::from(dir).join("hikari.sock")
 }
 
 /// команда шеллу; true — шелл её принял (ответил). Ответа ждём не дольше 5 с: зависший шелл
@@ -43,7 +43,7 @@ pub fn serve(tx: Sender<Msg>) {
     if UnixStream::connect(&p).is_ok() {
         eprintln!(
             "{}",
-            crate::tf!("yami-lite уже запущен", "yami-lite is already running")
+            crate::tf!("hikari уже запущен", "hikari is already running")
         );
         std::process::exit(0);
     }
@@ -260,7 +260,7 @@ impl crate::app::App {
         }
     }
 
-    /// настройки на вкладке (`yami-lite msg settings color`)
+    /// настройки на вкладке (`hikari msg settings color`)
     pub fn open_settings_tab(&mut self, tab: &str) {
         let Some(t) = crate::settings::find(tab).map(|x| x.id) else {
             return;

@@ -306,7 +306,7 @@ pub struct Big {
 /// плитки, у которых есть большой вид
 const BIG: &[&str] = &["calendar", "music", "load", "notifs"];
 
-/// плитка с большим видом по имени (`yami-lite msg island notifs`)
+/// плитка с большим видом по имени (`hikari msg island notifs`)
 pub fn big_kind(k: &str) -> Option<&'static str> {
     BIG.iter().copied().find(|b| *b == k)
 }

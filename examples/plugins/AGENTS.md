@@ -1,10 +1,10 @@
-# Как писать плагины для yami-lite (гайд для ИИ-агентов и людей)
+# Как писать плагины для hikari (гайд для ИИ-агентов и людей)
 
 Этот файл шелл кладёт в папку плагинов сам и обновляет вместе с версией: правки в нём
 пропадут. Свои заметки держи в папке своего плагина.
 
-yami-lite — шелл для Wayland (бар, док, виджеты, лаунчер). Плагин — это **папка** в
-`~/.config/yami-lite/plugins/<имя>/` с файлом `plugin.toml` и **любой программой**. Шелл
+hikari — шелл для Wayland (бар, док, виджеты, лаунчер). Плагин — это **папка** в
+`~/.config/hikari/plugins/<имя>/` с файлом `plugin.toml` и **любой программой**. Шелл
 запускает программу и говорит с ней **строками JSON**: события идут ей в stdin, а что
 показать, она пишет в stdout. Язык программы любой: Python, sh, Node, Rust, Go…
 
@@ -15,7 +15,7 @@ yami-lite — шелл для Wayland (бар, док, виджеты, лаун�
 ## Структура
 
 ```
-~/.config/yami-lite/plugins/
+~/.config/hikari/plugins/
   weather/              ← имя папки = id плагина (латиница, без «:»)
     plugin.toml
     main.py             ← то, что указано в exec
@@ -160,7 +160,7 @@ rotl rotr fliph fit one full zoomin zoomout crop save slides redo
    падений за минуту плагин помечается «упал» и ждёт кнопки «перезапуск».
 6. Модуль бара — короткий: несколько символов или слово. Это бар, а не окно.
 7. Секретов в `plugin.toml` не храни: параметры лежат открытым текстом в
-   `~/.config/yami-lite/settings.json`.
+   `~/.config/hikari/settings.json`.
 
 ## Как пользователь включает части плагина
 
@@ -176,7 +176,7 @@ rotl rotr fliph fit one full zoomin zoomout crop save slides redo
 
 Программу можно погонять руками:
 ```sh
-cd ~/.config/yami-lite/plugins/weather
+cd ~/.config/hikari/plugins/weather
 printf '%s\n' '{"event":"start","lang":"ru","params":{"city":"Moscow"}}' \
               '{"event":"click","bar":"temp","button":"left"}' \
               '{"event":"query","text":"моск"}' | ./main.py
@@ -216,4 +216,4 @@ for line in sys.stdin:                      # события; конец stdin �
 ```
 
 Полный пример со всем сразу (бар, виджет, лаунчер, события, параметры трёх типов) —
-`examples/plugins/demo` в репозитории yami-lite.
+`examples/plugins/demo` в репозитории hikari.

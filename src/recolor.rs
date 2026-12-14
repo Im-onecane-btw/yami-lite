@@ -24,7 +24,7 @@ pub const APPS: &[(&str, &str, &str)] = &[
     (
         "umbriel",
         "umbriel",
-        "рамки, вкладки, обзор: yami-lite-colors.toml в include",
+        "рамки, вкладки, обзор: hikari-colors.toml в include",
     ),
     (
         "icons",
@@ -44,7 +44,7 @@ pub fn apps() -> impl Iterator<Item = &'static (&'static str, &'static str, &'st
 }
 
 /// метка наших строк и файлов
-const MARK: &str = "yami-lite";
+const MARK: &str = "hikari";
 
 /// всё, что нужно для перекраски, — снимок темы (в нить уходит копия)
 #[derive(Clone)]
@@ -665,7 +665,7 @@ fn niri(p: &Pal, on: bool) {
     attach(&dir.join("config.kdl"), &line, "");
 }
 
-/// umbriel: цвета — в yami-lite-colors.toml, подключённый в [include.optional] (он поверх
+/// umbriel: цвета — в hikari-colors.toml, подключённый в [include.optional] (он поверх
 /// config.toml). Выключено — наш файл убрать: необязательное подключение без файла — не ошибка
 #[cfg(feature = "umbriel")]
 fn umbriel(p: &Pal, on: bool) {
@@ -738,10 +738,10 @@ fn icons(p: &Pal, on: bool) {
 
 /// Neuwaita: у папки два листа — задний (path6) и передний (path8), их цвета и меняет её же
 /// change-color.sh. Задний — акцент, передний — он же почти до белого. Оригинал — рядом
-/// (.yami-lite), выключили — вернулся
+/// (.hikari), выключили — вернулся
 fn neuwaita(theme: &str, p: &Pal, on: bool) {
     let f = user_icons(theme).join("scalable/places/folder.svg");
-    let keep = f.with_extension("svg.yami-lite");
+    let keep = f.with_extension("svg.hikari");
     if !on {
         if keep.exists() && std::fs::copy(&keep, &f).is_ok() {
             let _ = std::fs::remove_file(&keep);
@@ -918,7 +918,7 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let d =
-            std::env::temp_dir().join(format!("yami-lite-recolor-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("hikari-recolor-{}-{name}", std::process::id()));
         let _ = std::fs::create_dir_all(&d);
         d
     }
@@ -996,7 +996,7 @@ mod live_umbriel {
         umbriel(&p, true);
         std::thread::sleep(std::time::Duration::from_millis(500));
         let file =
-            std::fs::read_to_string(backend::config_dir().join("yami-lite-colors.toml")).unwrap();
+            std::fs::read_to_string(backend::config_dir().join("hikari-colors.toml")).unwrap();
         println!("{file}");
         let got = backend::config_get("colors.border.focused").unwrap();
         // umbriel отвечает с альфой: #rrggbbff
@@ -1021,6 +1021,6 @@ mod live_umbriel {
 
         // выключили перекраску — наш файл ушёл, include остался (необязательный)
         umbriel(&p, false);
-        assert!(!backend::config_dir().join("yami-lite-colors.toml").exists());
+        assert!(!backend::config_dir().join("hikari-colors.toml").exists());
     }
 }

@@ -1,4 +1,4 @@
-// История буфера обмена (бывший Vortex): ~/.local/share/yami-lite/clipboard/.
+// История буфера обмена (бывший Vortex): ~/.local/share/hikari/clipboard/.
 //   index.json — записи: тип, mime, превью текста (до PREVIEW знаков), закрепление, время;
 //   blobs/     — картинки (имя — хэш) и длинные тексты (<хэш>.txt) целиком.
 // Без SQLite: записей сотня, индекс — сотни КБ, пишется целиком через временный файл.
@@ -96,7 +96,7 @@ pub struct Prepared {
 }
 
 pub fn dir() -> PathBuf {
-    yami_px::paths::data_dir().join("yami-lite/clipboard")
+    yami_px::paths::data_dir().join("hikari/clipboard")
 }
 
 pub fn blobs_dir(dir: &Path) -> PathBuf {
@@ -244,7 +244,7 @@ impl Store {
         s
     }
 
-    /// только прочитать (yami-lite clipboard list), ничего не создавая
+    /// только прочитать (hikari clipboard list), ничего не создавая
     pub fn read(dir: &Path) -> Store {
         let ix: Index = std::fs::read_to_string(dir.join("index.json"))
             .ok()

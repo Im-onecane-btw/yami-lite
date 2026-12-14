@@ -3,7 +3,7 @@
 #   ./nest.sh start          — собрать (без оптимизаций), поднять niri в окне и шелл в нём
 #   ./nest.sh reload         — пересобрать и перезапустить только шелл
 #   ./nest.sh shot [файл]    — снимок вложенного экрана (по умолчанию target/nest/shot.png)
-#   ./nest.sh msg …          — yami-lite msg … во вложенный шелл
+#   ./nest.sh msg …          — hikari msg … во вложенный шелл
 #   ./nest.sh niri …         — niri msg … во вложенный niri (action spawn, outputs…)
 #   ./nest.sh log            — хвост лога шелла (паники, eprintln)
 #   ./nest.sh stop           — закрыть
@@ -19,7 +19,7 @@ root="$PWD"
 nest="$root/target/nest"
 # вне $HOME: иначе порталы (doc, gvfs) вложенного сеанса монтируются сюда и лезут в файловый менеджер
 run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/yami-nest"
-bin="$root/target/debug/yami-lite"
+bin="$root/target/debug/hikari"
 features="${FEATURES:-full}"
 # какой вложенный компоновщик: из WM или по тому, что уже поднято
 wm="${WM:-$(cat "$nest/wm" 2>/dev/null || echo niri)}"
@@ -124,8 +124,8 @@ case "${1:-}" in
         rm -rf "$run"
         mkdir -p -m 700 "$run"
         mkdir -p "$nest/config" "$nest/state" "$nest/cache" "$nest/data"
-        if [ ! -e "$nest/config/yami-lite" ] && [ -d "$HOME/.config/yami-lite" ]; then
-            cp -r "$HOME/.config/yami-lite" "$nest/config/yami-lite"
+        if [ ! -e "$nest/config/hikari" ] && [ -d "$HOME/.config/hikari" ]; then
+            cp -r "$HOME/.config/hikari" "$nest/config/hikari"
         fi
         echo "$wm" >"$nest/wm"
         if [ "$wm" = umbriel ]; then
@@ -181,7 +181,7 @@ EOF
             while kill -0 "$pid" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
             kill -9 "$pid" 2>/dev/null || true
         fi
-        rm -f "$run/yami-lite.sock"
+        rm -f "$run/hikari.sock"
         spawn_shell
         # отвечает — значит, готов принимать msg
         i=0

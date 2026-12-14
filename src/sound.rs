@@ -74,7 +74,7 @@ pub fn wav(pcm: &[i16]) -> Vec<u8> {
 }
 
 fn chime_file() -> Option<PathBuf> {
-    let p = yami_px::paths::cache_dir().join("yami-lite/timer-chime.wav");
+    let p = yami_px::paths::cache_dir().join("hikari/timer-chime.wav");
     if !p.exists() {
         std::fs::create_dir_all(p.parent()?).ok()?;
         std::fs::write(&p, wav(&chime_pcm())).ok()?;

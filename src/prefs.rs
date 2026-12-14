@@ -123,7 +123,7 @@ impl App {
         self.set_seen = self.st.set.clone();
         let mut j = self.st.set.to_json();
         if j != self.set_saved {
-            // файл поменяли снаружи (yami-lite config set), а шелл его ещё не перечитал (раз в
+            // файл поменяли снаружи (hikari config set), а шелл его ещё не перечитал (раз в
             // секунду): не затирать — поверх свежего файла только то, что поменяли здесь
             let m = std::fs::metadata(config::settings_path())
                 .and_then(|m| m.modified())

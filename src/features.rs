@@ -48,7 +48,7 @@ pub fn popup_on(kind: &str) -> bool {
     }
 }
 
-/// собранные модули — для «о шелле» и `yami-lite version`
+/// собранные модули — для «о шелле» и `hikari version`
 pub fn list() -> Vec<&'static str> {
     [
         ("sway", SWAY),

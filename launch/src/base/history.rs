@@ -32,7 +32,7 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 }
 
 impl History {
-    /// `$XDG_CACHE_HOME/yami-lite/launches`. Its first time it takes over the counts dart
+    /// `$XDG_CACHE_HOME/hikari/launches`. Its first time it takes over the counts dart
     /// kept in `dart/launches`, so habits carry over.
     pub fn open() -> Self {
         let cache = std::env::var_os("XDG_CACHE_HOME")
@@ -44,10 +44,10 @@ impl History {
                     .unwrap_or_default()
                     .join(".cache")
             });
-        let path = cache.join("yami-lite/launches");
+        let path = cache.join("hikari/launches");
         let old = cache.join("dart/launches");
         if !path.exists() && old.is_file() {
-            let _ = std::fs::create_dir_all(cache.join("yami-lite"));
+            let _ = std::fs::create_dir_all(cache.join("hikari"));
             let _ = std::fs::copy(&old, &path);
         }
         Self::load(path)

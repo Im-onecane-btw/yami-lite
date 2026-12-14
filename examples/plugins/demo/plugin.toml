@@ -1,4 +1,4 @@
-# Пример плагина yami-lite. Скопируй папку в ~/.config/yami-lite/plugins/ — шелл подхватит сам.
+# Пример плагина hikari. Скопируй папку в ~/.config/hikari/plugins/ — шелл подхватит сам.
 name = "Пример"
 name_en = "Demo"
 description = "счётчик в баре, виджет, команды в лаунчере"

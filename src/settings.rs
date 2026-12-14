@@ -1,5 +1,5 @@
-// Настройки: обычное окно niri (app-id yami-lite-settings) — группы вкладок слева, содержимое
-// справа. Всё применяется сразу и пишется в ~/.config/yami-lite/settings.json (его можно править
+// Настройки: обычное окно niri (app-id hikari-settings) — группы вкладок слева, содержимое
+// справа. Всё применяется сразу и пишется в ~/.config/hikari/settings.json (его можно править
 // и руками — шелл подхватит).
 //
 // Вкладка — строка в GROUPS: ключ, имя, значок, функция рисования и слова для поиска (каждая в
@@ -212,8 +212,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.cv.pxbox(fr, &BoxStyle::new(t.glass_bg(), t.border));
     ui.zone(fr, Act::Block, Cur::Default);
     let sub = crate::tf!(
-        "yami-lite {} · {:.0} МБ",
-        "yami-lite {} · {:.0} MB",
+        "hikari {} · {:.0} МБ",
+        "hikari {} · {:.0} MB",
         env!("CARGO_PKG_VERSION"),
         st.rss
     );
@@ -436,7 +436,7 @@ impl App {
             self.st.sel_widget = self.st.set.widgets.first().map(|w| w.id).unwrap_or(0);
         }
         self.st.settings_shown = self
-            .mk_window(SKind::Settings, "yami-lite-settings", "настройки", SIZE)
+            .mk_window(SKind::Settings, "hikari-settings", "настройки", SIZE)
             .is_some();
         self.dirty(&SKind::Bar);
     }

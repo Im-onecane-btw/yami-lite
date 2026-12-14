@@ -1,4 +1,4 @@
-# yami-lite
+# hikari
 
 Пиксельный шелл для niri в одном бинарнике, основан на [yami](https://github.com/Trendorin/yami).
 
@@ -6,7 +6,7 @@
 
 ```sh
 git clone https://github.com/wioletowa/yami-lite
-cd yami-lite
+cd hikari
 ./install.sh --desktop --privacy   # ядро и выбранные модули, в ~/.local/bin
 ```
 
@@ -17,10 +17,10 @@ cd yami-lite
 Что делает скрипт после сборки:
 
 - кладёт бинарник в `~/.local/bin` — заменой файла, так что работающий шелл не падает;
-- ставит значок `yami-lite` и ярлык `yami-lite.desktop` в `~/.local/share`: из лаунчера
-  `yami-lite` запускает шелл, а если он уже работает — открывает настройки, второй не стартует;
+- ставит значок `hikari` и ярлык `hikari.desktop` в `~/.local/share`: из лаунчера
+  `hikari` запускает шелл, а если он уже работает — открывает настройки, второй не стартует;
 - запускает шелл в фоне: работающий перезапускается на месте (в игре или полноэкранном окне —
-  нет, тогда `yami-lite restart --force`), не запущенный стартует через `setsid`, без терминала.
+  нет, тогда `hikari restart --force`), не запущенный стартует через `setsid`, без терминала.
 
 Автозапуск при входе — за niri (`spawn-at-startup` ниже), в его конфиг скрипт не пишет.
 
@@ -39,7 +39,7 @@ cd yami-lite
 | `--clipboard` | `clipboard` | история буфера обмена: текст, код, цвета, картинки, файлы, закрепления, приват режим (бывший Vortex) |
 | `--snap` | `snap` | скриншоты: область с разметкой, окно с рамкой и тенью, монитор, текст и QR (бывший ysnap) |
 
-Что собрано — `yami-lite version` и настройки → «о шелле».
+Что собрано — `hikari version` и настройки → «о шелле».
 
 ## sway, Hyprland, umbriel и labwc
 
@@ -59,7 +59,7 @@ cd yami-lite
 Флаги взаимоисключающие. В такой сборке нет того, что умеет только niri: обзора, индикатора и цели
 показа экрана, приватности окон (`--privacy` пропускается), рамок niri в перекраске. Свёрнутые окна
 уходят в scratchpad (sway) или на спрятанный `special:yami` (Hyprland), «развернуть» у sway — на весь
-экран. Автозапуск — `exec yami-lite` в конфиге sway или `exec-once = yami-lite` у Hyprland.
+экран. Автозапуск — `exec hikari` в конфиге sway или `exec-once = hikari` у Hyprland.
 
 umbriel умеет почти всё, что и niri: обзор, цель трансляции (`screencast-set-*`), приватность окон.
 Отличия:
@@ -70,11 +70,11 @@ umbriel умеет почти всё, что и niri: обзор, цель тр�
   `block_capture` прячет окно и из снимков экрана
 - кто показывает экран, umbriel не говорит — в подсказке «через портал»
 - шелл пишет рядом с `~/.config/umbriel/config.toml` свои файлы и подключает их в
-  `[include.optional]`: `yami-lite-colors.toml` (перекраска → umbriel), `yami-lite-cursor.toml`,
-  `yami-lite-hidden.toml`; перед первой правкой config.toml — копия `config.toml.yami-bak`
+  `[include.optional]`: `hikari-colors.toml` (перекраска → umbriel), `hikari-cursor.toml`,
+  `hikari-hidden.toml`; перед первой правкой config.toml — копия `config.toml.yami-bak`
 
-Автозапуск — `autostart = ["yami-lite"]` в `[general]`, хоткеи — в `[keybinds]`:
-`"Mod+D" = { action = "spawn yami-lite msg launcher", repeat = false }`.
+Автозапуск — `autostart = ["hikari"]` в `[general]`, хоткеи — в `[keybinds]`:
+`"Mod+D" = { action = "spawn hikari msg launcher", repeat = false }`.
 
 У labwc своего IPC нет: шелл узнаёт окна по `wlr-foreign-toplevel-management` (заголовок, app-id,
 фокус, свернуть, развернуть, закрыть), а столы — по `ext-workspace` (нужен labwc 0.9 или новее).
@@ -88,17 +88,17 @@ umbriel умеет почти всё, что и niri: обзор, цель тр�
 - app-id окна (для правил и закреплённых) удобно смотреть через `lswt`
 - «выйти из сеанса» в лаунчере — `labwc --exit`
 
-Автозапуск — строка `yami-lite &` в `~/.config/labwc/autostart`.
+Автозапуск — строка `hikari &` в `~/.config/labwc/autostart`.
 
 В `~/.config/niri/config.kdl`:
 
 ```kdl
-spawn-at-startup "yami-lite"
+spawn-at-startup "hikari"
 
 binds {
-    Mod+S      { spawn "yami-lite" "msg" "settings"; }
-    Mod+Escape { spawn "yami-lite" "msg" "power"; }
-    Mod+L      { spawn "yami-lite" "msg" "lock"; }
+    Mod+S      { spawn "hikari" "msg" "settings"; }
+    Mod+Escape { spawn "hikari" "msg" "power"; }
+    Mod+L      { spawn "hikari" "msg" "lock"; }
 }
 ```
 
@@ -106,21 +106,21 @@ binds {
 
 ```kdl
 binds {
-    Mod+Shift+V      { spawn "yami-lite" "clipboard"; }
-    Mod+Shift+Ctrl+V { spawn "yami-lite" "clipboard" "private"; }
+    Mod+Shift+V      { spawn "hikari" "clipboard"; }
+    Mod+Shift+Ctrl+V { spawn "hikari" "clipboard" "private"; }
 }
 ```
 
-История — в `~/.local/share/yami-lite/clipboard`; при первом запуске туда переносится история
+История — в `~/.local/share/hikari/clipboard`; при первом запуске туда переносится история
 Vortex (нужен `sqlite3`). Сам Vortex после этого не нужен: уберите его `spawn-at-startup` и бинд.
 
 С `--snap` — скриншоты (нужен `wl-copy`; по желанию `tesseract`, `zbarimg`, `zenity` или `kdialog`):
 
 ```kdl
 binds {
-    Print      { spawn "yami-lite" "snap"; }            // область с разметкой
-    Alt+Print  { spawn "yami-lite" "snap" "window"; }   // окно в фокусе с рамкой и тенью
-    Ctrl+Print { spawn "yami-lite" "snap" "screen"; }   // монитор в фокусе
+    Print      { spawn "hikari" "snap"; }            // область с разметкой
+    Alt+Print  { spawn "hikari" "snap" "window"; }   // окно в фокусе с рамкой и тенью
+    Ctrl+Print { spawn "hikari" "snap" "screen"; }   // монитор в фокусе
 }
 ```
 
@@ -152,11 +152,11 @@ layer-rule {
 в сон можно по-прежнему. Повторный щелчок или выход из шелла выключает режим.
 
 В настройки бара можно добавить модуль «кофеин» (`caffeine`). Та же команда для клавиши —
-`yami-lite msg caffeine`.
+`hikari msg caffeine`.
 
 Настройки → «шрифты и значки» → «размер шрифта» меняют основной текст интерфейса
 от 12 до 20 логических пикселей (по умолчанию 16). Пример для командной строки —
-`yami-lite config set fontSize 18`. У крупных часов и заголовков свои размеры.
+`hikari config set fontSize 18`. У крупных часов и заголовков свои размеры.
 
 ## Питание, игры и лаунчер
 
@@ -173,10 +173,10 @@ layer-rule {
 ## Тачпад в OSD
 
 После переключения тачпада скрипт или компоновщик может передать новое состояние
-командой `yami-lite msg touchpad on` или `yami-lite msg touchpad off`. Команда
+командой `hikari msg touchpad on` или `hikari msg touchpad off`. Команда
 показывает состояние. Переключение устройства выполняет сам скрипт или компоновщик.
 В существующем конфиге включи «тачпад» в настройках OSD или в событиях островка.
 
-Все команды: `yami-lite help`.
+Все команды: `hikari help`.
 
 MIT, шрифты — OFL (`fonts/`).

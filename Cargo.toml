@@ -1,5 +1,5 @@
 [package]
-name = "yami-lite"
+name = "hikari"
 version = "1.1.2"
 edition = "2021"
 description = "A personal, single-binary cut of the yami pixel shell for niri"
@@ -8,7 +8,7 @@ categories = ["gui"]
 license = "MIT"
 
 [[bin]]
-name = "yami-lite"
+name = "hikari"
 path = "src/main.rs"
 
 [dependencies]
@@ -50,6 +50,8 @@ weather = ["dep:ort"]
 launcher = []
 clipboard = []
 snap = []
+# переезд со старого имени yami-lite: install.sh включает сам, пока есть следы (или --rename)
+rename = []
 # fan (вентилятор ThinkPad) в full не входит — только отдельно, --fan
 full = ["wallhaven", "desktop", "recolor", "privacy", "weather", "launcher", "clipboard", "snap"]
 # компоновщик (install.sh --sway / --hyprland / --umbriel / --labwc); без них — niri. Вместе нельзя

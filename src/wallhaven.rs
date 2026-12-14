@@ -1,7 +1,7 @@
 // Wallhaven (wallhaven.cc): поиск обоев всплывашкой из модуля бара, как плагин Noctalia — теги,
 // категории, чистота (NSFW — только с ключом API), сортировка, соотношение сторон, разрешение,
 // страницы. Щелчок по миниатюре скачивает картинку в папку обоев и ставит её. Сеть — curl в нитях
-// (только https); миниатюры — в кеше ~/.cache/yami-lite/wallhaven. Ключ — настройки → обои.
+// (только https); миниатюры — в кеше ~/.cache/hikari/wallhaven. Ключ — настройки → обои.
 
 use crate::app::{App, Msg, SKind, State};
 use crate::font::PX;
@@ -106,7 +106,7 @@ fn bits(b: &[bool; 3]) -> String {
 }
 
 fn thumbs_dir() -> PathBuf {
-    yami_px::paths::cache_dir().join("yami-lite/wallhaven")
+    yami_px::paths::cache_dir().join("hikari/wallhaven")
 }
 
 /// папка, куда ложатся скачанные обои: своя из настроек, иначе папка обоев, иначе ~/Pictures/Wallpapers

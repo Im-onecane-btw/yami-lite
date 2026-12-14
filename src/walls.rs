@@ -836,7 +836,7 @@ mod tests {
         assert!(make(&v[3]).is_none());
         // второй раз — из кеша
         assert!(
-            std::fs::read_dir(d.join("cache/yami-lite/thumbs"))
+            std::fs::read_dir(d.join("cache/hikari/thumbs"))
                 .unwrap()
                 .count()
                 >= 3

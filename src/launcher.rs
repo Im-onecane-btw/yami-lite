@@ -1,4 +1,4 @@
-// Лаунчер: окно поиска поверх всего (`yami-lite launcher`, кнопка лаунчера в баре и доке).
+// Лаунчер: окно поиска поверх всего (`hikari launcher`, кнопка лаунчера в баре и доке).
 // Логика — из dart (крейт launch/): приложения, калькулятор, конвертер валют и единиц, перевод,
 // питание, «выполнить как команду», fuzzy-поиск nucleo и история запусков. Здесь — окно в
 // пиксельном виде шелла и клавиши как в dart:
@@ -101,7 +101,7 @@ pub struct Launcher {
     drag_from: Option<(i32, i32)>,
     /// прошлый щелчок по шапке — для двойного
     last_click: Option<std::time::Instant>,
-    /// своё место окна по имени монитора (~/.local/state/yami-lite/launcher.json)
+    /// своё место окна по имени монитора (~/.local/state/hikari/launcher.json)
     places: Option<std::collections::HashMap<String, (i32, i32)>>,
 }
 
@@ -620,7 +620,7 @@ impl App {
         }
     }
 
-    /// `yami-lite launcher center`, двойной щелчок: плавно (200 мс) в центр, своё место забыто
+    /// `hikari launcher center`, двойной щелчок: плавно (200 мс) в центр, своё место забыто
     pub fn launcher_center(&mut self) {
         let Some(sid) = self
             .find(&SKind::Modal)
@@ -712,7 +712,7 @@ fn with_defaults(cfg: &serde_json::Value) -> serde_json::Value {
 }
 
 impl App {
-    /// `yami-lite launcher`: открыть; открыт — закрыть
+    /// `hikari launcher`: открыть; открыт — закрыть
     pub fn launcher_toggle(&mut self) {
         if !crate::features::LAUNCHER {
             return;

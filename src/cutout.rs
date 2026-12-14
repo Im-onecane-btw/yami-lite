@@ -3,12 +3,12 @@
 //
 // Считают две нейросети ONNX: сегментация (U²-Net-p / ISNet / BiRefNet-lite) и глубина (Depth
 // Anything V2). Три уровня — от слабого ПК до качества; модели качаются кнопкой в настройки
-// (~/.local/share/yami-lite/models). onnxruntime — системный (пакет onnxruntime-cpu / -cuda / -rocm),
+// (~/.local/share/hikari/models). onnxruntime — системный (пакет onnxruntime-cpu / -cuda / -rocm),
 // подгружается на лету: бинарь не растёт, а видеокарта работает, если её умеет стоящий пакет.
 //
-// Сам расчёт идёт отдельным процессом (`yami-lite cutout КАРТИНКА ПРЕФИКС [уровень]`): CUDA и сотни
+// Сам расчёт идёт отдельным процессом (`hikari cutout КАРТИНКА ПРЕФИКС [уровень]`): CUDA и сотни
 // мегабайт библиотек не остаются в памяти шелла навсегда, а падение модели не роняет бар. Итог —
-// два PNG в ~/.cache/yami-lite/walls (ключ — путь, время и размер файла, уровень); шелл читает их.
+// два PNG в ~/.cache/hikari/walls (ключ — путь, время и размер файла, уровень); шелл читает их.
 
 use crate::app::{App, Msg, SKind, State};
 use crate::gfx::{Img, R};
@@ -97,11 +97,11 @@ fn mb(b: u64) -> String {
 }
 
 pub fn models_dir() -> PathBuf {
-    crate::config::data_dir().join("yami-lite/models")
+    crate::config::data_dir().join("hikari/models")
 }
 
 fn cache_dir() -> PathBuf {
-    yami_px::paths::cache_dir().join("yami-lite/walls")
+    yami_px::paths::cache_dir().join("hikari/walls")
 }
 
 /// модели уровня на месте (размер совпал — не обрывок)
@@ -959,14 +959,14 @@ fn scale_to(img: &Img, w: i32, h: i32) -> Img {
 
 // ── процесс расчёта ─────────────────────────────────────────────────────────
 
-/// `yami-lite cutout КАРТИНКА ПРЕФИКС [уровень]` → ПРЕФИКС.mask.png, ПРЕФИКС.depth.png
+/// `hikari cutout КАРТИНКА ПРЕФИКС [уровень]` → ПРЕФИКС.mask.png, ПРЕФИКС.depth.png
 pub fn cli(a: &[&str]) -> i32 {
     let (Some(src), Some(out)) = (a.first(), a.get(1)) else {
         eprintln!(
             "{}",
             crate::tf!(
-                "как: yami-lite cutout КАРТИНКА ПРЕФИКС [potato|normal|quality]",
-                "usage: yami-lite cutout IMAGE PREFIX [potato|normal|quality]"
+                "как: hikari cutout КАРТИНКА ПРЕФИКС [potato|normal|quality]",
+                "usage: hikari cutout IMAGE PREFIX [potato|normal|quality]"
             )
         );
         return 2;
@@ -1215,7 +1215,7 @@ mod infer {
         preload_cudnn();
         let env = ort::init_from(&lib)
             .map_err(e)?
-            .with_name("yami-lite")
+            .with_name("hikari")
             .build()
             .map_err(e)?;
         let img = image::open(src).map_err(e)?.into_rgb8();

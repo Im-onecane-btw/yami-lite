@@ -1,11 +1,11 @@
 // Приватность окон: приложение прячется из трансляции экрана — в демонстрации на его месте чёрное.
 // Делает это сам niri: правило окна `block-out-from "screencast"` по app-id. Шелл ведёт список
-// приложений (настройка hideApps) и пишет правила в ~/.config/niri/yami-lite-hidden.kdl, который
+// приложений (настройка hideApps) и пишет правила в ~/.config/niri/hikari-hidden.kdl, который
 // подключён к config.kdl строкой include; niri перечитывает конфиг. Выбрать окно — бинд
-// `yami-lite msg hide` или ЛКМ по замку в баре: прицел niri (pick-window), щелчок по окну прячет его
+// `hikari msg hide` или ЛКМ по замку в баре: прицел niri (pick-window), щелчок по окну прячет его
 // приложение, по уже спрятанному — возвращает. ПКМ по замку — список спрятанных.
 //
-// Под umbriel — правило `block_capture` (прячет и из снимков экрана) в yami-lite-hidden.toml,
+// Под umbriel — правило `block_capture` (прячет и из снимков экрана) в hikari-hidden.toml,
 // подключённом в [include.optional]. Прицела у umbriel нет: прячется приложение окна в фокусе.
 
 use crate::app::{App, Msg, SKind, State};
@@ -14,9 +14,9 @@ use crate::gfx::R;
 use crate::ui::{Act, Tone, Ui};
 
 #[cfg(not(feature = "umbriel"))]
-const FILE: &str = "yami-lite-hidden.kdl";
+const FILE: &str = "hikari-hidden.kdl";
 #[cfg(feature = "umbriel")]
-const FILE: &str = "yami-lite-hidden.toml";
+const FILE: &str = "hikari-hidden.toml";
 
 #[cfg(not(feature = "umbriel"))]
 fn niri_dir() -> std::path::PathBuf {
@@ -43,7 +43,7 @@ fn regex_exact(s: &str) -> String {
 /// файл правил umbriel: по правилу на приложение
 #[cfg(feature = "umbriel")]
 pub fn rules(apps: &[String]) -> String {
-    let mut t = String::from("# yami-lite: windows hidden from screencasts (shell → bar → lock); rewritten by the shell\n");
+    let mut t = String::from("# hikari: windows hidden from screencasts (shell → bar → lock); rewritten by the shell\n");
     for a in apps {
         // regex_exact экранирует и для KDL: в TOML-строке нужно то же
         t.push_str(&format!(
@@ -62,7 +62,7 @@ fn apply(apps: Vec<String>) {
 /// файл правил: по правилу на приложение
 #[cfg(not(feature = "umbriel"))]
 pub fn rules(apps: &[String]) -> String {
-    let mut t = String::from("// yami-lite: windows hidden from screencasts (shell → bar → lock); rewritten by the shell\n");
+    let mut t = String::from("// hikari: windows hidden from screencasts (shell → bar → lock); rewritten by the shell\n");
     for a in apps {
         t.push_str(&format!(
             "window-rule {{\n    match app-id=\"{}\"\n    block-out-from \"screencast\"\n}}\n",
@@ -92,7 +92,7 @@ fn apply(apps: Vec<String>) {
             };
             let _ = yami_px::paths::write_atomic(
                 &conf,
-                &format!("{t}{sep}\n// yami-lite: windows hidden from screencasts\n{line}\n"),
+                &format!("{t}{sep}\n// hikari: windows hidden from screencasts\n{line}\n"),
             );
         }
         let _ = std::process::Command::new("niri")

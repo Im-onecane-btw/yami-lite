@@ -1,5 +1,5 @@
 // Менеджер буфера обмена (бывший Vortex): история копирований в пиксельном виде шелла.
-// `yami-lite clipboard` открывает панель: карточки текста, кода, цветов, символов, картинок и
+// `hikari clipboard` открывает панель: карточки текста, кода, цветов, символов, картинок и
 // файлов. Положение — сверху, снизу (лента карточек во всю ширину), слева, справа (колонка во
 // всю высоту) или в центре (компактный список). Клавиши как в Vortex:
 //   ↑↓←→, Tab — выбор, PgUp/PgDn — на пять, Home/End — края, Enter или пробел — скопировать и
@@ -1307,7 +1307,7 @@ impl App {
 
     // ── окно ────────────────────────────────────────────────────────────────
 
-    /// `yami-lite clipboard`: открыть; открыто — закрыть
+    /// `hikari clipboard`: открыть; открыто — закрыть
     pub fn clip_toggle(&mut self) {
         if !crate::features::CLIPBOARD {
             return;
@@ -1749,7 +1749,7 @@ pub fn cmd_ok(mut w: std::str::SplitWhitespace) -> bool {
     }
 }
 
-/// `yami-lite clipboard list`: история с диска, без шелла
+/// `hikari clipboard list`: история с диска, без шелла
 pub fn print_list() -> i32 {
     let s = Store::read(&clipstore::dir());
     for e in s.items() {
@@ -1772,7 +1772,7 @@ pub fn print_list() -> i32 {
     0
 }
 
-/// `yami-lite clipboard clear [--all]` без шелла: прямо в файле
+/// `hikari clipboard clear [--all]` без шелла: прямо в файле
 pub fn clear_offline(all: bool) -> i32 {
     let dir = clipstore::dir();
     let mut s = Store::read(&dir);

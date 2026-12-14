@@ -2,7 +2,7 @@
 name = "yami-launch"
 version = "0.1.0"
 edition = "2024"
-description = "Launcher logic for yami-lite (ported from dart): providers, fuzzy matching, history"
+description = "Launcher logic for hikari (ported from dart): providers, fuzzy matching, history"
 license = "MIT"
 publish = false
 

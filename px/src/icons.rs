@@ -769,7 +769,7 @@ pub fn decode(data: &[u8], max_alloc: u64) -> Option<image::DynamicImage> {
 /// кеш миниатюр: не открытые 120 дней уходят, и всего не больше 512 МБ (раз в сутки, из нити)
 pub fn thumbs_tidy() {
     crate::paths::tidy(
-        &crate::paths::cache_dir().join("yami-lite/thumbs"),
+        &crate::paths::cache_dir().join("hikari/thumbs"),
         120,
         512 << 20,
     );
@@ -782,7 +782,7 @@ pub fn thumb_path(path: &Path, mtime: i64, size: i32) -> PathBuf {
         format!("{}|{}|{}", path.display(), mtime, size).as_bytes(),
     );
     crate::paths::cache_dir()
-        .join("yami-lite/thumbs")
+        .join("hikari/thumbs")
         .join(format!("{h:016x}.png"))
 }
 
@@ -1275,7 +1275,7 @@ mod tests {
     #[test]
     fn tray_file_replaces_previous_version() {
         let mut icons = super::Icons::new("hicolor");
-        let path = std::path::Path::new("../assets/yami-lite.svg");
+        let path = std::path::Path::new("../assets/hikari.svg");
         let first = icons.file(path, 16).unwrap();
         let key = (path.to_path_buf(), 16);
         icons.files.get_mut(&key).unwrap().modified = std::time::UNIX_EPOCH;

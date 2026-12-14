@@ -7,7 +7,7 @@ use crate::app::App;
 /// переадресаций; потолок времени и размера; имя yami в User-Agent. Флаги -f, -G, -L, -o — у вызова
 pub fn curl(secs: u32, max: u64) -> std::process::Command {
     let mut c = std::process::Command::new("curl");
-    let ua = concat!("yami-lite/", env!("CARGO_PKG_VERSION"));
+    let ua = concat!("hikari/", env!("CARGO_PKG_VERSION"));
     c.args([
         "-q",
         "-s",
