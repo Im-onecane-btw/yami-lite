@@ -9,6 +9,13 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.2.3 — 2026-12-15
+
+### Эмодзи · Emoji
+- ru: Под поиском эмодзи — строка недавних между двумя тонкими полосками | en: A recents row sits under the emoji search, between two thin lines
+- ru: Ряд категорий: «все» и группы Unicode — смайлы, люди, животные, еда, места, активности, предметы, символы, флаги | en: A category row: all plus the Unicode groups — smileys, people, animals, food, places, activities, objects, symbols, flags
+- ru: Ctrl+Tab и Ctrl+Shift+Tab листают категории, фильтр остаётся и при поиске | en: Ctrl+Tab and Ctrl+Shift+Tab cycle categories, the filter stays while searching
+
 ## 1.2.2 — 2026-12-14
 
 ### Новое имя · New name
