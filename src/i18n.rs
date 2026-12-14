@@ -457,6 +457,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("система", "system"),
     ("процессор", "cpu"),
     ("память", "memory"),
+    ("Прочитано", "Read"),
     ("температура", "temperature"),
     ("батарея", "battery"),
     ("тачпад", "touchpad"),

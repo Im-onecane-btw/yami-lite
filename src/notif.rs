@@ -105,20 +105,89 @@ impl Notifs {
     }
 }
 
+/// поля карточки: слева — за полосой акцента, справа, сверху и снизу (снизу — полоса времени)
+const IN_L: i32 = 16;
+const IN_R: i32 = 12;
+const IN_T: i32 = 10;
+const IN_B: i32 = 14;
+/// кнопки действий: высота, промежуток, поля подписи
+const BTN_H: i32 = 22;
+const BTN_GAP: i32 = 6;
+const BTN_PAD: i32 = 12;
+
+/// длинные подписи частых действий — короче, чтобы влезали в ряд
+fn act_label(s: &str) -> &str {
+    match s.trim().to_lowercase().as_str() {
+        "пометить как прочитанное" | "отметить как прочитанное" | "mark as read" | "mark read" => {
+            "Прочитано"
+        }
+        _ => s,
+    }
+}
+
+/// кнопки по рядам: подписи шириной по тексту, ряд растянут на всю ширину;
+/// не влезла — переносится, слишком длинная — одна на ряд (подпись обрежется)
+fn act_rows(f: &mut font::Fonts, labels: &[&str], w: i32) -> Vec<Vec<i32>> {
+    let mut rows: Vec<Vec<i32>> = vec![];
+    let mut cur: Vec<i32> = vec![];
+    let mut used = 0;
+    for l in labels {
+        let bw = (f.width(PX, l) + 2 * BTN_PAD).min(w);
+        let need = if cur.is_empty() { bw } else { used + BTN_GAP + bw };
+        if !cur.is_empty() && need > w {
+            rows.push(std::mem::take(&mut cur));
+            used = 0;
+        }
+        used = if cur.is_empty() { bw } else { used + BTN_GAP + bw };
+        cur.push(bw);
+    }
+    if !cur.is_empty() {
+        rows.push(cur);
+    }
+    // остаток ряда — поровну всем кнопкам, последней — что не поделилось
+    for row in &mut rows {
+        let n = row.len() as i32;
+        let free = w - row.iter().sum::<i32>() - BTN_GAP * (n - 1);
+        for b in row.iter_mut() {
+            *b += free / n;
+        }
+        if let Some(b) = row.last_mut() {
+            *b += free % n;
+        }
+    }
+    rows
+}
+
+fn act_h(rows: usize) -> i32 {
+    if rows == 0 {
+        0
+    } else {
+        8 + rows as i32 * BTN_H + (rows as i32 - 1) * BTN_GAP
+    }
+}
+
+fn act_labels(n: &Note) -> Vec<(&str, &str)> {
+    n.actions
+        .iter()
+        .filter(|a| a.0 != "default")
+        .map(|a| (a.0.as_str(), act_label(&a.1)))
+        .collect()
+}
+
 /// высота карточки
 fn card_h(ui_f: &mut font::Fonts, n: &Note) -> i32 {
     let (iw, ih) = n.image.as_deref().map(img_size).unwrap_or((0, 0));
-    let tw = W - 24 - if iw > 0 { iw + 10 } else { 0 };
-    let mut h = 18 + 6;
+    let cw = W - IN_L - IN_R;
+    let tw = cw - if iw > 0 { iw + 10 } else { 0 };
+    let mut h = IN_T + 18 + 6;
     let mut body = ui_f.wrap_height(PX, &n.summary, tw, 2);
     if !n.body.is_empty() {
         body += 3 + ui_f.wrap_height(PX, &n.body, tw, 4);
     }
     h += body.max(ih);
-    if n.actions.iter().any(|a| a.0 != "default") {
-        h += 6 + 22;
-    }
-    h + 22
+    let labels: Vec<&str> = act_labels(n).iter().map(|a| a.1).collect();
+    h += act_h(act_rows(ui_f, &labels, cw).len());
+    h + IN_B
 }
 
 /// откуда въезжает карточка: (-1 слева, 1 справа, 0 — по центру; -1 сверху, 1 снизу)
@@ -237,7 +306,12 @@ pub fn draw(ui: &mut Ui, st: &State, _w: i32, _h: i32) -> Option<R> {
             }
         }
         ui.zone(r, Act::NotifClick(n.id), Cur::Pointer);
-        draw_card(ui, n, R::new(r.x + 14, r.y + 8, r.w - 24, r.h - 16), true);
+        draw_card(
+            ui,
+            n,
+            R::new(r.x + IN_L, r.y + IN_T, r.w - IN_L - IN_R, r.h - IN_T - IN_B),
+            true,
+        );
         if gone {
             ui.zones.truncate(z);
         }
@@ -303,23 +377,28 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
         y += ui.wrap(PX, R::new(tx, y, tw, 80), &n.body, t.text, 4);
     }
     y = y.max(r.y + 24 + ih);
-    let acts: Vec<&(String, String)> = n.actions.iter().filter(|a| a.0 != "default").collect();
-    if !acts.is_empty() {
-        y += 6;
+    let acts = act_labels(n);
+    let labels: Vec<&str> = acts.iter().map(|a| a.1).collect();
+    let rows = act_rows(ui.f, &labels, r.w);
+    y += 8;
+    let mut i = 0;
+    for row in rows {
         let mut ax = r.x;
-        for (k, label) in acts {
-            let bw = ui.w(PX, label) + 20;
+        for bw in row {
+            let (k, label) = acts[i];
+            i += 1;
             ui.button(
-                R::new(ax, y, bw, 22),
+                R::new(ax, y, bw, BTN_H),
                 label,
                 "",
                 Tone::Plain,
                 false,
                 true,
-                Act::NotifAct(n.id, k.clone()),
+                Act::NotifAct(n.id, k.to_string()),
             );
-            ax += bw + 6;
+            ax += bw + BTN_GAP;
         }
+        y += BTN_H + BTN_GAP;
     }
 }
 
