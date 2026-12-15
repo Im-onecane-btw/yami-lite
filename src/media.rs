@@ -284,7 +284,14 @@ pub fn fetch_art(url: String, net: bool, tx: Sender<Msg>) {
         let img = data
             .and_then(|d| crate::icons::decode(&d, crate::icons::MAX_DECODE))
             .map(|i| {
-                let rgba = i.to_rgba8();
+                // не квадрат (16:9 у видео) — середина по меньшей стороне, без растяжения
+                let mut rgba = i.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                if w != h {
+                    let s = w.min(h);
+                    rgba = image::imageops::crop_imm(&rgba, (w - s) / 2, (h - s) / 2, s, s)
+                        .to_image();
+                }
                 let small =
                     image::imageops::resize(&rgba, 32, 32, image::imageops::FilterType::Triangle);
                 let big =
