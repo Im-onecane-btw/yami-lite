@@ -1360,9 +1360,7 @@ impl App {
             if let Some(v) = s.viewport {
                 v.destroy();
             }
-            if self.ptr.map(|p| p.0) == Some(id) {
-                self.ptr = None;
-            }
+            self.pointer_left(id, &s.kind);
             if self.kb_surf == Some(id) {
                 self.kb_surf = None;
             }

@@ -1398,7 +1398,11 @@ impl App {
         let dock = self.find(&SKind::Dock).into_iter().next();
         if show {
             for id in self.find(&SKind::DockEdge) {
-                self.destroy(id);
+                // При отступе док не накрывает край. Оставляем ловца до настоящего
+                // ухода, иначе под неподвижным курсором док будет мигать.
+                if self.ptr.map(|p| p.0) != Some(id) {
+                    self.destroy(id);
+                }
             }
             let thick = self::thick(&self.st);
             let excl = if self.st.set.dock_hide == "never" {
