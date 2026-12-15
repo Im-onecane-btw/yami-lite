@@ -396,11 +396,13 @@ fn scale_at(d: f32, reach: f32, k: f32, amount: f32) -> f32 {
 
 /// прыжок при запуске: вверх 300 мс OutQuad, вниз 300 мс InQuad, по кругу, на 0.42 размера
 fn bounce(st: &State, id: &str) -> f32 {
-    let Some(t) = st.dock_bounce.iter().find(|b| b.0 == id).map(|b| b.1) else {
+    let Some(b) = st.dock_bounce.iter().find(|b| b.0 == id) else {
         return 0.0;
     };
-    let sp = st.set.anim_speed.max(0.1);
-    let ms = t.elapsed().as_secs_f32() * 1000.0 / sp;
+    let ms = bounce_ms(st, b.1);
+    if b.3.is_some_and(|end| ms >= end) {
+        return 0.0;
+    }
     let ph = ms % 600.0;
     let h = st.set.dock_size as f32 * 0.42;
     if ph < 300.0 {
@@ -409,6 +411,11 @@ fn bounce(st: &State, id: &str) -> f32 {
         let x = (ph - 300.0) / 300.0;
         h * (1.0 - x * x)
     }
+}
+
+/// сколько мс анимации прошло с начала прыжков (с учётом скорости анимаций)
+fn bounce_ms(st: &State, t: Instant) -> f32 {
+    t.elapsed().as_secs_f32() * 1000.0 / st.set.anim_speed.max(0.1)
 }
 
 /// «чпок» при щелчке: ×1.2 за 110 мс, обратно с пружинкой за 260
@@ -1483,17 +1490,28 @@ impl App {
                 self.sync_dock();
             }
         }
-        // прыжки — пока у программы не появилось новое окно, не дольше 10 с; «чпок» — 400 мс
+        // прыжки — пока у программы не появилось новое окно, не дольше 10 с; потом текущий
+        // прыжок доводится до приземления, без обрыва в воздухе; «чпок» — 400 мс
         if !self.st.dock_bounce.is_empty() {
-            let list = &self.st.dock_items;
-            self.st.dock_bounce.retain(|b| {
-                let wins = list
+            let mut list = std::mem::take(&mut self.st.dock_bounce);
+            for b in list.iter_mut() {
+                if b.3.is_some() {
+                    continue;
+                }
+                let wins = self
+                    .st
+                    .dock_items
                     .iter()
                     .find(|i| i.id == b.0)
                     .map(|i| i.wins.len())
                     .unwrap_or(0);
-                b.1.elapsed().as_secs() < 10 && wins <= b.2
-            });
+                if b.1.elapsed().as_secs() >= 10 || wins > b.2 {
+                    let ms = bounce_ms(&self.st, b.1);
+                    b.3 = Some((ms / 600.0).ceil().max(1.0) * 600.0);
+                }
+            }
+            list.retain(|b| b.3.is_none_or(|end| bounce_ms(&self.st, b.1) < end));
+            self.st.dock_bounce = list;
         }
         if self.st.dock_pop.as_ref().is_some_and(|p| {
             p.1.elapsed().as_secs_f32() > 0.4 * self.st.set.anim_speed.max(0.1) + 0.05
@@ -1515,7 +1533,7 @@ impl App {
         if self.st.set.dock_bounce && self.st.set.anim() {
             self.st
                 .dock_bounce
-                .push((it.id.clone(), Instant::now(), it.wins.len()));
+                .push((it.id.clone(), Instant::now(), it.wins.len(), None));
         }
     }
 

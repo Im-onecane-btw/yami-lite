@@ -533,7 +533,9 @@ pub struct State {
     pub dock_hover: bool,
     pub dock_leave: Option<Instant>,
     /// прыжки при запуске: программа, начало, сколько у неё было окон (новое окно — стоп)
-    pub dock_bounce: Vec<(String, Instant, usize)>,
+    /// прыжки запуска: программа, начало, окон было, конец (мс анимации) — когда окно
+    /// появилось, прыжок доводится до приземления
+    pub dock_bounce: Vec<(String, Instant, usize, Option<f32>)>,
     /// «чпок» значка при щелчке: программа и начало
     pub dock_pop: Option<(String, Instant)>,
     /// огоньки окон: фокус программы плавно (с какой силы, к чему, с какого момента)
