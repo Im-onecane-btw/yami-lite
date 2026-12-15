@@ -231,6 +231,36 @@ fn date_line() -> String {
     date_plain(&tm)
 }
 
+/// строка даты, что влезает в maxw: полная, а если широка (крупный шрифт) — короче ступенями:
+/// короткий день недели, без AM/PM, без дня недели, «15.12»
+fn date_fit(f: &mut crate::font::Fonts, maxw: i32) -> String {
+    let tm = local_now();
+    let ap = hikari_px::time::ampm(&tm);
+    let mon = crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]);
+    let short = format!("{}, {} {}", crate::i18n::tr(crate::clock::RU_DAY[tm.wday as usize]), tm.day, mon);
+    let with_ap = |d: &str| {
+        if ap.is_empty() {
+            d.to_string()
+        } else {
+            format!("{ap} · {d}")
+        }
+    };
+    let cands = [
+        date_line(),
+        with_ap(&short),
+        short,
+        format!("{} {}", tm.day, mon),
+        format!("{:02}.{:02}", tm.day, tm.mon),
+    ];
+    let last = cands.len() - 1;
+    for (i, c) in cands.into_iter().enumerate() {
+        if i == last || ink(f, PX, &c).3 <= maxw {
+            return c;
+        }
+    }
+    unreachable!()
+}
+
 fn date_plain(tm: &crate::clock::Tm) -> String {
     crate::tf!(
         "{}, {} {}",
@@ -311,7 +341,16 @@ pub const CLOCK_MIN: (i32, i32) = (96, 56);
 fn fit_face(f: &mut crate::font::Fonts, s: &str, maxw: i32, maxh: i32) -> crate::font::Face {
     let i = ink(f, font::px(16), s);
     let k = (maxw as f32 / i.3.max(1) as f32).min(maxh as f32 / i.1.max(1) as f32);
-    let n = ((k * 16.0) as i32 / 8 * 8).clamp(16, 640);
+    let mut n = ((k * 16.0) as i32 / 8 * 8).clamp(16, 640);
+    // мерка на 16 px — только прикидка: не всякий шрифт растёт ровно с кеглем (глифы округляются
+    // по-разному), поэтому крупный кегль проверяем настоящим замером и уменьшаем, пока не влезет
+    while n > 16 {
+        let i = ink(f, font::px(n as u16), s);
+        if i.3 <= maxw && i.1 <= maxh {
+            break;
+        }
+        n -= 8;
+    }
     font::px(n as u16)
 }
 
@@ -331,7 +370,7 @@ pub fn clock_fit(ui: &mut Ui, w: &Widget, r: R, c: C) {
     let (hh, mm) = (format!("{:02}", hikari_px::time::hour(&tm)), format!("{:02}", tm.min));
     let hm = format!("{}:{}", hh, mm);
     let blink = w.seconds && tm.sec % 2 == 1;
-    let date = w.date.then(date_line);
+    let date = w.date.then(|| date_fit(ui.f, inner.w));
     let date_h = if date.is_some() { GAP + 12 } else { 0 };
     let style = clock_style(w);
     // блок часов (без даты): высота считается заранее — всё вместе ставится по середине
