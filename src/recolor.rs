@@ -17,6 +17,7 @@ pub const APPS: &[(&str, &str, &str)] = &[
     ),
     ("qt", "Qt (qt6ct, qt5ct)", "цветовая схема qt6ct и qt5ct"),
     ("kitty", "kitty", "include в kitty.conf"),
+    ("ghostty", "Ghostty", "hikari-colors.ghostty"),
     ("foot", "foot", "include в foot.ini"),
     ("alacritty", "alacritty", "import в alacritty.toml"),
     ("fuzzel", "fuzzel", "include в fuzzel.ini"),
@@ -222,6 +223,7 @@ pub fn apply(p: &Pal, apps: &[String]) {
     gtk(p, on("gtk"));
     qt(p, on("qt"));
     kitty(p, on("kitty"));
+    ghostty(p, on("ghostty"));
     foot(p, on("foot"));
     alacritty(p, on("alacritty"));
     fuzzel(p, on("fuzzel"));
@@ -525,6 +527,94 @@ fn kitty(p: &Pal, on: bool) {
     let _ = std::process::Command::new("pkill")
         .args(["-USR1", "-x", "kitty"])
         .output();
+}
+
+fn ghostty(p: &Pal, on: bool) {
+    let dir = cfg("ghostty");
+    if !dir.is_dir() && (!on || !crate::proc::which("ghostty")) {
+        return;
+    }
+    if ghostty_files(&dir, p, on) {
+        // Ghostty на Linux перечитывает конфиг по SIGUSR2. Не трогаем процессы
+        // без обработчика (у них действие сигнала по умолчанию — завершение).
+        let _ = std::process::Command::new("pkill")
+            .args(["--require-handler", "-USR2", "-u"])
+            .arg(unsafe { libc::geteuid() }.to_string())
+            .args(["-x", "ghostty"])
+            .output();
+    }
+}
+
+// https://ghostty.org/docs/config — с 1.2.3 конфиг называется config.ghostty.
+// config-file читается после него, относительный путь отсчитывается от самого конфига.
+fn ghostty_files(dir: &Path, p: &Pal, on: bool) -> bool {
+    const BLOCK: &str =
+        "\n# hikari: palette (settings → color → apps)\nconfig-file = ?hikari-colors.ghostty\n";
+    const HEADER: &str = "# hikari: written by the shell from its palette\n";
+    let colors = dir.join("hikari-colors.ghostty");
+    let mut changed = false;
+    let prev = std::fs::read_to_string(&colors);
+    if on {
+        if colors.is_symlink()
+            || (colors.exists() && !prev.as_ref().is_ok_and(|s| s.starts_with(HEADER)))
+        {
+            return false;
+        }
+        let mut body = HEADER.to_string();
+        for (key, c) in [
+            ("foreground", p.text),
+            ("background", p.bg),
+            ("selection-foreground", p.text_hi),
+            ("selection-background", p.selection),
+            ("cursor-color", p.bright),
+            ("cursor-text", p.bg),
+        ] {
+            body.push_str(&format!("{key} = {}\n", h(c)));
+        }
+        for (i, c) in p.ansi().into_iter().enumerate() {
+            body.push_str(&format!("palette = {i}={}\n", h(c)));
+        }
+        if prev.as_ref().ok() != Some(&body) {
+            if crate::config::write_atomic(&colors, &body).is_err() {
+                return false;
+            }
+            changed = true;
+        }
+    }
+
+    let modern = dir.join("config.ghostty");
+    let legacy = dir.join("config");
+    let use_modern = modern.exists() || !legacy.exists();
+    for (conf, active) in [(legacy, !use_modern), (modern, use_modern)] {
+        let text = match std::fs::read_to_string(&conf) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && on && active => String::new(),
+            Err(_) => continue,
+        };
+        // Удаляем только собственный блок, сохраняя комментарии, пробелы и другие config-file.
+        let next = if on && active {
+            if text.contains(BLOCK) {
+                continue;
+            }
+            format!("{text}{BLOCK}")
+        } else if let Some((before, after)) = text.split_once(BLOCK) {
+            // За время работы пользователь мог дописать ещё строки.
+            let sep = if before.is_empty() || before.ends_with('\n') || after.is_empty() {
+                ""
+            } else {
+                "\n"
+            };
+            format!("{before}{sep}{after}")
+        } else {
+            continue;
+        };
+        put(&conf, &next);
+        changed = true;
+    }
+    if !on && prev.is_ok_and(|s| s.starts_with(HEADER)) && !colors.is_symlink() {
+        changed |= std::fs::remove_file(colors).is_ok();
+    }
+    changed
 }
 
 fn foot(p: &Pal, on: bool) {
@@ -935,6 +1025,52 @@ mod tests {
         assert_eq!(t.matches("include=/x/colors.ini").count(), 1);
         detach(&f, "include=/x/colors.ini");
         assert_eq!(std::fs::read_to_string(&f).unwrap(), orig);
+    }
+
+    #[test]
+    fn ghostty_follows_palette_and_restores_both_configs() {
+        let d = tmp("ghostty");
+        let modern = d.join("config.ghostty");
+        let legacy = d.join("config");
+        let colors = d.join("hikari-colors.ghostty");
+        let orig = "# https://example.org// notes\nconfig-file = ?user\nfont-size = 17";
+        std::fs::write(&legacy, orig).unwrap();
+        let pal = |light| Pal::of(&Theme::new(0xab3040, 0.2, 0.9, 0.0, 0.0, light));
+        let dark = pal(false);
+        assert!(ghostty_files(&d, &dark, true));
+        assert!(!modern.exists());
+        assert!(!ghostty_files(&d, &dark, true));
+        let body = std::fs::read_to_string(&colors).unwrap();
+        assert_eq!(body.matches("palette = ").count(), 16);
+        assert!(body.contains(&format!("background = {}", h(dark.bg))));
+        assert!(body.contains(&format!("palette = 15={}", h(dark.ansi()[15]))));
+        std::fs::write(&modern, orig).unwrap();
+        assert!(ghostty_files(&d, &pal(true), true));
+        assert_ne!(std::fs::read_to_string(&colors).unwrap(), body);
+        assert_eq!(std::fs::read_to_string(&legacy).unwrap(), orig);
+        let text = std::fs::read_to_string(&modern).unwrap();
+        assert_eq!(
+            text.matches("config-file = ?hikari-colors.ghostty").count(),
+            1
+        );
+        assert!(ghostty_files(&d, &dark, false));
+        assert_eq!(std::fs::read_to_string(&modern).unwrap(), orig);
+        assert!(!colors.exists());
+        assert!(!ghostty_files(&d, &dark, false));
+        std::fs::write(&modern, format!("{text}font-family = monospace\n")).unwrap();
+        assert!(ghostty_files(&d, &dark, false));
+        assert_eq!(
+            std::fs::read_to_string(&modern).unwrap(),
+            format!("{orig}\nfont-family = monospace\n")
+        );
+        std::fs::write(&colors, "foreground = #ff00ee").unwrap();
+        assert!(!ghostty_files(&d, &dark, true));
+        assert!(!ghostty_files(&d, &dark, false));
+        assert_eq!(
+            std::fs::read_to_string(&colors).unwrap(),
+            "foreground = #ff00ee"
+        );
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

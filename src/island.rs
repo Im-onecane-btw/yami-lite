@@ -86,6 +86,7 @@ pub const EVENTS: &[(&str, &str)] = &[
     ("ws", "рабочие столы"),
     ("volume", "громкость"),
     ("bright", "яркость"),
+    ("kbd", "подсветка клавиш"),
     ("mic", "микрофон"),
     ("track", "трек"),
     ("layout", "раскладка"),
@@ -860,8 +861,12 @@ fn osd_val(st: &State, k: &str) -> (&'static str, f32, String, bool) {
             if a.mic_muted { "0%".into() } else { pct(a.mic) },
             a.mic_muted,
         ),
+        "kbd" => {
+            let b = st.leds.kbd;
+            ("dev_kbd", b, pct(b as f64), false)
+        }
         _ => {
-            let b = st.leds.bright.unwrap_or(0.0);
+            let b = st.leds.screen_osd.or(st.leds.bright).unwrap_or(0.0);
             ("sun", b, pct(b as f64), false)
         }
     }
@@ -869,7 +874,7 @@ fn osd_val(st: &State, k: &str) -> (&'static str, f32, String, bool) {
 
 fn live_w(ui: &mut Ui, st: &State, l: &Live) -> i32 {
     match l {
-        Live::Osd(k @ ("volume" | "mic" | "bright")) => {
+        Live::Osd(k @ ("volume" | "mic" | "bright" | "kbd")) => {
             let (_, _, v, _) = osd_val(st, k);
             14 + 10 + GAUGE_W + 10 + ui.w(PX, &v).max(ui.w(PX, "100%"))
         }
@@ -931,7 +936,7 @@ fn live_draw(ui: &mut Ui, st: &State, l: &Live, r: R) {
     let cy = (H - 1) / 2;
     let x = r.x;
     match l {
-        Live::Osd(k @ ("volume" | "mic" | "bright")) => {
+        Live::Osd(k @ ("volume" | "mic" | "bright" | "kbd")) => {
             let (icon, v, txt, off) = osd_val(st, k);
             ui.cv
                 .icon(icon, x, cy - 7, 2, if off { t.text_faint } else { t.red });

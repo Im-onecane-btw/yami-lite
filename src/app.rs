@@ -211,7 +211,7 @@ pub enum Msg {
     Bt(net::BtState),
     Pam(bool),
     /// яркость и лампочки клавиатуры (leds.rs)
-    Leds(crate::leds::Leds),
+    Leds(crate::leds::Leds, Option<&'static str>),
     Profiles(Option<crate::profiles::Profiles>, bool),
     /// кто держит камеру (camera.rs)
     Camera(Vec<String>),
@@ -1360,9 +1360,7 @@ impl App {
             if let Some(v) = s.viewport {
                 v.destroy();
             }
-            if self.ptr.map(|p| p.0) == Some(id) {
-                self.ptr = None;
-            }
+            self.pointer_left(id, &s.kind);
             if self.kb_surf == Some(id) {
                 self.kb_surf = None;
             }

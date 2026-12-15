@@ -67,6 +67,21 @@ impl App {
         self.surfs.get(&sid).map(|s| s.kind.clone())
     }
 
+    // Поверхность под курсором могут уничтожить до wl_pointer.leave (полоса дока,
+    // закрытая по Esc всплывашка). В обоих случаях запускаем те же таймеры ухода.
+    pub(crate) fn pointer_left(&mut self, sid: u32, kind: &SKind) {
+        if self.ptr.map(|p| p.0) != Some(sid) {
+            return;
+        }
+        self.ptr = None;
+        match kind {
+            SKind::Dock | SKind::DockEdge => self.dock_hover(false),
+            SKind::PeekEdge => self.peek_edge(false),
+            SKind::Bar | SKind::Popup | SKind::Menu => self.peek_bar(false),
+            _ => {}
+        }
+    }
+
     pub(crate) fn on_pointer(&mut self, e: &PointerEvent) {
         let Some(sid) = self.surf_of(&e.surface) else {
             return;
@@ -79,6 +94,8 @@ impl App {
         let (x, y) = e.position;
         match e.kind {
             PointerEventKind::Enter { serial } => {
+                // sync_dock должен видеть, на каком ловце сейчас курсор.
+                self.ptr = Some((sid, x, y));
                 if matches!(self.surf_kind(sid), Some(SKind::Dock | SKind::DockEdge)) {
                     self.dock_hover(true);
                 }
@@ -95,7 +112,6 @@ impl App {
                     self.st.island.leave = None;
                 }
                 self.cursor_now = None;
-                self.ptr = Some((sid, x, y));
                 self.emoji_pointer(sid, x, y);
                 let c = self
                     .zone_at(sid, x, y)
@@ -108,16 +124,13 @@ impl App {
                 }
             }
             PointerEventKind::Leave { .. } => {
+                if self.surf_kind(sid) == Some(SKind::DockEdge) {
+                    // Док уже поднят. destroy запустит таймер, вход на док его отменит.
+                    self.destroy(sid);
+                    return;
+                }
                 if self.st.tip.is_some() && self.surf_kind(sid) == Some(SKind::Bar) {
                     self.privacy_tip_close();
-                }
-                if self.surf_kind(sid) == Some(SKind::Dock) {
-                    self.dock_hover(false);
-                }
-                match self.surf_kind(sid) {
-                    Some(SKind::PeekEdge) => self.peek_edge(false),
-                    Some(SKind::Bar | SKind::Popup | SKind::Menu) => self.peek_bar(false),
-                    _ => {}
                 }
                 // курсор ушёл с раскрытого островка: свернуть чуть погодя (island_tick)
                 let from_menu =
@@ -131,8 +144,8 @@ impl App {
                 {
                     self.st.island.leave = Some(std::time::Instant::now());
                 }
-                if self.ptr.map(|p| p.0) == Some(sid) {
-                    self.ptr = None;
+                if let Some(kind) = self.surf_kind(sid) {
+                    self.pointer_left(sid, &kind);
                 }
                 self.mark(sid);
                 if let Some(SKind::Notifs) = self.surf_kind(sid) {

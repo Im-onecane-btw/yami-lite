@@ -410,7 +410,7 @@ pub struct Settings {
     pub notif_pos: String,
     /// где OSD громкости и яркости: bottom | top | center
     pub osd_pos: String,
-    /// на что OSD отвечает (OSD_KINDS): громкость, микрофон, яркость, раскладка, Caps, Num
+    /// на что OSD отвечает (OSD_KINDS)
     pub osd_kinds: Vec<String>,
     /// сколько OSD висит, секунд
     pub osd_time: f32,

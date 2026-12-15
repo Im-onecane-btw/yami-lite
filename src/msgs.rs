@@ -184,7 +184,7 @@ impl App {
                     self.dirty(&SKind::Popup);
                 }
             }
-            Msg::Leds(mut l) => {
+            Msg::Leds(mut l, event) => {
                 if self.ctl_holding() {
                     l.bright = self.st.leds.bright;
                 }
@@ -194,8 +194,8 @@ impl App {
                         self.show_osd("caps");
                     } else if old.num != l.num {
                         self.show_osd("num");
-                    } else if old.bright.is_some() && old.bright != l.bright {
-                        self.show_osd("bright");
+                    } else if let Some(kind) = event {
+                        self.show_osd(kind);
                     }
                 }
             }

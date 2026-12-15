@@ -497,8 +497,11 @@ pub fn draw_osd(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             a.mic_muted,
         );
     } else if kind == "bright" {
-        let b = st.leds.bright.unwrap_or(0.0);
+        let b = st.leds.screen_osd.or(st.leds.bright).unwrap_or(0.0);
         gauge(ui, "sun", "яркость", &pct(b as f64), b, false);
+    } else if kind == "kbd" {
+        let b = st.leds.kbd;
+        gauge(ui, "dev_kbd", "подсветка", &pct(b as f64), b, false);
     } else if let Some((icon, label, on)) = switch_osd(st, kind) {
         state(ui, icon, label, on);
     } else {
@@ -761,6 +764,7 @@ pub const OSD_KINDS: &[(&str, &str)] = &[
     ("volume", "громкость"),
     ("mic", "микрофон"),
     ("bright", "яркость"),
+    ("kbd", "подсветка клавиш"),
     ("layout", "раскладка"),
     ("caps", "Caps Lock"),
     ("num", "Num Lock"),
@@ -768,7 +772,7 @@ pub const OSD_KINDS: &[(&str, &str)] = &[
 ];
 
 impl App {
-    /// OSD громкости, микрофона, яркости, раскладки, Caps и Num Lock — если включён (osdKinds, osdPos)
+    /// OSD выбранных событий (osdKinds, osdPos)
     pub fn show_osd(&mut self, kind: &'static str) {
         if self.st.locked {
             return;

@@ -227,6 +227,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("уведомления — молча в историю, пока игра или окно на весь экран в фокусе", "notifications go quietly to the history while a game or a fullscreen window has focus"),
     ("что считать игрой", "what counts as a game"),
     ("яркость", "brightness"),
+    ("подсветка клавиш", "keyboard light"),
+    ("подсветка", "backlight"),
     ("GTK 3 и 4", "GTK 3 and 4"),
     ("@define-color в gtk.css, тёмная или светлая схема", "@define-color in gtk.css, dark or light scheme"),
     ("Qt (qt6ct, qt5ct)", "Qt (qt6ct, qt5ct)"),
