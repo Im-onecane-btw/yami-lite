@@ -117,7 +117,9 @@ EOF
 case "${1:-}" in
     start)
         build
-        if [ -n "$(wm_sock)" ] && kill -0 "$(cat "$nest/niri.pid" 2>/dev/null)" 2>/dev/null; then
+        # pid не пустой: dash на «kill -0 ""» отвечает успехом
+        npid="$(cat "$nest/niri.pid" 2>/dev/null || true)"
+        if [ -n "$(wm_sock)" ] && [ -n "$npid" ] && kill -0 "$npid" 2>/dev/null; then
             echo "уже запущен: ./nest.sh reload"
             exit 0
         fi
