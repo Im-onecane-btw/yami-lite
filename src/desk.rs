@@ -751,10 +751,13 @@ pub fn draw_tile(
             img.w,
             img.h,
         );
-        ui.cv.fill(
-            R::new(ir.x + 2, ir.bottom(), ir.w - 4, 1),
-            C::hex(0x000000).alpha(0.25),
-        );
+        // тень под миниатюрой; у иконки с прозрачностью она висела бы отдельной полоской
+        if thumb {
+            ui.cv.fill(
+                R::new(ir.x + 2, ir.bottom(), ir.w - 4, 1),
+                C::hex(0x000000).alpha(0.25),
+            );
+        }
         ui.cv.image_scaled(&img, ir, 1.0);
         if thumb {
             ui.cv.outline(ir, C::hex(0x000000).alpha(0.35), 1);
