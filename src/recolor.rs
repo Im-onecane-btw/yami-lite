@@ -27,6 +27,11 @@ pub const APPS: &[(&str, &str, &str)] = &[
         "рамки, вкладки, обзор: hikari-colors.toml в include",
     ),
     (
+        "hyprland",
+        "Hyprland",
+        "рамки окон: ~/.cache/ryoku/hypr-colors.lua",
+    ),
+    (
         "icons",
         "значки папок",
         "Neuwaita — папка цвета акцента, Papirus — ближайший цвет папок",
@@ -40,6 +45,7 @@ pub fn apps() -> impl Iterator<Item = &'static (&'static str, &'static str, &'st
         (a.0 != "icons" || crate::features::RECOLOR)
             && (a.0 != "niri" || crate::features::NIRI)
             && (a.0 != "umbriel" || crate::features::UMBRIEL)
+            && (a.0 != "hyprland" || crate::features::HYPRLAND)
     })
 }
 
@@ -230,6 +236,9 @@ pub fn apply(p: &Pal, apps: &[String]) {
     }
     #[cfg(feature = "umbriel")]
     umbriel(p, on("umbriel"));
+    if crate::features::HYPRLAND {
+        hyprland(p, on("hyprland"));
+    }
     icons(p, on("icons") && crate::features::RECOLOR);
     crate::appthemes::apply(p, &on);
 }
@@ -644,6 +653,24 @@ fn fuzzel(p: &Pal, on: bool) {
     );
     write(&file, &t);
     attach(&dir.join("fuzzel.ini"), &line, "[main]\n");
+}
+
+fn hyprland(p: &Pal, on: bool) {
+    let Some(home) = std::env::var_os("HOME") else { return; };
+    let file = std::path::PathBuf::from(home).join(".cache/ryoku/hypr-colors.lua");
+    if !on {
+        if std::fs::read_to_string(&file).is_ok_and(|t| t.contains(MARK)) {
+            let _ = std::fs::remove_file(&file);
+        }
+        return;
+    }
+    let t = format!(
+        "-- {MARK}: цвета рамок Hyprland; читает modules/decoration.lua Ryoku\nreturn {{\n  active = \"{a}\",\n  inactive = \"{b}\",\n}}\n",
+        a = h(p.accent),
+        b = h(p.border),
+    );
+    write(&file, &t);
+    let _ = std::process::Command::new("hyprctl").args(["reload"]).status();
 }
 
 fn niri(p: &Pal, on: bool) {
