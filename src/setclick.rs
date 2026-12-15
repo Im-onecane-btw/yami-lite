@@ -69,6 +69,16 @@ impl App {
                 self.settings_changed();
                 return true;
             }
+            Act::STemplate(id) => {
+                match s.app_templates.iter().position(|a| a == id) {
+                    Some(i) => {
+                        s.app_templates.remove(i);
+                    }
+                    None => s.app_templates.push(id.clone()),
+                }
+                self.settings_changed();
+                return true;
+            }
             Act::SCtlTile(k) => {
                 match s.control_tiles.iter().position(|x| x == k) {
                     // хоть одна плитка остаётся

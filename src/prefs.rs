@@ -184,7 +184,12 @@ impl App {
 
     /// палитра или список программ сменились — перекрасить их в нити (запись файлов, gsettings)
     pub fn write_palette(&mut self) {
-        let key = format!("{}|{:?}", self.st.t.palette_json(), self.st.set.theme_apps);
+        let key = format!(
+            "{}|{:?}|{:?}",
+            self.st.t.palette_json(),
+            self.st.set.theme_apps,
+            self.st.set.app_templates
+        );
         if key == self.palette_written {
             return;
         }
@@ -193,6 +198,25 @@ impl App {
             crate::recolor::Pal::of(&self.st.t),
             self.st.set.theme_apps.clone(),
         );
+        // шаблоны приложений: тема в обеих версиях (текущая палитра целиком — для .default,
+        // противоположная собирается из тех же ручек только со сменой light)
+        let s = &self.st.set;
+        let flipped = crate::theme::Theme::new(s.accent_rgb(), s.tint, s.glass_v(), s.lift, s.inner, !s.light)
+            .with_accent2(Some(self.st.t.accent2.0 & 0xffffff));
+        let flip_pal = crate::recolor::Pal::of(&flipped);
+        let (dark_pal, light_pal) = if s.light {
+            (flip_pal, p.clone())
+        } else {
+            (p.clone(), flip_pal)
+        };
+        let scheme = crate::templates::Scheme::new(
+            dark_pal,
+            light_pal,
+            s.light,
+            self.st.t.red,
+            s.font_shell.clone(),
+        );
+        let tpl_ids = s.app_templates.clone();
         // по одной перекраске за раз, и только последняя: две быстрые смены (тема, потом акцент из
         // обоев) иначе гонятся, и gsettings мог остаться за прошлой
         static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -203,6 +227,7 @@ impl App {
             let _one = RUN.lock();
             if GEN.load(std::sync::atomic::Ordering::SeqCst) == gen {
                 crate::recolor::apply(&p, &apps);
+                crate::templates::apply(&scheme, &tpl_ids, apps.iter().any(|a| a == "gtk"));
                 // значки папок перекрашены на диске: свой кеш значков (стол, док) — заново
                 if apps.iter().any(|a| a == "icons") {
                     let _ = tx.send(crate::app::Msg::IconsRecolored);

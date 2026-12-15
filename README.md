@@ -143,6 +143,31 @@ layer-rule {
 }
 ```
 
+## Шаблоны приложений
+
+В настройках → «тема и цвет» → «программы» под встроенными программами — раздел шаблонов
+приложений. Шаблон — папка программы в формате [noctalia-dev/community-templates](https://github.com/noctalia-dev/community-templates):
+`template.toml` (манифест: `[catalog.<id>]`, записи `[templates.*]` с `input_path`/`output_path`,
+хуки `pre_hook`/`post_hook`/`undo_hook`, `requires_path`, `input_path_modes`) и входной файл с
+токенами палитры (`{{ colors.primary.default.hex | lighten 10 }}`).
+
+Включённый шаблон перерендерится при каждой смене палитры или акцента в файл по `output_path`
+(пути разворачивают `$XDG_CONFIG_HOME`/`$XDG_DATA_HOME`/`$XDG_STATE_HOME`/`$XDG_CACHE_HOME`/`~`),
+после записи — `post_hook`. Выключил — `undo_hook` чистит конфиг программы, записанные файлы
+удаляются. Встроенные паки (bat, discord с клиентами Vesktop/Equibop/Equicord/Vencord и др.,
+dux icons, fastfetch, Neovim, OBS, Prism Launcher, qBittorrent, rofi, Spicetify, Spotifast,
+starship, Steam, Telegram, Thunar, tmux, VSCode, walker, yazi, Zed, Zen Browser) лежат в
+`templates/` репозитория и при первом запуске материализуются в
+`~/.local/state/hikari/templates-src/`; свои паки — `~/.config/hikari/templates/<id>/`, они в
+приоритете над встроенными с тем же id. Клонируй весь community-templates туда — подхватятся все
+паки, которые едят токены `colors.*` (и форматы/фильтры Noctalia: `lighten`, `set_alpha`,
+`blend`, блоки `<* if/for *>`; `{{{`/`}}}` — экранированные скобки).
+
+Токены `colors.*` — Material-роли на палитре hikari: тёмная и светлая версии строятся обе,
+`default` — текущая; терминальные токены — те же ANSI, что у встроенной перекраски.
+`gtk_extension` (Thunar и подобные) рендерится в `hikari-extensions/<id>.css` рядом с `gtk.css`
+и подключается импортом, пока включена встроенная тема GTK. `post_action` не поддерживается.
+
 ## Кофеин и размер шрифта
 
 ПКМ по пустому месту бара открывает панель управления. Кнопка «кофеин» рядом со временем

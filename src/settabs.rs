@@ -295,6 +295,27 @@ fn app_themes(ui: &mut Ui, st: &State, b: R, tw: i32) {
         y += 46;
     }
     ui.wrap(PX, R::new(b.x, y, b.w, 60), "файл цветов — hikari-colors.* рядом с конфигом программы; выключил — строка подключения уходит. Темы, значки и курсоры не ставятся", t.text_faint, 3);
+    y += 44;
+    // шаблоны приложений сообщества (templates.rs): свои паки — ~/.config/hikari/templates/<id>/
+    let known = crate::templates::discover();
+    y = title(ui, b.x, y, tw, "шаблоны приложений");
+    if known.is_empty() {
+        ui.wrap(PX, R::new(b.x, y, b.w, 60), "свои шаблоны положи в ~/.config/hikari/templates/<имя>/ (template.toml + входной файл; формат — noctalia-dev/community-templates)", t.text_faint, 3);
+        return;
+    }
+    for (i, tpl) in known.iter().enumerate() {
+        let on = s.app_templates.iter().any(|a| a == &tpl.id);
+        let hint = format!("{} · {}", crate::templates::category_ru(&tpl.category), tpl.id);
+        let x = if i % 2 == 0 { b.x } else { b.x + half + 20 };
+        ui.toggle(R::new(x, y, half, 40), &tpl.name, &hint, on, Act::STemplate(tpl.id.clone()));
+        if i % 2 == 1 {
+            y += 46;
+        }
+    }
+    if known.len() % 2 == 1 {
+        y += 46;
+    }
+    ui.wrap(PX, R::new(b.x, y, b.w, 60), "шаблон перерисовывается при каждой смене палитры по своему template.toml; выключил — файл уходит, undo-хук чистит конфиг программы", t.text_faint, 3);
 }
 
 pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {

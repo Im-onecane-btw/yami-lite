@@ -49,25 +49,26 @@ const MARK: &str = "hikari";
 /// всё, что нужно для перекраски, — снимок темы (в нить уходит копия)
 #[derive(Clone)]
 pub struct Pal {
-    bg: C,
-    panel: C,
-    surface: C,
-    surface_hi: C,
-    code_bg: C,
-    border: C,
-    dim: C,
-    accent: C,
-    deep: C,
-    bright: C,
-    selection: C,
-    text: C,
-    text_dim: C,
-    text_faint: C,
-    text_hi: C,
-    on_accent: C,
-    ok: C,
-    warn: C,
-    light: bool,
+    pub(crate) bg: C,
+    pub(crate) panel: C,
+    pub(crate) surface: C,
+    pub(crate) surface_hi: C,
+    pub(crate) code_bg: C,
+    pub(crate) border: C,
+    pub(crate) dim: C,
+    pub(crate) accent: C,
+    pub(crate) accent2: C,
+    pub(crate) deep: C,
+    pub(crate) bright: C,
+    pub(crate) selection: C,
+    pub(crate) text: C,
+    pub(crate) text_dim: C,
+    pub(crate) text_faint: C,
+    pub(crate) text_hi: C,
+    pub(crate) on_accent: C,
+    pub(crate) ok: C,
+    pub(crate) warn: C,
+    pub(crate) light: bool,
 }
 
 impl Pal {
@@ -81,6 +82,7 @@ impl Pal {
             border: t.border,
             dim: t.dim,
             accent: t.red,
+            accent2: t.accent2,
             deep: t.blood,
             bright: t.ember,
             selection: t.selection,
@@ -96,7 +98,7 @@ impl Pal {
     }
 
     /// 16 цветов терминала: ANSI чуть в сторону акцента; на светлом фоне — темнее
-    fn ansi(&self) -> [C; 16] {
+    pub(crate) fn ansi(&self) -> [C; 16] {
         let t = |h: u32| {
             let c = C(0xff000000 | h).lerp(self.accent, 0.18);
             if self.light {

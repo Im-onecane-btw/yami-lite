@@ -121,6 +121,8 @@ pub enum Act {
     SFontScroll,
     /// настройки → цвет → программы: красить ли эту программу (recolor::APPS)
     SThemeApp(&'static str),
+    /// шаблон приложения сообщества включён/выключен (templates.rs; id — строка: паки свои)
+    STemplate(String),
     SSlider(&'static str, f32, f32, i32),
     SCycle(&'static str),
     SGame(String),

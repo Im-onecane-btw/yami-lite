@@ -278,6 +278,8 @@ pub struct Settings {
     /// чужие программы в цветах палитры (recolor::APPS; настройки → цвет → программы); по умолчанию
     /// ни одной: выключенную шелл не трогает
     pub theme_apps: Vec<String>,
+    /// включённые шаблоны приложений (templates.rs, формат community-templates)
+    pub app_templates: Vec<String>,
     pub clock_seconds: bool,
     pub clock_date: bool,
     /// задачи (модуль `jobs`, jobs.rs): процент — сектором или точками (sector | dots); подпись
@@ -730,6 +732,7 @@ impl Default for Settings {
             upd_threads: 2,
             bat_time: false,
             theme_apps: vec![],
+            app_templates: vec![],
             clock_seconds: false,
             clock_date: true,
             jobs_pct: "sector".into(),
@@ -1070,6 +1073,11 @@ impl Settings {
         self.theme_apps
             .sort_by_key(|a| crate::recolor::apps().position(|t| t.0 == a));
         self.theme_apps.dedup();
+        let known: Vec<String> = crate::templates::discover().iter().map(|t| t.id.clone()).collect();
+        self.app_templates.retain(|a| known.contains(a));
+        self.app_templates
+            .sort_by_key(|a| known.iter().position(|t| t == a).unwrap_or(usize::MAX));
+        self.app_templates.dedup();
         let pick = |v: &mut String, ok: &[&str]| {
             if !ok.contains(&v.as_str()) {
                 *v = ok[0].into();
