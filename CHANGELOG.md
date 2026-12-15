@@ -9,6 +9,23 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.4.0 — 2026-12-15
+
+### Виджеты · Widgets
+- ru: Виджет при перетаскивании едет ровно за курсором, без рывков | en: A dragged widget follows the cursor exactly, without jerks
+- ru: Замедлился, чтобы поставить ровно, — появляется призрак: туда виджет встанет, когда отпустишь | en: Slow down to place it precisely and a ghost appears: the widget lands there when you let go
+- ru: Рамка с ручками на время перетаскивания прячется | en: The frame and handles hide while dragging
+
+### Тема и цвет · Theme & color
+- ru: В цветах палитры теперь и VS Code, Zed, Neovim, tmux, Yazi, bat, btop, Discord, Telegram, Zen и Firefox, Spotify (Spicetify) | en: VS Code, Zed, Neovim, tmux, Yazi, bat, btop, Discord, Telegram, Zen and Firefox, Spotify (Spicetify) now follow the palette too
+- ru: Свои шаблоны: файл в ~/.config/hikari/templates с {{accent}}, {{bg}}… — шелл перепишет его в цвета палитры | en: Own templates: a file in ~/.config/hikari/templates with {{accent}}, {{bg}}… — the shell renders it in the palette colours
+
+### Бар · Bar
+- ru: В раздельном баре кнопки больше не вылезают за края плашек | en: In the split bar buttons no longer stick out of the plates
+
+### Рабочий стол · Desktop
+- ru: У значков с прозрачностью больше нет полоски тени снизу | en: Icons with transparency no longer get a shadow strip underneath
+
 ## 1.3.3 — 2026-12-15
 
 ### Эффекты обоев · Wallpaper effects
