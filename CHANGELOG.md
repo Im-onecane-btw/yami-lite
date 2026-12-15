@@ -9,6 +9,27 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.5.0 — 2026-12-15
+
+### Экран · Display
+- ru: При смене яркости экрана или подсветки клавиатуры появляется шкала с её уровнем | en: Changing screen brightness or keyboard backlight shows a bar with its level
+
+### Цвета · Colors
+- ru: Ghostty берёт палитру Hikari и перекрашивается на лету | en: Ghostty picks up the Hikari palette and recolors on the fly
+- ru: Рамки окон Hyprland окрашиваются в цвета темы, конфиги при этом не правятся | en: Hyprland window borders follow the theme colors without editing your configs
+
+### Док и бар · Dock and bar
+- ru: Автоскрытие больше не залипает, когда курсор уходит с края или окно под ним закрывается | en: Autohide no longer gets stuck when the pointer leaves the edge or the window under it closes
+
+### Надёжность · Reliability
+- ru: Восстановление копии настроек больше не может удалить выбранную копию и оставить шелл без настроек | en: Restoring a settings backup can no longer delete the chosen backup and leave the shell without settings
+- ru: Сохранение файлов не трогает соседние файлы, перенос на столе не затирает одноимённые | en: Saving a file never touches its neighbours, and moving on the desktop never overwrites a file with the same name
+- ru: Шелл и «hikari config» не теряют правки друг друга; ошибка записи настроек видна и повторяется | en: The shell and «hikari config» no longer lose each other's changes; a failed settings write is shown and retried
+- ru: Испорченный settings.json не превращается молча в настройки по умолчанию | en: A broken settings.json no longer silently turns into the defaults
+- ru: Заметка, изменённая в другом редакторе, не затирается — твоя версия сохраняется рядом | en: A note edited in another editor is no longer overwritten — your version is saved next to it
+- ru: История буфера обмена не теряет вложения при сбое записи | en: Clipboard history keeps its attachments when a write fails
+- ru: Меню дока и окон больше не копят память | en: Dock and window menus no longer leak memory
+
 ## 1.4.3 — 2026-12-15
 
 ### Бар · Bar
