@@ -9,6 +9,17 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.4.2 — 2026-12-15
+
+### Бар · Bar
+- ru: Скрытый модуль в настройках бара помечен закрытым глазом, а не прочерком | en: A hidden bar module is marked with a closed eye instead of a dash
+
+### Виджеты · Widgets
+- ru: Спрятанный виджет — тоже закрытый глаз: в панели, меню и в режиме расстановки | en: A hidden widget gets the closed eye too: in the panel, the menu and while arranging
+
+### Док · Dock
+- ru: Значок запущенной программы мягко приземляется, а не обрывает прыжок, когда открылось окно | en: A launching app's icon lands softly instead of cutting its bounce short when the window opens
+
 ## 1.4.1 — 2026-12-15
 
 ### Виджеты · Widgets
