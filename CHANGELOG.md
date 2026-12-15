@@ -9,6 +9,11 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.4.3 — 2026-12-15
+
+### Бар · Bar
+- ru: Часы стоят ровно посередине своей плашки, точка непрочитанных уведомлений их больше не сдвигает | en: The clock sits exactly in the middle of its plate; the unread-notifications dot no longer pushes it aside
+
 ## 1.4.2 — 2026-12-15
 
 ### Бар · Bar
