@@ -803,10 +803,12 @@ mod tests {
     #[test]
     fn list_and_thumbs() {
         let d = tmp("list");
-        // кеш миниатюр — во временной папке, не в настоящем ~/.cache. Другие тесты кеш не читают;
-        // переменная возвращается в конце
+        // кеш миниатюр — во временной папке, не в настоящем ~/.cache, и не внутри d: переменная
+        // общая на процесс, параллельный тест может создать в ней папку кеша — она попала бы в
+        // список папок. Переменная возвращается в конце
+        let cache = tmp("list-cache");
         let was = std::env::var_os("XDG_CACHE_HOME");
-        std::env::set_var("XDG_CACHE_HOME", d.join("cache"));
+        std::env::set_var("XDG_CACHE_HOME", &cache);
         image::RgbaImage::from_pixel(400, 300, image::Rgba([200, 40, 30, 255]))
             .save(d.join("b10.png"))
             .unwrap();
@@ -836,7 +838,7 @@ mod tests {
         assert!(make(&v[3]).is_none());
         // второй раз — из кеша
         assert!(
-            std::fs::read_dir(d.join("cache/hikari/thumbs"))
+            std::fs::read_dir(cache.join("hikari/thumbs"))
                 .unwrap()
                 .count()
                 >= 3
