@@ -24,6 +24,56 @@ cd hikari
 
 Автозапуск при входе — за niri (`spawn-at-startup` ниже), в его конфиг скрипт не пишет.
 
+## NixOS и Nix
+
+Есть флейк: пакет (сборка под компоновщик и набор модулей — те же флаги, что у `install.sh`),
+оверлей, модуль NixOS и модуль home-manager.
+
+```sh
+nix run github:wioletowa/yami-lite                    # запустить шелл
+nix build github:wioletowa/yami-lite                  # ./result/bin/hikari
+nix build .#hikari-hyprland                           # под Hyprland
+nix build .#default.override '{ features = [ "launcher" "snap" ]; }'
+```
+
+Под ключ — во флейке конфигурации:
+
+```nix
+{
+  inputs.hikari.url = "github:wioletowa/yami-lite";
+
+  # NixOS: пакет в систему и компоновщик
+  imports = [ inputs.hikari.nixosModules.default ];
+  programs.hikari = {
+    enable = true;
+    compositor = "niri";            # niri | hyprland | sway | umbriel | labwc
+    extraPackages = with pkgs; [ tesseract zbar playerctl ];
+  };
+}
+```
+
+```nix
+{
+  # home-manager: настройки и автозапуск
+  imports = [ inputs.hikari.homeManagerModules.default ];
+  programs.hikari = {
+    enable = true;
+    autostart = true;               # или spawn-at-startup "hikari" в конфиге компоновщика
+    settings = {                    # -> ~/.config/hikari/settings.json
+      lang = "ru";
+      palette = "ash";
+      accent = "#5150b3";
+    };
+  };
+}
+```
+
+Модули собираются с `wallhaven`, `desktop`, `recolor`, `launcher`, `clipboard` и `snap`. Свой набор —
+`features` (см. таблицу ниже), компоновщик — `compositor`; `privacy` остаётся только у niri и umbriel.
+`weather` тянет `onnxruntime`. `fan` требует `thfn-gtk`, его в nixpkgs нет — ставьте отдельно.
+В обёртку пакета уже входят `wl-clipboard`, `curl`, `procps` и `util-linux`; остальное — через
+`extraPackages` (NixOS) или `extraRuntimeDeps` (пакет).
+
 ## Модули
 
 | флаг | фича | что даёт |
