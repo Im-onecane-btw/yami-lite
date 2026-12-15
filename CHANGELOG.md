@@ -9,6 +9,15 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.4.1 — 2026-12-15
+
+### Виджеты · Widgets
+- ru: Часы не вылезают за рамку с любым шрифтом виджетов (Monocraft и другие широкие) | en: The clock no longer sticks out of its frame with any widget font (Monocraft and other wide ones)
+- ru: Дата под часами, если не влезает, сокращается: «вт, 15 декабря», «15 декабря», «15.12» | en: The date under the clock shortens when it doesn't fit: «Tu, 15 December», «15 December», «15.12»
+
+### Обновление · Update
+- ru: Шелл обновляется с нового адреса репозитория — wioletowa/Hikari | en: The shell updates from the new repository address — wioletowa/Hikari
+
 ## 1.4.0 — 2026-12-15
 
 ### Виджеты · Widgets
