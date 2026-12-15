@@ -242,6 +242,9 @@ fn parse_line(l: &str, cap: (bool, bool)) -> MediaState {
     }
 }
 
+/// сторона гладкой обложки для карточки музыки без пикселизации
+pub const ART_BIG: u32 = 256;
+
 /// обложка: файл или ссылка → 64×64 клетками по 2 px
 /// net: обложки по сети разрешены (агенты → «обложки из сети»)
 pub fn fetch_art(url: String, net: bool, tx: Sender<Msg>) {
@@ -293,7 +296,17 @@ pub fn fetch_art(url: String, net: bool, tx: Sender<Msg>) {
                     crate::ovmedia::ART,
                     image::imageops::FilterType::Lanczos3,
                 );
-                (crate::icons::from_rgba(&big), crate::icons::from_rgba(&hd))
+                let large = image::imageops::resize(
+                    &rgba,
+                    ART_BIG,
+                    ART_BIG,
+                    image::imageops::FilterType::Lanczos3,
+                );
+                (
+                    crate::icons::from_rgba(&big),
+                    crate::icons::from_rgba(&hd),
+                    crate::icons::from_rgba(&large),
+                )
             });
         let _ = tx.send(Msg::Art(url, img));
     });
@@ -385,6 +398,7 @@ impl App {
                 let keep = self.st.media.art.clone();
                 self.st.art.retain(|k, _| *k == keep);
                 self.st.art_hd.retain(|k, _| *k == keep);
+                self.st.art_big.retain(|k, _| *k == keep);
             }
             self.st.art.insert(cur.art.clone(), None);
             fetch_art(cur.art.clone(), self.st.set.media_art_net, self.tx.clone());

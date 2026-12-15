@@ -220,7 +220,8 @@ pub enum Msg {
     WhThumb(u64, String, Option<crate::gfx::Img>),
     WhApplied(Result<std::path::PathBuf, String>),
     /// обложка: пикселизованная и гладкая (для плашки в обзоре)
-    Art(String, Option<(crate::gfx::Img, crate::gfx::Img)>),
+    /// обложка: пиксельная, гладкая маленькая (обзор), гладкая крупная (виджет)
+    Art(String, Option<(crate::gfx::Img, crate::gfx::Img, crate::gfx::Img)>),
     /// свои темы (themetab.rs): список, что сделано, применена ли тема (перечитать настройки)
     Themes(Vec<crate::bundle::Card>, String, bool),
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
@@ -407,6 +408,8 @@ pub struct State {
     pub art: HashMap<String, Option<std::rc::Rc<crate::gfx::Img>>>,
     /// те же обложки без пикселизации
     pub art_hd: HashMap<String, std::rc::Rc<crate::gfx::Img>>,
+    /// гладкие крупные (ART_BIG) — для карточки музыки с выключенной пикселизацией
+    pub art_big: HashMap<String, std::rc::Rc<crate::gfx::Img>>,
     /// вкладка «цвет»: страница «темы», свои темы и последнее действие с ними (themetab.rs)
     /// раздел вкладки «цвет»: 0 — палитра, 1 — свои темы, 2 — программы (#17)
     pub color_page: u8,
@@ -768,6 +771,7 @@ impl State {
             media_pick: String::new(),
             art: HashMap::new(),
             art_hd: HashMap::new(),
+            art_big: HashMap::new(),
             color_page: 0,
             themes: vec![],
             theme_note: String::new(),

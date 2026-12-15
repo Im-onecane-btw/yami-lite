@@ -90,7 +90,7 @@ impl App {
                 let ws: Vec<u32> = if playing {
                     s.widgets
                         .iter()
-                        .filter(|w| w.on && w.kind == "media")
+                        .filter(|w| w.on && w.kind == "media" && crate::widgets::media_look(w) == "eq")
                         .map(|w| w.id)
                         .collect()
                 } else {
@@ -111,9 +111,13 @@ impl App {
             }
             Msg::Themes(l, note, applied) => self.themes_listed(l, note, applied),
             Msg::Art(url, img) => {
-                let (px, hd) = img.map_or((None, None), |(a, b)| (Some(a), Some(b)));
+                let (px, hd, big) =
+                    img.map_or((None, None, None), |(a, b, c)| (Some(a), Some(b), Some(c)));
                 if let Some(hd) = hd {
                     self.st.art_hd.insert(url.clone(), std::rc::Rc::new(hd));
+                }
+                if let Some(big) = big {
+                    self.st.art_big.insert(url.clone(), std::rc::Rc::new(big));
                 }
                 self.st.art.insert(url, px.map(std::rc::Rc::new));
                 self.dirty_where(|k| matches!(k, SKind::Popup | SKind::Widget(_) | SKind::OvMedia));

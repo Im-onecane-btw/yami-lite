@@ -92,7 +92,18 @@ fn rows(w: &Widget, contrast_def: bool) -> Vec<Row> {
             v.push(Row::Seg("график", "style", STYLES));
             v.push(Row::Seg("анимация", "anim", ANIMS));
         }
-        "media" => v.push(Row::Seg("эквалайзер", "style", STYLES)),
+        "media" => {
+            v.push(Row::Seg("стиль", "look", crate::widgets::MEDIA_LOOKS));
+            match crate::widgets::media_look(w) {
+                "eq" => v.push(Row::Seg("эквалайзер", "style", STYLES)),
+                "card" => {
+                    v.push(Row::Seg("слева", "disc", crate::widgets::DISCS));
+                    v.push(Row::Switch("пиксельная обложка", "pixel_art", w.pixel_art));
+                    v.push(Row::Seg("прогресс", "progress", crate::widgets::PROGRESS));
+                }
+                _ => {}
+            }
+        }
         "timer" => v.push(Row::Volume),
         _ => {}
     }
@@ -171,6 +182,9 @@ fn cur<'a>(w: &'a Widget, key: &str) -> &'a str {
                 "digital"
             }
         }
+        "look" => crate::widgets::media_look(w),
+        "progress" => or(&w.progress, "snake"),
+        "disc" => or(&w.disc, "cover"),
         "plate_shape" => or(&w.plate_shape, "square"),
         "plate_tone" => or(&w.plate_tone, "glass"),
         "plate_shadow" => or(&w.plate_shadow, "hard"),

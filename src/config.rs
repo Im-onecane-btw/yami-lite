@@ -54,6 +54,15 @@ pub struct Widget {
     pub plate_shape: String,
     pub plate_tone: String,
     pub plate_shadow: String,
+    /// музыка: стиль eq (обычный, с эквалайзером) | card; пусто — eq
+    pub look: String,
+    /// музыка-карточка: пройденная часть полосы snake | flat | pixel; пусто — snake
+    pub progress: String,
+    /// музыка-карточка: обложка cover | corner (пластинка из угла) | big (пластинка крупно);
+    /// пусто — cover
+    pub disc: String,
+    /// музыка-карточка: обложка пиксельной сеткой (иначе гладкая)
+    pub pixel_art: bool,
     pub w: i32,
     pub h: i32,
 }
@@ -83,6 +92,10 @@ impl Default for Widget {
             plate_shape: String::new(),
             plate_tone: String::new(),
             plate_shadow: String::new(),
+            look: String::new(),
+            progress: String::new(),
+            disc: String::new(),
+            pixel_art: true,
             w: 0,
             h: 0,
         }
@@ -1012,6 +1025,16 @@ impl Settings {
                     || ALL_MODULES.iter().any(|(id, _)| id == m) && crate::features::module_on(m)
             });
         }
+        // пластинка стала обложкой карточки музыки: перевести до отбора по видам
+        for w in self
+            .widgets
+            .iter_mut()
+            .filter(|w| w.kind == "vinyl" || (w.kind == "media" && w.look == "vinyl"))
+        {
+            w.kind = "media".into();
+            w.look = "card".into();
+            w.disc = "big".into();
+        }
         self.widgets
             .retain(|w| crate::widgets::KINDS.iter().any(|(k, _)| *k == w.kind));
         for w in &mut self.widgets {
@@ -1284,7 +1307,10 @@ impl Settings {
     /// эквалайзер рисуется вне всплывашек: в модуле `media` (если не выключен) или в виджете музыки
     pub fn viz_placed(&self) -> bool {
         (self.on_bar("media") && self.media_viz != "off")
-            || self.widgets.iter().any(|w| w.on && w.kind == "media")
+            || self
+                .widgets
+                .iter()
+                .any(|w| w.on && w.kind == "media" && crate::widgets::media_look(w) == "eq")
     }
 
     /// модули стороны бара: 0 — слева, 1 — по центру, 2 — справа

@@ -19,7 +19,6 @@ pub const KINDS: &[(&str, &str)] = &[
     ("graph", "график"),
     ("net", "сеть"),
     ("media", "музыка"),
-    ("vinyl", "пластинка"),
     ("plugin", "плагин"),
     ("cal", "календарь"),
     ("timer", "таймер"),
@@ -54,9 +53,34 @@ pub const MEDIA_SIZES: &[(&str, &str)] = &[
     ("sq", "квадратный"),
 ];
 
-/// размеры, что есть у виджета этого вида
-pub fn sizes_of(kind: &str) -> &'static [(&'static str, &'static str)] {
-    if kind == "media" {
+/// стили виджета музыки
+pub const MEDIA_LOOKS: &[(&str, &str)] = &[("eq", "обычный"), ("card", "карточка")];
+/// что слева у карточки музыки: обложка или пластинка (из угла, крупно)
+pub const DISCS: &[(&str, &str)] = &[
+    ("cover", "обложка"),
+    ("corner", "из угла"),
+    ("big", "крупно"),
+];
+/// пройденная часть полосы у карточки музыки
+pub const PROGRESS: &[(&str, &str)] = &[
+    ("snake", "змейка"),
+    ("flat", "плоская"),
+    ("pixel", "пиксели"),
+];
+
+/// стиль виджета музыки (пусто — обычный)
+pub fn media_look(w: &Widget) -> &str {
+    if w.look.is_empty() {
+        "eq"
+    } else {
+        &w.look
+    }
+}
+
+/// размеры, что есть у этого виджета
+pub fn sizes_of(w: &Widget) -> &'static [(&'static str, &'static str)] {
+    let kind = w.kind.as_str();
+    if kind == "media" && media_look(w) == "eq" {
         MEDIA_SIZES
     } else if kind == "wallclock" {
         crate::wallclock::SIZES
@@ -701,7 +725,6 @@ pub fn min_size(kind: &str) -> (i32, i32) {
         "graph" | "net" | "script" | "plugin" => (160, 72),
         "media" => (240, 96),
         "cal" => (200, 190),
-        "vinyl" => (160, 160),
         "timer" | "notes" => (160, 100),
         _ => (120, 72),
     }
@@ -744,14 +767,18 @@ pub fn size_of(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
     }
     let (vw, vh) = if w.w > 0 && w.h > 0 {
         // растянутый за угол — свой размер, у любого вида
-        let (a, b) = min_size(&w.kind);
+        let (a, b) = if w.kind == "media" && media_look(w) != "eq" {
+            (240, 96)
+        } else {
+            min_size(&w.kind)
+        };
         (w.w.max(a), w.h.max(b))
     } else if w.kind == "clock" {
         clock_size(w, f)
     } else if w.kind == "media" && w.size == "sq" {
         (280, 280)
-    } else if w.kind == "vinyl" {
-        crate::vinyl::size(w)
+    } else if w.kind == "media" && media_look(w) == "card" {
+        crate::vinyl::card_size(&w.size)
     } else if w.kind == "timer" {
         crate::timer::size(&w.size)
     } else if w.kind == "notes" {
@@ -826,7 +853,19 @@ pub fn set_opt(w: &mut Widget, key: &str, val: &str) {
         "plate_shape" => w.plate_shape = val.into(),
         "plate_tone" => w.plate_tone = val.into(),
         "plate_shadow" => w.plate_shadow = val.into(),
+        // стиль музыки: размер «квадратный» есть только у обычного
+        "look" => {
+            w.look = val.into();
+            if val != "eq" && w.size == "sq" {
+                w.size = "m".into();
+            }
+            w.w = 0;
+            w.h = 0;
+        }
+        "progress" => w.progress = val.into(),
+        "disc" => w.disc = val.into(),
         "label" => w.label = !w.label,
+        "pixel_art" => w.pixel_art = !w.pixel_art,
         "seconds" => w.seconds = !w.seconds,
         "date" => w.date = !w.date,
         "on" => w.on = !w.on,
@@ -879,7 +918,19 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
         }
         "media" => {
             items.push(MItem::head("вид"));
-            items.push(MItem::chips("эквалайзер", ch("style", STYLES, &w.style)));
+            items.push(MItem::chips("стиль", ch("look", MEDIA_LOOKS, media_look(w))));
+            match media_look(w) {
+                "eq" => items.push(MItem::chips("эквалайзер", ch("style", STYLES, &w.style))),
+                "card" => {
+                    items.push(MItem::chips("слева", ch("disc", DISCS, or(&w.disc, "cover"))));
+                    items.push(tog("пиксельная обложка", "pixel_art", w.pixel_art));
+                    items.push(MItem::chips(
+                        "прогресс",
+                        ch("progress", PROGRESS, or(&w.progress, "snake")),
+                    ));
+                }
+                _ => {}
+            }
         }
         _ => {}
     }
@@ -900,7 +951,7 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
                 show.push(tog("погода", "weather", w.weather));
             }
         }
-        "graph" | "net" | "media" | "vinyl" => show.push(tog("подпись", "label", w.label)),
+        "graph" | "net" | "media" => show.push(tog("подпись", "label", w.label)),
         _ => {}
     }
     if !show.is_empty() {
@@ -931,7 +982,7 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
     items.push(MItem::head("оформление"));
     items.push(MItem::chips(
         "размер",
-        ch("size", sizes_of(&w.kind), &w.size),
+        ch("size", sizes_of(w), &w.size),
     ));
     items.push(MItem::chips("цвет", ch("color", &COLORS[..5], &w.color)));
     if w.kind != "wallclock" {
@@ -1177,12 +1228,20 @@ fn or<'a>(v: &'a str, d: &'a str) -> &'a str {
     }
 }
 
+/// углы подложки: радиус в клетках и сторона клетки
+pub fn plate_corner(w: &Widget) -> (i32, i32) {
+    match or(&w.plate_shape, "square") {
+        "step" => (3, 2),
+        "round" => (8, 1),
+        _ => (0, 1),
+    }
+}
+
 fn panel(ui: &mut Ui, w: &Widget, r: R) {
     let t = ui.t;
     if !w.frame {
         return;
     }
-    let shape = or(&w.plate_shape, "square");
     let tone = or(&w.plate_tone, "glass");
     let shadow = or(&w.plate_shadow, "hard");
     let (fill, line) = match tone {
@@ -1199,11 +1258,7 @@ fn panel(ui: &mut Ui, w: &Widget, r: R) {
         outline: line,
         shadow: sh,
     };
-    let (rad, cell) = match shape {
-        "step" => (3, 2),
-        "round" => (8, 1),
-        _ => (0, 1),
-    };
+    let (rad, cell) = plate_corner(w);
     // мягкая: несколько полупрозрачных слоёв со сдвигом вместо одной резкой плашки
     if shadow == "soft" {
         for (d, a) in [(6, 0.08), (4, 0.12), (2, 0.18)] {
@@ -1406,6 +1461,10 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
                 Some((&tx, t.text_dim)),
             );
         }
+        "media" if media_look(w) == "card" => {
+            panel(ui, w, r);
+            crate::vinyl::card(ui, st, w, r, c);
+        }
         "media" => {
             panel(ui, w, r);
             if w.size == "sq" {
@@ -1425,10 +1484,6 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         "plugin" => {
             panel(ui, w, r);
             crate::plugins::widget(ui, st, &w.source, r, c, w.frame);
-        }
-        "vinyl" => {
-            panel(ui, w, r);
-            crate::vinyl::draw(ui, st, w, r, c);
         }
         "cal" => {
             panel(ui, w, r);
