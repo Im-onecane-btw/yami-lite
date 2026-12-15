@@ -207,19 +207,25 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) -> Option<R> {
         let h = row_h(&row, &w);
         match &row {
             Row::Head => {
-                // шапка: значок и имя вида, стиль часов, крестик; снизу — полоса акцента
-                ui.cv.fill(R::new(1, 1, fr.w - 2, h - 1), t.surface);
+                // шапка: ≡, значок и имя вида, стиль часов, крестик; снизу — полоса акцента.
+                // за шапку окно тащится по экрану, как панель редактора
+                let head = R::new(1, 1, fr.w - 2, h - 1);
+                let gh = ui.hover(head);
+                ui.cv.fill(head, if gh { t.surface_hi } else { t.surface });
                 ui.cv.fill(R::new(1, h - 2, fr.w - 2, 2), t.red);
-                ui.cv.icon(kind_icon(&w.kind), x0, (h - 16) / 2, 2, t.red);
+                ui.cv.icon("menu", x0, (h - 12) / 2, 2, if gh { t.text_hi } else { t.text_dim });
+                let kx = x0 + 24;
+                ui.cv.icon(kind_icon(&w.kind), kx, (h - 16) / 2, 2, t.red);
                 let kind = crate::i18n::tr(name_of(KINDS, &w.kind));
-                let tw = ui.text_in(PX, R::new(x0 + 24, 0, LW, h - 2), kind, t.text_hi);
+                let tw = ui.text_in(PX, R::new(kx + 24, 0, LW - 48, h - 2), kind, t.text_hi);
                 if is_clock(&w) {
                     let s = format!(
                         "· {}",
                         crate::i18n::tr(name_of(CLOCK_STYLES, crate::widgets::clock_style_of(&w)))
                     );
-                    ui.text_in(PX, R::new(x0 + 24 + tw + 8, 0, LW, h - 2), &s, t.text_dim);
+                    ui.text_in(PX, R::new(kx + 24 + tw + 8, 0, LW - 80 - tw, h - 2), &s, t.text_dim);
                 }
+                ui.zone(head, Act::EditBarDrag, Cur::Grab);
                 ui.button(
                     R::new(x0 + LW - 26, (h - 24) / 2 - 1, 26, 24),
                     "",

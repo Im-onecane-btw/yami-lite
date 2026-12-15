@@ -2094,7 +2094,7 @@ pub fn draw_editbar(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let grip = R::new(4, 6, 94, 32);
     let gh = ui.hover(grip);
     ui.cv.fill(grip, if gh { t.surface_hi } else { t.surface });
-    ui.cv.icon("drag", 10, 15, 2, if gh { t.text_hi } else { t.text_dim });
+    ui.cv.icon("menu", 10, 16, 2, if gh { t.text_hi } else { t.text_dim });
     ui.text_in(PX, R::new(30, 6, 66, 32), "виджеты", t.text_hi);
     ui.zone(grip, Act::EditBarDrag, Cur::Grab);
     // вид для «+»: список по щелчку
@@ -2337,6 +2337,7 @@ impl App {
             .filter(|w| (w.on || self.st.editing) && self.st.set.widgets_shown && !self.st.locked && w.kind != "wallclock")
             .cloned()
             .collect();
+        let mut new_widget = false;
         // лишние — закрыть
         let have: Vec<(u32, u32)> = self
             .surfs
@@ -2404,6 +2405,7 @@ impl App {
                         s.margin = (x, sy);
                         s.applied = (x, sy);
                     }
+                    new_widget = true;
                 }
                 Some(sid) => {
                     // этот виджет сейчас тащат — его ведёт on_drag; при ресайзе сдвиг ждёт
@@ -2428,6 +2430,13 @@ impl App {
                     }
                 }
             }
+        }
+        // ручки на одном слое с виджетами: новый виджет лёг бы поверх — пересоздать их выше
+        if new_widget && self.st.editing {
+            for id in self.find(&SKind::EditHandles) {
+                self.destroy(id);
+            }
+            self.sync_edit_handles();
         }
         // часы за объектом — своя поверхность на слое обоев (wallclock.rs); после виджетов: часы,
         // ушедшие наверх, засыпают, только когда их виджет нарисуется
@@ -2465,8 +2474,8 @@ impl App {
         }
     }
 
-    /// ручки выбранного виджета — своя поверхность во весь экран на верхнем слое (как панель
-    /// редактора): соседний виджет их не заслоняет. Мышь ловят только сами ручки
+    /// ручки выбранного виджета — своя поверхность во весь экран на слое виджетов (Bottom, под
+    /// окнами), созданная после них: соседний виджет их не заслоняет. Мышь ловят только ручки
     fn sync_edit_handles(&mut self) {
         if !self.find(&SKind::EditHandles).is_empty() {
             return;
@@ -2475,7 +2484,7 @@ impl App {
         let id = self.mk(
             SKind::EditHandles,
             &out,
-            Layer::Top,
+            Layer::Bottom,
             "hikari-handles",
             Anchor::all(),
             (0, 0),

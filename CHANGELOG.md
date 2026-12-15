@@ -9,6 +9,12 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.3.2 — 2026-12-15
+
+### Виджеты · Widgets
+- ru: Рамка и ручки выбранного виджета при расстановке больше не лезут поверх окон | en: The selected widget's frame and handles no longer show on top of windows while arranging
+- ru: У панели «виджеты» и окна настроек виджета — значок ≡; окно настроек теперь можно утащить за шапку | en: The «widgets» panel and the widget settings window got a ≡ grip; the settings window can now be dragged by its header
+
 ## 1.3.1 — 2026-12-15
 
 ### Бар · Bar
