@@ -480,11 +480,8 @@ impl App {
                 if let Some(s) = self.surfs.get_mut(&id) {
                     if s.anchor_side != side {
                         s.anchor_side = side.into();
-                        s.layer.set_layer(if edit {
-                            Layer::Bottom
-                        } else {
-                            Layer::Background
-                        });
+                        s.layer
+                            .set_layer(if edit { Layer::Top } else { Layer::Background });
                         s.input = if edit { None } else { Some(vec![]) };
                         back = !edit;
                     }

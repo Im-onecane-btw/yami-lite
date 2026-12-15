@@ -1650,6 +1650,10 @@ pub fn draw_grid(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.cv.fill(R::new(w / 2 - lw / 2, 0, lw, h), c);
     let (c, lw) = line(cy);
     ui.cv.fill(R::new(0, h / 2 - lw / 2, w, lw), c);
+    // призрак будущего места: куда магниты поставят виджет при отпускании
+    if let Some(g) = st.snap_ghost {
+        ui.cv.outline(g, t.red, 2);
+    }
 }
 
 pub fn draw_editbar(ui: &mut Ui, _st: &State, w: i32, _h: i32) {
@@ -1802,17 +1806,23 @@ impl App {
             let sid = have.iter().find(|(_, id)| *id == w.id).map(|(s, _)| *s);
             match sid {
                 None => {
-                    // и при расстановке — под окнами: стол виден, когда окна убраны
                     // заметкам клавиатура нужна всегда (правка), остальным — только при расстановке
                     let kb = if self.st.editing || w.kind == "notes" {
                         KeyboardInteractivity::OnDemand
                     } else {
                         KeyboardInteractivity::None
                     };
+                    // на расстановке виджет поверх окон, как плашка и меню:
+                    // под максимизированным окном его иначе не видно и не взять
+                    let layer = if self.st.editing {
+                        Layer::Top
+                    } else {
+                        Layer::Bottom
+                    };
                     let s = self.mk(
                         SKind::Widget(w.id),
                         &out,
-                        Layer::Bottom,
+                        layer,
                         "hikari-widget",
                         Anchor::TOP | Anchor::LEFT,
                         (ww, wh),
@@ -1895,6 +1905,7 @@ impl App {
             self.close_kind(&SKind::EditBar);
             self.close_kind(&SKind::EditGrid);
             self.st.snap_cross = (false, false);
+            self.st.snap_ghost = None;
             if was && std::mem::take(&mut self.st.edit_reopen) {
                 self.open_settings();
             }
@@ -1917,6 +1928,8 @@ impl App {
             .filter(|s| matches!(s.kind, SKind::Widget(_)) && !s.closing)
         {
             let keep = matches!(s.kind, SKind::Widget(id) if notes.contains(&id));
+            s.layer
+                .set_layer(if on { Layer::Top } else { Layer::Bottom });
             s.layer.set_keyboard_interactivity(if on || keep {
                 KeyboardInteractivity::OnDemand
             } else {

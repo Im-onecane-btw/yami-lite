@@ -226,6 +226,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> Option<R> {
     let title = &m.top().0;
     if !title.is_empty() {
         ui.text_in(PX, R::new(10, y, fr.w - 20, 20), title, t.red);
+        if !m.above {
+            ui.zone(R::new(1, y, fr.w - 2, 20), Act::MDrag, Cur::Grab);
+        }
         y += 20;
     }
     for (i, it) in m.rows().iter().enumerate() {

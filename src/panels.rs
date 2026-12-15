@@ -114,6 +114,27 @@ impl App {
         let Some((w, h, out)) = self.surfs.get(&sid).map(|s| (s.w, s.h, s.output.clone())) else {
             return;
         };
+        // меню (настройки виджета — за заголовок панели): место — его margin,
+        // а modal_at принадлежит окнам настроек; потянули — меню уже не «над точкой»
+        if matches!(self.surf_kind(sid), Some(SKind::Menu)) {
+            let (ow, oh) = self.output_size(&out);
+            let start = *self.mdrag.get_or_insert(
+                self.surfs
+                    .get(&sid)
+                    .map(|s| s.margin)
+                    .unwrap_or(((ow - w) / 2, (oh - h) / 2)),
+            );
+            let nx = (start.0 + dx.round() as i32).clamp(80 - w, ow - 80);
+            let ny = (start.1 + dy.round() as i32).clamp(0, (oh - 40).max(0));
+            if let Some(m) = &mut self.st.menu {
+                m.x = nx;
+                m.y = ny;
+                m.above = false;
+                m.from = None;
+            }
+            self.move_surface(sid, nx, ny);
+            return;
+        }
         let (ow, oh) = self.output_size(&out);
         let at = self.modal_at.filter(|m| m.0 == sid).map(|m| m.1);
         let start = *self

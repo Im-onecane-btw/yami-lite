@@ -175,6 +175,8 @@ pub fn body(ui: &mut Ui, w: &Widget, x0: i32, y0: i32, menu: bool) -> i32 {
                     );
                     ui.text_in(PX, R::new(x0 + tw + 8, y, LW, 22), &s, t.text_dim);
                 }
+                // заголовок — ручка: окно настроек виджета можно утащить от виджета
+                ui.zone(R::new(x0, y, LW - 28, 22), Act::MDrag, Cur::Grab);
                 ui.button(
                     R::new(x0 + LW - 24, y, 24, 22),
                     "",

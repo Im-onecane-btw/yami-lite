@@ -338,6 +338,9 @@ pub struct State {
     pub cal_pick: Option<i64>,
     /// виджет прилип к кресту посередине экрана: (по x, по y) — линия креста горит
     pub snap_cross: (bool, bool),
+    /// куда виджет встанет после отпускания при перетаскивании (призрак на сетке);
+    /// сам виджет при этом едет за курсором без магнитов
+    pub snap_ghost: Option<crate::gfx::R>,
     /// расстановка закрыла окно настроек: вернуть его, когда закончат
     pub edit_reopen: bool,
     /// окно настроек открыто (бар подсвечивает шестерёнку)
@@ -704,6 +707,7 @@ impl State {
             editing: false,
             cal_pick: None,
             snap_cross: (false, false),
+            snap_ghost: None,
             edit_reopen: false,
             settings_shown: false,
             walls_anchored: false,
