@@ -187,7 +187,12 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
         0
     };
     let mid = set.num("bar_mid");
-    let (pad_l, pad_r) = (set.num("bar_pad_l"), set.num("bar_pad_r"));
+    let (mut pad_l, mut pad_r) = (set.num("bar_pad_l"), set.num("bar_pad_r"));
+    if split {
+        // поля внутри раздельных плашек: при нуле кнопка (и тень активного стола) выходила за рамку
+        pad_l = pad_l.max(6);
+        pad_r = pad_r.max(6);
+    }
     // окна стола (#28) — модуль как все, в любой группе: своя ширина по числу окон, а когда места
     // не хватает, сжимается он один (кнопки уже, заголовки короче). Достаётся первой группе с ним
     let has = |l: &[String]| l.iter().any(|m| m == "tasks");
