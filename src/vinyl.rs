@@ -41,18 +41,11 @@ fn column(size: &str) -> (i32, u16) {
     }
 }
 const GAP: i32 = 16;
-/// на столько поверхность виджета ниже рамки: ход появления в render.rs
-const RISE: i32 = 16;
-
 /// размер виджета без запаса рамки
 pub fn size(w: &Widget) -> (i32, i32) {
     let d = diameter(&w.size);
     let p = pad(w);
-    (
-        d + GAP + column(&w.size).0 + 2 * p,
-        // + ход появления виджета (render.rs отнимает его снизу) и тень
-        d + 2 * p + CELL + RISE,
-    )
+    (d + GAP + column(&w.size).0 + 2 * p, d + 2 * p + CELL)
 }
 
 /// пластинка крутится: виджету нужны частые кадры (tick.rs)

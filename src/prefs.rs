@@ -59,7 +59,6 @@ impl App {
         self.setup_idle();
         self.sync_bar_outputs();
         self.sync_widgets();
-        self.sync_wallclock();
         self.sync_atmo();
         self.sync_snow();
         self.smart_pause_sync();

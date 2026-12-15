@@ -992,7 +992,7 @@ impl App {
         let Some(out) = self
             .surfs
             .values()
-            .find(|s| s.kind == SKind::Desk)
+            .find(|s| s.kind == SKind::Desk && !s.closing)
             .map(|s| s.output.clone())
         else {
             return;
@@ -1008,8 +1008,18 @@ impl App {
         self.st.desk.blocked = self
             .surfs
             .values()
-            .filter(|s| matches!(s.kind, SKind::Widget(_)) && !s.closing && s.output == out)
-            .map(|s| R::new(s.margin.0, s.margin.1, s.w, s.h))
+            // часы за объектом занимают место так же, как над обоями: смена слоя не
+            // перекладывает значки (спящая поверхность часов — не в счёт)
+            .filter(|s| {
+                !s.closing
+                    && s.output == out
+                    && match s.kind {
+                        SKind::Widget(_) => true,
+                        SKind::WallClock => crate::wallclock::on(&self.st),
+                        _ => false,
+                    }
+            })
+            .map(crate::widgets::visible_rect)
             .collect();
         let d = &mut self.st.desk;
         let (items, g, blocked) = (d.items.clone(), d.grid, d.blocked.clone());
@@ -1624,7 +1634,7 @@ impl App {
         let out = self
             .surfs
             .values()
-            .find(|s| s.kind == SKind::Desk)
+            .find(|s| s.kind == SKind::Desk && !s.closing)
             .map(|s| s.output.clone())
             .unwrap_or_default();
         let op = |label: &str, icon: &str, k: &'static str| {

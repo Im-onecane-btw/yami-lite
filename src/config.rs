@@ -78,7 +78,7 @@ impl Default for Widget {
             date: true,
             text: String::new(),
             volume: 0.7,
-            weather: true,
+            weather: false,
             auto: true,
             plate_shape: String::new(),
             plate_tone: String::new(),
@@ -192,6 +192,10 @@ pub struct Settings {
     /// нет в файле (старый) — 0, переходы будут; 1 — погоды по подвкладкам, 2 — часы-виджет
     #[serde(default)]
     pub fx_v: u32,
+    /// нет в файле (старый) — 0: y виджетов был верхом поверхности, видимая рамка — на RISE ниже;
+    /// 1 — y и h виджетов — видимая рамка (widgets::migrate)
+    #[serde(default)]
+    pub widgets_v: u32,
     /// прежние настройки больших часов за объектом — только прочитать: теперь это виджет
     /// «wallclock» (переход — fx_v 2, wallclock::migrate)
     #[serde(skip_serializing)]
@@ -677,6 +681,7 @@ impl Default for Settings {
             fx_light: Default::default(),
             // новые настройки — без перехода; прочитанные без fxV (старый файл) — с ним
             fx_v: 2,
+            widgets_v: 1,
             wclock: true,
             wclock_size: "m".into(),
             wclock_date: true,
@@ -1009,6 +1014,11 @@ impl Settings {
         }
         self.widgets
             .retain(|w| crate::widgets::KINDS.iter().any(|(k, _)| *k == w.kind));
+        for w in &mut self.widgets {
+            if w.kind != "wallclock" {
+                w.weather = false;
+            }
+        }
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();
         }
@@ -1032,6 +1042,7 @@ impl Settings {
         self.wall_fade_time = self.wall_fade_time.clamp(0.3, 4.0);
         crate::fxset::migrate(self);
         crate::wallclock::migrate(self);
+        crate::widgets::migrate(self);
         crate::atmo::clamp(self);
         for p in [
             &mut self.fx_snow,

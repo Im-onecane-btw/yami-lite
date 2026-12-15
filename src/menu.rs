@@ -461,56 +461,71 @@ impl App {
             }
             MAct::Widget(id, "layer", kind) => {
                 // одни часы, два слоя: над обоями (виджет) или за объектом обоев (одни на экран —
-                // прежние «за объектом» уходят наверх)
-                let s = &mut self.st.set;
+                // прежние «за объектом» уходят наверх, туда же, где стояли)
+                let wc_rect = self.st.wclock.rect;
+                let wc_cur = crate::wallclock::widget(&self.st).map(|w| w.id);
+                // рамка этих часов на экране: их виджет, а поверхность обоев — только если она их
+                let cur = self
+                    .surfs
+                    .values()
+                    .find(|o| !o.closing && o.kind == SKind::Widget(id))
+                    .or_else(|| {
+                        self.surfs.values().find(|o| {
+                            !o.closing && o.kind == SKind::WallClock && wc_cur == Some(id)
+                        })
+                    })
+                    .map(crate::widgets::visible_rect);
+                let fonts = &mut self.res.wfonts;
                 if kind == "wallclock" {
-                    for w in s
+                    for w in self
+                        .st
+                        .set
                         .widgets
                         .iter_mut()
                         .filter(|w| w.kind == "wallclock" && w.id != id)
                     {
                         w.kind = "clock".into();
                         w.auto = false;
-                    }
-                }
-                // часы остаются где стояли и того же размера: рамку берём с нынешней поверхности
-                let cur = self
-                    .surfs
-                    .values()
-                    .find(|o| o.kind == SKind::Widget(id) || o.kind == SKind::WallClock)
-                    .map(|o| (o.margin, o.w, o.h));
-                if let Some(w) = self.st.set.widget_mut(id) {
-                    if w.kind != kind {
-                        if let Some(((x, y), sw, sh)) = cur {
-                            w.x = x;
-                            w.y = y;
-                            if w.w == 0 || w.h == 0 {
-                                w.w = (sw - 4).max(crate::widgets::CLOCK_MIN.0);
-                                w.h = (sh - 4).max(crate::widgets::CLOCK_MIN.1);
+                        // те, что сейчас видны за объектом (и стояли «само», x = y = -1), встают
+                        // наверху там же и того же размера
+                        if wc_cur == Some(w.id) && wc_rect.w > 1 {
+                            w.x = wc_rect.x;
+                            w.y = wc_rect.y;
+                            let (a, b) = crate::widgets::size_of(w, fonts);
+                            if (a - 4, b - 4 - crate::widgets::RISE) != (wc_rect.w, wc_rect.h) {
+                                w.w = wc_rect.w;
+                                w.h = wc_rect.h;
                             }
                         }
+                    }
+                }
+                // часы остаются где стояли и того же размера. Подложку (frame) не трогаем: часы за
+                // объектом рисуются без неё и так, а наверху она снова нужна
+                if let Some(w) = self.st.set.widget_mut(id) {
+                    if w.kind != kind {
                         w.auto = false;
                         w.kind = kind;
-                        if w.kind == "wallclock" {
-                            w.frame = false;
+                        if let Some(r) = cur {
+                            w.x = r.x;
+                            w.y = r.y;
+                            // по содержимому у нового слоя выйдет другой размер (минимумы разные) —
+                            // закрепить прежний
+                            let got = if w.kind == "wallclock" {
+                                crate::wallclock::frame_size(w, fonts)
+                            } else {
+                                let (a, b) = crate::widgets::size_of(w, fonts);
+                                (a - 4, b - 4 - crate::widgets::RISE)
+                            };
+                            if got != (r.w, r.h) {
+                                w.w = r.w;
+                                w.h = r.h;
+                            }
                         }
                     }
                 }
                 self.settings_changed();
-                self.sync_wallclock();
-                // смена слоя — без анимаций: прежняя поверхность уходит сразу, новая — сразу
-                // целиком, будто часы и не исчезали
-                let gone: Vec<u32> = self
-                    .surfs
-                    .iter()
-                    .filter(|(_, o)| {
-                        o.closing && (o.kind == SKind::Widget(id) || o.kind == SKind::WallClock)
-                    })
-                    .map(|(k, _)| *k)
-                    .collect();
-                for k in gone {
-                    self.destroy(k);
-                }
+                // смена слоя — без анимаций: новая поверхность — сразу целиком, будто часы и не
+                // исчезали; прежняя держит свой кадр, пока новая не нарисуется (render.rs, holds)
                 let past = std::time::Instant::now()
                     .checked_sub(std::time::Duration::from_secs(10))
                     .unwrap_or_else(std::time::Instant::now);

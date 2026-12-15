@@ -89,6 +89,9 @@ pub enum SKind {
     EditBar,
     /// сетка расстановки виджетов: на слое обоев, над ними — под виджетами и окнами
     EditGrid,
+    /// рамка выбранного виджета и ручки углов: на верхнем слое, чтобы соседний виджет их не
+    /// заслонял и за них можно было схватить
+    EditHandles,
     /// подсказка у индикатора приватности (privacy.rs)
     Tip,
     /// рабочий стол: значки файлов на слое обоев (desk.rs)
@@ -155,7 +158,25 @@ pub struct Surf {
     /// последний кадр панели: закрытие проигрывает появление назад на нём — к закрытию
     /// состояние, из которого она рисовалась, уже очищено
     pub last: Option<crate::gfx::Img>,
+    /// когда отложили сдвиг pending_margin: ждём configure нового размера не дольше PENDING_MAX
+    pub pending_at: Option<Instant>,
 }
+
+/// сколько держать отложенный сдвиг без configure нужного размера: композитор мог дать другой —
+/// тогда сдвиг больше не ждём, иначе sync_widgets так и не сдвинет виджет
+pub const PENDING_MAX: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// поверхность держит последний кадр, пока её замена (wait) не нарисует свой: без пустого кадра
+/// между старой и новой. destroy — потом убрать, иначе — усыпить (часы и объект за обоями)
+pub struct Hold {
+    pub sid: u32,
+    pub wait: SKind,
+    pub destroy: bool,
+    pub since: Instant,
+}
+
+/// дольше не держим: замена так и не нарисовалась (её убрали, переключили обратно)
+pub const HOLD_MAX: std::time::Duration = std::time::Duration::from_millis(1000);
 
 pub struct LockSurf {
     pub s: SessionLockSurface,
@@ -545,6 +566,8 @@ pub struct State {
     pub fx_hex: Field,
     pub atmo: crate::atmo::Atmo,
     pub wallobj: crate::wallobj::WallObj,
+    /// поверхности, что ждут первого кадра своей замены (смена слоя часов, перестановка слоёв)
+    pub holds: Vec<Hold>,
     /// задачи: задачи, законченные, вспышка (jobs.rs)
     pub jobs: crate::jobs::Jobs,
     /// обновление шелла с GitHub (update.rs)
@@ -847,6 +870,7 @@ impl State {
             fx_hex: Field::default(),
             atmo: Default::default(),
             wallobj: Default::default(),
+            holds: Vec::new(),
             jobs: Default::default(),
             upd: Default::default(),
             set,
@@ -1264,6 +1288,7 @@ impl App {
                 frac,
                 drawn: 0,
                 last: None,
+                pending_at: None,
             },
         );
     }
@@ -1282,8 +1307,10 @@ impl App {
             .map(|(i, _)| *i)
     }
     pub fn dirty(&mut self, k: &SKind) {
+        // сетка перерисовывается, когда сдвинулся или сменился выбранный виджет — ручки за ним
+        let handles = *k == SKind::EditGrid;
         for s in self.surfs.values_mut() {
-            if &s.kind == k {
+            if &s.kind == k || (handles && s.kind == SKind::EditHandles) {
                 s.dirty = true;
             }
         }

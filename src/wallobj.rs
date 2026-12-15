@@ -77,6 +77,10 @@ fn bake(st: &State, ow: i32, oh: i32) -> Option<(Img, Vec<u8>)> {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.cv.clear(C(0));
+    // спит (часов за объектом нет): пусто
+    if !on(st) {
+        return;
+    }
     // обои сменяются: под слоем другая картинка — пусть пока будет пусто
     if crate::wall::fade_k(st).is_some() && !crate::wall::fade_done(st) {
         return;
@@ -123,11 +127,42 @@ impl App {
     pub fn sync_wallobj(&mut self) {
         let have = self.find(&SKind::WallObj);
         let out = self.focus_out();
-        if !on(&self.st) || out.is_empty() {
+        if out.is_empty() {
             for id in have {
                 self.destroy(id);
             }
             self.st.wallobj = WallObj::default();
+            return;
+        }
+        if !on(&self.st) {
+            // засыпает вместе с часами (и тогда же, когда они), а не уходит: место в стопке слоя
+            // обоев остаётся, картинка объекта — тоже, снова её не пересчитывать
+            let wait = self
+                .st
+                .holds
+                .iter()
+                .find(|h| {
+                    !h.destroy
+                        && self
+                            .surfs
+                            .get(&h.sid)
+                            .is_some_and(|s| s.kind == SKind::WallClock)
+                })
+                .map(|h| h.wait.clone());
+            for id in have {
+                if self.st.holds.iter().any(|h| h.sid == id) {
+                    continue;
+                }
+                match &wait {
+                    Some(k) => self.st.holds.push(crate::app::Hold {
+                        sid: id,
+                        wait: k.clone(),
+                        destroy: false,
+                        since: std::time::Instant::now(),
+                    }),
+                    None => self.sleep_surface(id),
+                }
+            }
             return;
         }
         let (ow, oh) = self.output_size(&out);
@@ -135,7 +170,8 @@ impl App {
             "{out}|{ow}x{oh}|{}|{}|{}",
             self.st.wall_stamp, self.st.cut.job, self.st.set.wall_fit
         );
-        if key != self.st.wallobj.key {
+        let changed = key != self.st.wallobj.key;
+        if changed {
             self.st.wallobj.key = key;
             let b = bake(&self.st, ow, oh);
             self.st.wallobj.mix = b.as_ref().map(|b| b.1.clone()).unwrap_or_default();
@@ -149,7 +185,19 @@ impl App {
             self.destroy(id);
         }
         match cur {
-            Some(_) => self.dirty(&SKind::WallObj),
+            Some(id) => {
+                self.st.holds.retain(|h| h.sid != id || h.destroy);
+                // спал точкой — снова во весь экран (configure перерисует)
+                if let Some(s) = self.surfs.get_mut(&id) {
+                    if s.w <= 1 || s.h <= 1 {
+                        s.layer.set_size(0, 0);
+                        s.layer.commit();
+                    }
+                }
+                if changed {
+                    self.dirty(&SKind::WallObj);
+                }
+            }
             None => {
                 let id = self.mk(
                     SKind::WallObj,
@@ -199,12 +247,17 @@ impl App {
             return;
         }
         for (kind, id) in ids {
-            if kind == SKind::EditGrid {
-                if !self.st.stale_grids.contains(&id) {
-                    self.st.stale_grids.push(id);
+            match kind {
+                SKind::EditGrid => {
+                    if !self.st.stale_grids.contains(&id) {
+                        self.st.stale_grids.push(id);
+                    }
                 }
-            } else {
-                self.destroy(id);
+                // снег и атмосфера рисуют себя сами — их заново сразу
+                SKind::Snow | SKind::Atmo => self.destroy(id),
+                // стол, часы, объект: прежняя поверхность показывает свой кадр, пока новая не
+                // нарисует первый — значки и часы не мигают
+                k => self.retire(id, k),
             }
         }
         self.st.snow.drop_bufs();

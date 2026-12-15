@@ -37,6 +37,7 @@ impl App {
         {
             self.resize_popup();
         }
+        self.expire_holds();
         let grid_waiting = self.surfs.iter().any(|(id, s)| {
             s.kind == SKind::EditGrid
                 && !self.st.stale_grids.contains(id)
@@ -52,15 +53,13 @@ impl App {
                     && !under(s)
                     && !self.st.stale_grids.contains(id)
                     && !(grid_waiting && s.kind == SKind::WallObj)
+                    && !self.st.holds.iter().any(|h| h.sid == **id)
                     && !matches!(s.kind, SKind::Snow | SKind::Atmo)
             })
             .map(|(i, _)| *i)
             .collect();
-        // сетка расстановки рисует рамку по положению и размеру виджета — после него
-        if let Some(pos) = ids.iter().position(|i| self.surfs[i].kind == SKind::EditGrid) {
-            let last = ids.len() - 1;
-            ids.swap(pos, last);
-        }
+        // ручки расстановки рисуют рамку по положению и размеру виджета — после него
+        ids.sort_by_key(|i| self.surfs[i].kind == SKind::EditHandles);
         // обои отложены в копии (wall_park): поверхность обоев ждёт полную картинку
         if self.st.wall_parked && ids.iter().any(|i| self.surfs[i].kind == SKind::Wall) {
             self.wall_need();
@@ -80,6 +79,7 @@ impl App {
                 .filter(|(_, s)| {
                     s.kind == SKind::WallObj && s.dirty && s.configured && !s.frame_pending
                 })
+                .filter(|(id, _)| !self.st.holds.iter().any(|h| h.sid == **id))
                 .map(|(i, _)| *i)
                 .collect();
             for id in wids {
@@ -242,7 +242,7 @@ impl App {
             let rise = match s.kind {
                 _ if island => 0,
                 SKind::Modal | SKind::Popup => 12,
-                SKind::Widget(_) => 16,
+                SKind::Widget(_) => crate::widgets::RISE,
                 SKind::Osd | SKind::EditBar | SKind::Dock | SKind::OvMedia => 8,
                 SKind::Menu => 4,
                 _ => 0,
@@ -319,31 +319,25 @@ impl App {
                 SKind::Osd => crate::notif::draw_osd(&mut ui, st, w, h),
                 SKind::Widget(wid) => crate::widgets::draw(&mut ui, st, *wid, w, h),
                 SKind::EditBar => crate::widgets::draw_editbar(&mut ui, st, w, h),
+                // мышь сквозь сетку — к виджетам и столу
                 SKind::EditGrid => {
+                    crate::widgets::draw_grid(&mut ui, st, w, h);
+                    s.input = Some(vec![]);
+                }
+                SKind::EditHandles => {
                     let out = s.output.clone();
                     let wc_id = crate::wallclock::widget(st).map(|w| w.id);
                     let sel = self
                         .surfs
                         .values()
                         .find(|o| {
-                            o.output == out
+                            !o.closing
+                                && o.output == out
                                 && (o.kind == SKind::Widget(st.sel_widget)
                                     || (o.kind == SKind::WallClock && wc_id == Some(st.sel_widget)))
                         })
-                        .map(|o| {
-                            if o.kind == SKind::WallClock {
-                                R::new(o.margin.0, o.margin.1, o.w, o.h)
-                            } else {
-                                let rise = crate::widgets::RISE;
-                                R::new(
-                                    o.margin.0,
-                                    o.margin.1 + rise,
-                                    o.w - 4,
-                                    (o.h - rise - 4).max(16),
-                                )
-                            }
-                        });
-                    s.input = Some(crate::widgets::draw_grid(&mut ui, st, w, h, sel));
+                        .map(crate::widgets::visible_rect);
+                    s.input = Some(crate::widgets::draw_handles(&mut ui, st, sel));
                 }
                 // уходящий док (смена размера, скрытие) рисуется без курсора: состояние наведения ведёт
                 // только живой, иначе они по очереди сбрасывали бы увеличение
@@ -393,6 +387,7 @@ impl App {
                         | SKind::WallClock
                         | SKind::WallObj
                         | SKind::EditGrid
+                        | SKind::EditHandles
                         | SKind::DockEdge
                         | SKind::DockDrag
                         | SKind::PeekEdge
@@ -526,8 +521,10 @@ impl App {
                 s.margin = (mx, my);
                 self.conn.display().sync(&self.qh, (id, mx, my));
             }
-            if (s.w, s.h) == (tw, th) {
+            // размер тот — или композитор дал другой и ждать его больше нечего
+            if (s.w, s.h) == (tw, th) || s.pending_at.is_some_and(|t| t.elapsed() >= PENDING_MAX) {
                 s.pending_margin = None;
+                s.pending_at = None;
             }
         }
         let _ = buffer.attach_to(&surf);
@@ -543,7 +540,11 @@ impl App {
         if s.kind == SKind::Wall && !s.anim {
             s.release_pool = true;
         }
+        let drawn_kind = (!s.closing).then(|| (s.kind.clone(), s.output.clone(), s.w, s.h));
         self.surfs.insert(id, s);
+        if let Some((k, out, w, h)) = drawn_kind {
+            self.release_holds(&k, &out, w, h);
+        }
         if grid_ready && !self.st.stale_grids.is_empty() {
             for old in std::mem::take(&mut self.st.stale_grids) {
                 self.destroy(old);
@@ -600,3 +601,91 @@ pub fn reveal_at(
     };
     (k, t >= 1.0)
 }
+
+impl App {
+    /// поверхность kind нарисовала кадр: кто ждал её — убрать или усыпить. Часы за объектом
+    /// считаются заменой, только когда нарисованы своего размера, а не спящей точкой
+    fn release_holds(&mut self, k: &SKind, out: &str, w: i32, h: i32) {
+        if !self.st.holds.iter().any(|x| &x.wait == k) {
+            return;
+        }
+        if *k == SKind::WallClock {
+            let r = self.st.wclock.rect;
+            if (w, h) != (r.w, r.h) || r.w <= 1 {
+                return;
+            }
+        }
+        let surfs = &self.surfs;
+        let (done, keep): (Vec<Hold>, Vec<Hold>) = std::mem::take(&mut self.st.holds)
+            .into_iter()
+            .partition(|x| &x.wait == k && surfs.get(&x.sid).is_none_or(|s| s.output == out));
+        self.st.holds = keep;
+        for x in done {
+            self.finish_hold(x);
+        }
+    }
+
+    /// замена так и не нарисовалась (нет её или ждём слишком долго) — не держать
+    fn expire_holds(&mut self) {
+        if self.st.holds.is_empty() {
+            return;
+        }
+        let surfs = &self.surfs;
+        let (done, keep): (Vec<Hold>, Vec<Hold>) = std::mem::take(&mut self.st.holds)
+            .into_iter()
+            .partition(|x| {
+                !surfs.contains_key(&x.sid)
+                    || x.since.elapsed() >= HOLD_MAX
+                    || !surfs.values().any(|s| s.kind == x.wait && !s.closing)
+            });
+        self.st.holds = keep;
+        for x in done {
+            self.finish_hold(x);
+        }
+    }
+
+    fn finish_hold(&mut self, x: Hold) {
+        if x.destroy {
+            self.destroy(x.sid);
+        } else {
+            self.sleep_surface(x.sid);
+        }
+    }
+
+    /// держать поверхность sid с последним кадром, пока wait не нарисуется; потом — убрать
+    pub fn retire(&mut self, sid: u32, wait: SKind) {
+        let Some(s) = self.surfs.get_mut(&sid) else {
+            return;
+        };
+        s.closing = true;
+        s.dirty = false;
+        s.layer
+            .set_keyboard_interactivity(smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity::None);
+        if let Ok(r) = Region::new(&self.compositor) {
+            s.layer.wl_surface().set_input_region(Some(r.wl_region()));
+        }
+        s.layer.commit();
+        self.st.holds.retain(|x| x.sid != sid);
+        self.st.holds.push(Hold {
+            sid,
+            wait,
+            destroy: true,
+            since: Instant::now(),
+        });
+    }
+
+    /// усыпить часы или слой объекта: точка 1×1 без картинки. Поверхность остаётся на своём месте
+    /// в стопке слоя обоев — проснувшись, она не требует пересоздавать стол, снег и сетку
+    pub fn sleep_surface(&mut self, sid: u32) {
+        let Some(s) = self.surfs.get_mut(&sid) else {
+            return;
+        };
+        if (s.w, s.h) == (1, 1) {
+            return;
+        }
+        s.layer.set_size(1, 1);
+        s.layer.commit();
+        s.dirty = true;
+    }
+}
+
