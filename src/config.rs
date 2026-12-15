@@ -228,6 +228,9 @@ pub struct Settings {
     /// решение вручную по обоям: имя файла кэша → использовать объект или нет
     pub cut_over: std::collections::BTreeMap<String, bool>,
     pub cut_tier: String,
+    /// край маски объекта: + шире, − уже (px маски 1024); мягкость — размытие края, px
+    pub cut_edge: f32,
+    pub cut_soft: f32,
     /// значки программ пиксельными: чистая сетка 16–30 клеток (hikari-px pixelate)
     pub icon_pixel: bool,
     /// пиксельные значки — в 4 тонах палитры, а не в своих цветах
@@ -679,7 +682,7 @@ impl Default for Settings {
             reveal_grain: 1,
             anim_close: true,
             scanlines: false,
-            snow_mode: "season".into(),
+            snow_mode: "off".into(),
             snow_skin: "pixel".into(),
             snow_density: 0.5,
             snow_speed: 1.0,
@@ -703,10 +706,12 @@ impl Default for Settings {
             wclock_date: true,
             wclock_weather: true,
             wclock_seconds: false,
-            cut_on: true,
+            cut_on: false,
             cut_auto: true,
             cut_over: Default::default(),
             cut_tier: "normal".into(),
+            cut_edge: 0.0,
+            cut_soft: 0.0,
             snow_fps: 30,
             icon_pixel: true,
             icon_tint: false,

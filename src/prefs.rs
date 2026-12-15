@@ -222,6 +222,11 @@ impl App {
             self.dirty_all();
         } else {
             self.settings_changed();
+            // край маски: перечитать вырезку из кэша с новой обработкой, без нейросети
+            #[cfg(feature = "weather")]
+            if key.starts_with("cut_") {
+                self.cut_refine();
+            }
         }
     }
 
@@ -238,6 +243,8 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
     }
     match key {
         "font_size" => s.font_size = (v.round() as u16).clamp(12, 20),
+        "cut_edge" => s.cut_edge = v.round().clamp(-6.0, 6.0),
+        "cut_soft" => s.cut_soft = v.round().clamp(0.0, 6.0),
         "tint" => s.tint = (v * 10.0).round() / 10.0,
         "glass" => s.glass = (v * 100.0).round() / 100.0,
         "lift" => s.lift = (v * 100.0).round() / 100.0,
@@ -273,6 +280,8 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
     }
     match key {
         "font_size" => s.font_size as f32,
+        "cut_edge" => s.cut_edge,
+        "cut_soft" => s.cut_soft,
         "tint" => s.tint,
         "glass" => s.glass,
         "lift" => s.lift,

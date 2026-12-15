@@ -65,7 +65,7 @@ pub struct Fog {
 impl Default for Fog {
     fn default() -> Self {
         Fog {
-            mode: "weather".into(),
+            mode: "off".into(),
             density: 0.5,
             wisps: true,
             wisp_h: 0.3,
@@ -100,7 +100,7 @@ pub struct Light {
 impl Default for Light {
     fn default() -> Self {
         Light {
-            mode: "weather".into(),
+            mode: "off".into(),
             strength: 0.7,
             night: 0.4,
             obj: 0.6,

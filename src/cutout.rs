@@ -1,8 +1,8 @@
 // Вырезка объектов на обоях: маска главного объекта и карта глубины — один раз на картинку, для
 // эффектов обоев (снег за объектами, шапки на контурах, часы за объектом, ореол).
 //
-// Считают две нейросети ONNX: сегментация (U²-Net-p / ISNet / BiRefNet-lite) и глубина (Depth
-// Anything V2). Три уровня — от слабого ПК до качества; модели качаются кнопкой в настройки
+// Считают две нейросети ONNX: сегментация (U²-Net-p / BiRefNet-lite) и глубина (Depth
+// Anything V2 / V3). Три уровня — от слабого ПК до качества; модели качаются кнопкой в настройки
 // (~/.local/share/hikari/models). onnxruntime — системный (пакет onnxruntime-cpu / -cuda / -rocm),
 // подгружается на лету: бинарь не растёт, а видеокарта работает, если её умеет стоящий пакет.
 //
@@ -28,12 +28,10 @@ pub struct File {
 /// как готовить картинку для сети сегментации
 #[derive(Clone, Copy)]
 pub enum Seg {
-    /// U²-Net-p: 320², нормировка ImageNet, выход растянуть по min–max
-    U2,
-    /// ISNet: 1024², среднее 0.5 без деления, выход по min–max
-    Isnet,
     /// BiRefNet: 1024², ImageNet, выход — логиты (сигмоида)
     Biref,
+    /// U²-Net-p: 320², нормировка ImageNet, выход растянуть по min–max
+    U2,
 }
 
 #[cfg_attr(not(feature = "weather"), allow(dead_code))]
@@ -41,52 +39,64 @@ pub struct Tier {
     pub id: &'static str,
     pub name: &'static str,
     pub seg: Seg,
-    pub files: [File; 2],
+    /// сегментация, глубина; дальше — внешние веса моделей (model.onnx_data), если есть
+    pub files: &'static [File],
     /// короткая сторона картинки для глубины (кратно 14)
     pub depth_side: u32,
+    /// сеть отдаёт расстояние (дальше — больше), а не обратную глубину, как DA2: перевернуть 1/d
+    pub depth_far: bool,
 }
 
 pub const TIERS: [Tier; 3] = [
     Tier {
         id: "potato",
-        name: "картошка — слабый пк",
+        name: "Низкое качество",
         seg: Seg::U2,
-        files: [
+        files: &[
             File { name: "u2netp.onnx", url: "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx", size: 4_574_861 },
             File { name: "da2-small-q8.onnx", url: "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx", size: 27_258_801 },
         ],
         depth_side: 392,
+        depth_far: false,
     },
     Tier {
         id: "normal",
-        name: "норм",
-        seg: Seg::Isnet,
-        files: [
-            File { name: "isnet-general-use.onnx", url: "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx", size: 178_648_008 },
-            File { name: "da2-small.onnx", url: "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx", size: 99_060_839 },
+        name: "Среднее качество",
+        seg: Seg::Biref,
+        files: &[
+            File { name: "birefnet-lite-fp16.onnx", url: "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model_fp16.onnx", size: 114_538_221 },
+            File { name: "da2-small-q8.onnx", url: "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx", size: 27_258_801 },
         ],
-        depth_side: 518,
+        depth_side: 392,
+        depth_far: false,
     },
+    // у DA3 веса — отдельный model.onnx_data с зашитым именем: каждой модели своя папка
     Tier {
         id: "quality",
-        name: "качество — лучше с видеокартой",
+        name: "Высокое качество",
         seg: Seg::Biref,
-        files: [
+        files: &[
             File { name: "birefnet-lite.onnx", url: "https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx", size: 224_005_088 },
-            File { name: "da2-base.onnx", url: "https://huggingface.co/onnx-community/depth-anything-v2-base/resolve/main/onnx/model.onnx", size: 388_917_010 },
+            File { name: "da3-small/model.onnx", url: "https://huggingface.co/onnx-community/depth-anything-v3-small/resolve/main/onnx/model.onnx", size: 640_691 },
+            File { name: "da3-small/model.onnx_data", url: "https://huggingface.co/onnx-community/depth-anything-v3-small/resolve/main/onnx/model.onnx_data", size: 104_702_464 },
         ],
-        depth_side: 518,
+        depth_side: 504,
+        depth_far: DA3_FAR,
     },
 ];
+
+
+/// DA3 отдаёт расстояние, а не обратную глубину
+const DA3_FAR: bool = true;
 
 pub fn tier(id: &str) -> &'static Tier {
     TIERS.iter().find(|t| t.id == id).unwrap_or(&TIERS[1])
 }
 
-/// подпись уровня с размером: «норм · 278 МБ»
+/// подпись уровня с размером: «Среднее качество — 278 МБ»
 pub fn tier_label(t: &Tier) -> String {
     format!(
-        "{} · {}",
+        "{} — {}",
         crate::i18n::tr(t.name),
         mb(t.files.iter().map(|f| f.size).sum())
     )
@@ -145,9 +155,11 @@ fn cache_prefix(src: &Path, t: &Tier) -> Option<PathBuf> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
+    // и модели уровня: поменялись — старая вырезка не годится
+    let models: Vec<&str> = t.files.iter().map(|f| f.name).collect();
     let h = hikari_px::fnv(
         hikari_px::FNV0,
-        format!("{}|{}|{}|{}", src.display(), mt, m.len(), t.id).as_bytes(),
+        format!("{}|{}|{}|{}|{}", src.display(), mt, m.len(), t.id, models.join(",")).as_bytes(),
     );
     Some(cache_dir().join(format!("{h:016x}")))
 }
@@ -187,6 +199,77 @@ impl Cut {
             depth: d.into_raw(),
             bad: None,
         })
+    }
+}
+
+/// маска ближнего плана по глубине: порог Оцу (лучше всего делит гистограмму на «близко» и
+/// «далеко»), край — плавный на ±10 уровней
+#[cfg_attr(not(feature = "weather"), allow(dead_code))]
+pub fn depth_mask(depth: &[u8]) -> Vec<u8> {
+    let mut hist = [0u64; 256];
+    for &d in depth {
+        hist[d as usize] += 1;
+    }
+    let n = depth.len().max(1) as f64;
+    let sum: f64 = hist.iter().enumerate().map(|(i, &c)| i as f64 * c as f64).sum();
+    let (mut wb, mut sb, mut best, mut t) = (0f64, 0f64, -1f64, 128usize);
+    for (i, &c) in hist.iter().enumerate() {
+        wb += c as f64;
+        sb += i as f64 * c as f64;
+        let wf = n - wb;
+        if wb == 0.0 || wf == 0.0 {
+            continue;
+        }
+        let d = sb / wb - (sum - sb) / wf;
+        let v = wb * wf * d * d;
+        if v > best {
+            best = v;
+            t = i;
+        }
+    }
+    let t = t as f32;
+    depth
+        .iter()
+        .map(|&d| ((d as f32 - t + 10.0) / 20.0).clamp(0.0, 1.0))
+        .map(|k| (k * k * (3.0 - 2.0 * k) * 255.0).round() as u8)
+        .collect()
+}
+
+/// край маски по ползункам: r > 0 — расширить, r < 0 — сжать (min/max по квадрату r), затем
+/// размыть на soft px. Ореол из неба у края убирается сжатием
+pub fn refine(m: &mut [u8], w: usize, h: usize, r: i32, soft: usize) {
+    if w == 0 || h == 0 {
+        return;
+    }
+    // проход по строкам и по столбцам: f — min/max или среднее по окну k
+    let pass = |m: &mut [u8], k: usize, f: &dyn Fn(&[u8]) -> u8| {
+        let mut line = Vec::new();
+        for y in 0..h {
+            line.clear();
+            line.extend_from_slice(&m[y * w..(y + 1) * w]);
+            for x in 0..w {
+                m[y * w + x] = f(&line[x.saturating_sub(k)..(x + k + 1).min(w)]);
+            }
+        }
+        for x in 0..w {
+            line.clear();
+            line.extend((0..h).map(|y| m[y * w + x]));
+            for y in 0..h {
+                m[y * w + x] = f(&line[y.saturating_sub(k)..(y + k + 1).min(h)]);
+            }
+        }
+    };
+    let k = r.unsigned_abs() as usize;
+    if r > 0 {
+        pass(m, k, &|s| s.iter().copied().max().unwrap_or(0));
+    } else if r < 0 {
+        pass(m, k, &|s| s.iter().copied().min().unwrap_or(0));
+    }
+    if soft > 0 {
+        let avg = |s: &[u8]| (s.iter().map(|&v| v as u32).sum::<u32>() / s.len().max(1) as u32) as u8;
+        // два прохода коробкой — почти гаусс
+        pass(m, soft, &avg);
+        pass(m, soft, &avg);
     }
 }
 
@@ -350,6 +433,9 @@ pub struct CutState {
     pub job: u64,
     pub key: String,
     pub busy: bool,
+    /// ползунки края: перечитывание из кэша идёт; и ползунок сдвинули ещё раз, пока шло
+    pub refining: bool,
+    pub refine_again: bool,
     /// идёт скачивание: сколько есть, сколько всего
     pub dl: Option<(u64, u64)>,
     pub err: String,
@@ -519,6 +605,40 @@ pub fn occlusion(st: &State, w: i32, h: i32) -> (Vec<u8>, i32) {
 
 impl App {
     /// маска для текущих обоев: из кэша, иначе посчитать отдельным процессом
+    /// ползунки края: та же вырезка из кэша с новой обработкой. Старая маска и превью остаются на
+    /// месте, пока новая не готова, — без плашки «ищу объекты» и прыжков вкладки
+    #[cfg_attr(not(feature = "weather"), allow(dead_code))]
+    pub fn cut_refine(&mut self) {
+        let (Some(src), false, true) = (
+            crate::wall::source(&self.st),
+            self.st.cut.key.is_empty(),
+            self.st.cut.held.is_some(),
+        ) else {
+            return;
+        };
+        // одна за раз: пока идёт, запомнить, что надо ещё раз с последними значениями
+        if self.st.cut.refining {
+            self.st.cut.refine_again = true;
+            return;
+        }
+        self.st.cut.refining = true;
+        let prefix = PathBuf::from(&self.st.cut.key);
+        let (edge, soft) = (self.st.set.cut_edge as i32, self.st.set.cut_soft as usize);
+        // номер задачи не меняется до готовности: по нему слои эффектов пересобираются
+        let (n, tx, accent) = (self.st.cut.job, self.tx.clone(), self.st.t.red.0 & 0xff_ffff);
+        std::thread::spawn(move || {
+            let r = (|| {
+                let mut c = Cut::load(&prefix)
+                    .ok_or_else(|| crate::i18n::tr("кэш не читается").to_string())?;
+                c.bad = quality(&c);
+                refine(&mut c.mask, c.w as usize, c.h as usize, edge, soft);
+                let pv = previews(&src, &c, accent);
+                Ok((c, pv, String::new()))
+            })();
+            let _ = tx.send(Msg::Cut(n, r));
+        });
+    }
+
     pub fn sync_cut(&mut self) {
         if !crate::features::WEATHER {
             return;
@@ -542,6 +662,8 @@ impl App {
         self.st.cut.preview = None;
         self.st.cut.err.clear();
         self.st.cut.busy = false;
+        self.st.cut.refining = false;
+        self.st.cut.refine_again = false;
         let (Some(src), false) = (src, key.is_empty()) else {
             self.dirty(&SKind::Settings);
             return;
@@ -554,6 +676,7 @@ impl App {
             return;
         }
         self.st.cut.busy = true;
+        let (edge, soft) = (self.st.set.cut_edge as i32, self.st.set.cut_soft as usize);
         let (n, tx, tid, accent) = (
             self.st.cut.job,
             self.tx.clone(),
@@ -595,6 +718,7 @@ impl App {
                 let mut c = Cut::load(&prefix)
                     .ok_or_else(|| crate::i18n::tr("кэш не читается").to_string())?;
                 c.bad = quality(&c);
+                refine(&mut c.mask, c.w as usize, c.h as usize, edge, soft);
                 let pv = previews(&src, &c, accent);
                 Ok((c, pv, dev))
             })();
@@ -604,7 +728,23 @@ impl App {
     }
 
     pub fn cut_ready(&mut self, n: u64, r: Result<(Cut, Option<(Img, Img)>, String), String>) {
+        let refined = std::mem::take(&mut self.st.cut.refining);
+        let again = std::mem::take(&mut self.st.cut.refine_again);
         if n != self.st.cut.job {
+            return;
+        }
+        if refined {
+            if let Ok((c, pv, _)) = r {
+                self.st.cut.held = Some(std::rc::Rc::new(c));
+                self.st.cut.preview = pv;
+                // новая маска — слои эффектов один раз заново
+                self.st.cut.job += 1;
+                self.apply_cut(true);
+                self.dirty(&SKind::Settings);
+            }
+            if again {
+                self.cut_refine();
+            }
             return;
         }
         self.st.cut.busy = false;
@@ -655,6 +795,9 @@ impl App {
             let mut done = 0u64;
             for (name, url, size) in files {
                 let p = dir.join(name);
+                if let Some(d) = p.parent() {
+                    let _ = std::fs::create_dir_all(d);
+                }
                 if std::fs::metadata(&p).is_ok_and(|m| m.len() == size) {
                     done += size;
                     continue;
@@ -723,7 +866,7 @@ impl App {
         match k {
             "cut_dl" => self.cut_download(),
             "cut_del" => {
-                for f in &tier(&self.st.set.cut_tier).files {
+                for f in tier(&self.st.set.cut_tier).files {
                     let _ = std::fs::remove_file(models_dir().join(f.name));
                 }
                 self.st.cut.key.clear();
@@ -939,7 +1082,29 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
         }
         y += 34;
         ui.toggle(R::new(b.x, y, b.w, 26), "сам отключать неудачную вырезку", "", s.cut_auto, Act::SBool("cut_auto"));
-        y += 26;
+        y += 34;
+        // край маски: светлый ореол из неба — сжать, рваный край — смягчить
+        ui.slider(
+            R::new(lx, y, half, 40),
+            "край объекта",
+            (s.cut_edge + 6.0) / 12.0,
+            &if s.cut_edge > 0.0 {
+                format!("+{} px", s.cut_edge)
+            } else {
+                format!("{} px", s.cut_edge)
+            },
+            12,
+            Act::SSlider("cut_edge", -6.0, 6.0, 12),
+        );
+        ui.slider(
+            R::new(rx, y, half, 40),
+            "мягкость края",
+            s.cut_soft / 6.0,
+            &format!("{} px", s.cut_soft),
+            6,
+            Act::SSlider("cut_soft", 0.0, 6.0, 6),
+        );
+        y += 40;
     }
     y
 }
@@ -1171,14 +1336,25 @@ mod infer {
         let (w, h) = img.dimensions();
         let data = tensor(img, norm);
         let name = s.inputs()[0].name().to_string();
-        let input = TensorRef::from_array_view(([1usize, 3, h as usize, w as usize], &data[..]))
-            .map_err(e)?;
+        // DA3 ждёт ещё ось видов: [1,1,3,H,W]
+        let rank = s.inputs()[0].dtype().tensor_shape().map_or(4, |d| d.len());
+        let dims: Vec<usize> = if rank == 5 {
+            vec![1, 1, 3, h as usize, w as usize]
+        } else {
+            vec![1, 3, h as usize, w as usize]
+        };
+        let input = TensorRef::from_array_view((dims, &data[..])).map_err(e)?;
         let out = s.run(ort::inputs![name => input]).map_err(e)?;
         let (shape, v) = out[0].try_extract_tensor::<f32>().map_err(e)?;
         // [1,1,H,W] или [1,H,W]: две последние оси — размер
         let d: Vec<i64> = shape.iter().copied().collect();
         let (oh, ow) = (d[d.len() - 2] as u32, d[d.len() - 1] as u32);
-        Ok((v[..(ow * oh) as usize].to_vec(), ow, oh))
+        let v = &v[..(ow * oh) as usize];
+        // fp16-сеть на видеокарте переполняется: одни NaN — ошибка, run_model пересчитает на процессоре
+        if !v.iter().any(|x| x.is_finite()) {
+            return Err("сеть вернула NaN".into());
+        }
+        Ok((v.to_vec(), ow, oh))
     }
 
     /// ort говорит только «dlopen failed» — спросить у самого dlopen, чего не хватает (часто
@@ -1229,9 +1405,8 @@ mod infer {
 
         // объект
         let (side, norm, sig) = match t.seg {
-            Seg::U2 => (320, IMAGENET, false),
-            Seg::Isnet => (1024, ([0.5; 3], [1.0; 3]), false),
             Seg::Biref => (1024, IMAGENET, true),
+            Seg::U2 => (320, IMAGENET, false),
         };
         let (mask, dev0) = {
             let x = image::imageops::resize(&img, side, side, FilterType::Triangle);
@@ -1250,6 +1425,11 @@ mod infer {
                 FilterType::Triangle,
             );
             let ((v, w, h), dev) = run_model(&env, &dir.join(t.files[1].name), &x, IMAGENET)?;
+            let v = if t.depth_far {
+                v.iter().map(|d| 1.0 / d.max(1e-3)).collect()
+            } else {
+                v
+            };
             (plane(&v, w, h, ow, oh, false), dev)
         };
         // чем считалось на самом деле: объект и глубина могут разойтись (не влезло в видеокарту)
@@ -1258,14 +1438,24 @@ mod infer {
         } else {
             format!("{dev0} + {dev1}")
         };
+        let mut c = Cut {
+            w: ow as i32,
+            h: oh as i32,
+            mask,
+            depth,
+            bad: None,
+        };
+        // нейросеть объекта не нашла (мост, здание во весь кадр) — ближний план из глубины
+        if super::quality(&c).is_some() {
+            let old = std::mem::replace(&mut c.mask, super::depth_mask(&c.depth));
+            if super::quality(&c).is_some() {
+                c.mask = old;
+            } else {
+                eprintln!("маска из глубины");
+            }
+        }
         Ok((
-            Cut {
-                w: ow as i32,
-                h: oh as i32,
-                mask,
-                depth,
-                bad: None,
-            },
+            c,
             dev,
             t0.elapsed().as_millis(),
         ))
