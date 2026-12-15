@@ -19,6 +19,52 @@ pub fn unix_now() -> u64 {
         .unwrap_or(0)
 }
 
+static H12: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// общий формат часов для всего шелла (настройки → бар → часы): 12 часов с AM/PM или 24
+pub fn set_12h(on: bool) {
+    H12.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_12h() -> bool {
+    H12.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// час для показа: 1..12 в 12-часовом формате
+pub fn hour(tm: &Tm) -> u32 {
+    if is_12h() {
+        match tm.hour % 12 {
+            0 => 12,
+            h => h,
+        }
+    } else {
+        tm.hour
+    }
+}
+
+/// «AM» / «PM» в 12-часовом формате, иначе пусто
+pub fn ampm(tm: &Tm) -> &'static str {
+    match (is_12h(), tm.hour < 12) {
+        (false, _) => "",
+        (true, true) => "AM",
+        (true, false) => "PM",
+    }
+}
+
+/// время строкой: «15:07» или «3:07 PM»; с секундами — «15:07:09» / «3:07:09 PM»
+pub fn hm(tm: &Tm, sec: bool) -> String {
+    let s = if sec {
+        format!(":{:02}", tm.sec)
+    } else {
+        String::new()
+    };
+    if is_12h() {
+        format!("{}:{:02}{s} {}", hour(tm), tm.min, ampm(tm))
+    } else {
+        format!("{:02}:{:02}{s}", tm.hour, tm.min)
+    }
+}
+
 pub fn local_now() -> Tm {
     let now = unsafe { libc::time(std::ptr::null_mut()) };
     local_tm(now)

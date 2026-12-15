@@ -205,6 +205,9 @@ impl App {
                         start,
                         origin: (sx, sy),
                     });
+                    if let Act::WDrag(id) | Act::WMenu(id) | Act::WResize(id, _) = z.act {
+                        self.select_widget(id);
+                    }
                     if matches!(z.act, Act::DeskItem(_) | Act::DeskBg) {
                         self.desk_press(&z.act, button, x as i32, y as i32);
                     }
@@ -408,17 +411,21 @@ impl App {
             }
             Act::WDrag(id) => {
                 if p.moved {
+                    let wallclock = self.surf_kind(sid) == Some(SKind::WallClock);
+                    let rise = if wallclock { 0 } else { crate::widgets::RISE };
                     let (nx, ny) = (
                         (start.0 as f64 + dx).round() as i32,
-                        (start.1 as f64 + dy).round() as i32,
+                        (start.1 as f64 + rise as f64 + dy).round() as i32,
                     );
-                    let out = self
+                    let (out, ww, wh) = self
                         .surfs
                         .get(&sid)
-                        .map(|s| s.output.clone())
+                        .map(|s| {
+                            let r = crate::widgets::visible_rect(s);
+                            (s.output.clone(), r.w, r.h)
+                        })
                         .unwrap_or_default();
                     let (ow, oh) = self.output_size(&out);
-                    let (ww, wh) = self.surfs.get(&sid).map(|s| (s.w, s.h)).unwrap_or((0, 0));
                     // Shift — без магнитов, по 2 px как раньше; сам виджет всё время едет
                     // ровно за курсором: магниты только подсвечивают крест и призрака,
                     // снап применяется при отпускании (widget_snap_drop), не на лету
@@ -443,30 +450,56 @@ impl App {
                         w.x = nx;
                         w.y = ny;
                     }
-                    // двигаем только эту поверхность, без перерисовки и без записи настроек
-                    self.move_surface(sid, nx, ny);
+                    // двигаем только эту поверхность, без записи настроек; ручки на сетке — за ней
+                    self.move_surface(sid, nx, ny - rise);
+                    self.dirty(&SKind::EditGrid);
                     // часы за объектом: перетащили — место своё, заплатка объекта — под новое
-                    if self.surf_kind(sid) == Some(SKind::WallClock) {
+                    if wallclock {
                         if let Some(w) = self.st.set.widget_mut(id) {
                             w.auto = false;
                         }
                         self.sync_wallclock();
                     }
+                    if self
+                        .st
+                        .set
+                        .widgets
+                        .iter()
+                        .any(|w| w.id == id && w.color == "wall")
+                    {
+                        self.widget_contrast();
+                    }
                 }
                 return;
             }
-            Act::WResize(id) => {
+            Act::EditBarDrag => {
+                if p.moved {
+                    let out = self
+                        .surfs
+                        .get(&sid)
+                        .map(|s| s.output.clone())
+                        .unwrap_or_default();
+                    let (ow, oh) = self.output_size(&out);
+                    let (bw, bh) = self.surfs.get(&sid).map(|s| (s.w, s.h)).unwrap_or((0, 0));
+                    let nx = ((start.0 as f64 + dx).round() as i32).clamp(0, (ow - bw).max(0));
+                    let ny = ((start.1 as f64 + dy).round() as i32).clamp(0, (oh - bh).max(0));
+                    self.move_surface(sid, nx, ny);
+                }
+                return;
+            }
+            Act::WResize(id, corner) => {
                 if p.moved {
                     if self
                         .st
                         .set
                         .widgets
                         .iter()
-                        .any(|w| w.id == id && w.kind == "clock")
+                        .any(|w| w.id == id && w.kind != "wallclock")
                     {
-                        self.widget_resize(id, dx, dy);
+                        // ручки — на своём слое во весь экран: он не двигается, сдвиг указателя точный
+                        self.widget_resize(id, corner, dx, dy);
                     } else {
-                        self.wallclock_resize(id, dx, dy);
+                        self.wallclock_resize(id, corner, dx, dy);
                     }
                 }
                 return;
@@ -498,18 +531,26 @@ impl App {
             .map(|s| s.output.clone())
             .unwrap_or_default();
         let (ow, oh) = self.output_size(&out);
-        let (ww, wh) = self.surfs.get(&sid).map(|s| (s.w, s.h)).unwrap_or((0, 0));
+        let (ww, wh) = self.surfs.get(&sid).map(|s| {
+            let r = crate::widgets::visible_rect(s);
+            (r.w, r.h)
+        }).unwrap_or((0, 0));
         let bars = [self.bar_bottom(&out), oh - self.bar_reserve_bottom(&out)];
         let others: Vec<crate::gfx::R> = self
             .surfs
             .iter()
             .filter(|(k, s)| {
                 **k != sid
-                    && matches!(s.kind, SKind::Widget(_) | SKind::WallClock)
+                    && match s.kind {
+                        SKind::Widget(_) => true,
+                        // спящие часы за объектом (точка 1×1) — не магнит
+                        SKind::WallClock => crate::wallclock::on(&self.st),
+                        _ => false,
+                    }
                     && !s.closing
                     && s.output == out
             })
-            .map(|(_, s)| crate::gfx::R::new(s.margin.0, s.margin.1, s.w, s.h))
+            .map(|(_, s)| crate::widgets::visible_rect(s))
             .collect();
         crate::widgets::snap(nx, ny, ww, wh, ow, oh, &bars, &others)
     }
@@ -536,7 +577,13 @@ impl App {
             w.x = nx;
             w.y = ny;
         }
-        self.move_surface(sid, nx, ny);
+        // координаты логические (с RISE): поверхности — мимо него, как в on_drag
+        let rise = if self.surf_kind(sid) == Some(SKind::WallClock) {
+            0
+        } else {
+            crate::widgets::RISE
+        };
+        self.move_surface(sid, nx, ny - rise);
         if self.surf_kind(sid) == Some(SKind::WallClock) {
             self.sync_wallclock();
         }
@@ -585,8 +632,8 @@ impl App {
             // ползунок отпустили: теперь пересчитать обои (если это был их ползунок)
             self.sync_wall();
         }
-        if let Act::WResize(_) = p.act {
-            self.st.wclock.resize_from = None;
+        if let Act::WResize(..) = p.act {
+            self.st.wresize_from = None;
         }
         if let Act::WDrag(id) = p.act {
             // отпустили: магниты ставят виджет окончательно, призрак гаснет;

@@ -58,6 +58,8 @@ pub enum Act {
     ISys(&'static str),
     // островок (island.rs): режим бара и вид; редактор — плитки, фишки свёрнутого, события
     SIsland(bool),
+    /// пресет формы бара (bartab::SHAPES)
+    BarShape(usize),
     /// шестерёнка раскрытого островка: настройки на вкладке «бар»
     IslSettings,
     /// плитка на весь островок и обратно
@@ -224,11 +226,7 @@ pub enum Act {
     STheme(usize),
     SThemeDel(usize),
     SWidgetAdd(&'static str),
-    SWidgetDel(u32),
-    SWidgetOpt(u32, &'static str),
-    SWidgetSel(u32),
     SEdit,
-    SResetPos,
     SField(&'static str),
     // меню
     Menu(usize),
@@ -307,12 +305,16 @@ pub enum Act {
     // виджеты
     WDrag(u32),
     /// уголок часов за объектом: тянуть — размер
-    WResize(u32),
+    WResize(u32, u8),
     /// панель виджета: поле и значение (menu::MAct::Widget)
     WSet(u32, &'static str, &'static str),
     WDel(u32),
     WMenu(u32),
     EditDone,
+    /// редактор виджетов: «＋» — список видов
+    EditAdd,
+    /// ручка панели редактора: тащить её по экрану
+    EditBarDrag,
     DockItem(usize),
     DockLauncher,
     DockTrash,
@@ -333,7 +335,7 @@ impl Act {
                 | Act::MediaSeek
                 | Act::MDrag
                 | Act::WDrag(_)
-                | Act::WResize(_)
+                | Act::WResize(..)
                 | Act::SModDrag(..)
                 | Act::SModNew(_)
                 | Act::IslVol

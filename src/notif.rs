@@ -559,7 +559,7 @@ impl App {
             critical,
             image: n.image.filter(|_| self.st.set.notif_images).map(Rc::new),
             born: Instant::now(),
-            time: format!("{:02}:{:02}", tm.hour, tm.min),
+            time: hikari_px::time::hm(&tm, false),
             life,
             left: life,
         };

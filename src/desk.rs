@@ -970,6 +970,7 @@ impl App {
                 KeyboardInteractivity::OnDemand,
             );
             self.desk_watch();
+            self.restack_above(&SKind::Desk);
         }
         self.desk_relayout();
         // размер значка сменился или миниатюры включили: ключ у миниатюры с размером — новые
@@ -991,7 +992,7 @@ impl App {
         let Some(out) = self
             .surfs
             .values()
-            .find(|s| s.kind == SKind::Desk)
+            .find(|s| s.kind == SKind::Desk && !s.closing)
             .map(|s| s.output.clone())
         else {
             return;
@@ -1007,8 +1008,18 @@ impl App {
         self.st.desk.blocked = self
             .surfs
             .values()
-            .filter(|s| matches!(s.kind, SKind::Widget(_)) && !s.closing && s.output == out)
-            .map(|s| R::new(s.margin.0, s.margin.1, s.w, s.h))
+            // часы за объектом занимают место так же, как над обоями: смена слоя не
+            // перекладывает значки (спящая поверхность часов — не в счёт)
+            .filter(|s| {
+                !s.closing
+                    && s.output == out
+                    && match s.kind {
+                        SKind::Widget(_) => true,
+                        SKind::WallClock => crate::wallclock::on(&self.st),
+                        _ => false,
+                    }
+            })
+            .map(crate::widgets::visible_rect)
             .collect();
         let d = &mut self.st.desk;
         let (items, g, blocked) = (d.items.clone(), d.grid, d.blocked.clone());
@@ -1623,7 +1634,7 @@ impl App {
         let out = self
             .surfs
             .values()
-            .find(|s| s.kind == SKind::Desk)
+            .find(|s| s.kind == SKind::Desk && !s.closing)
             .map(|s| s.output.clone())
             .unwrap_or_default();
         let op = |label: &str, icon: &str, k: &'static str| {
@@ -2029,8 +2040,10 @@ fn video_thumb(it: &Item) -> Option<PathBuf> {
 
 // ── вкладка настроек ────────────────────────────────────────────────────────
 /// значки файлов
+/// вкладка «рабочий стол»: сверху виджеты (вкл, редактор, общее), под ними значки файлов
 pub fn tab(ui: &mut Ui, st: &State, b: R) {
-    tab_icons(ui, st, b);
+    let y = crate::settabs::desk_widgets(ui, st, b);
+    tab_icons(ui, st, R::new(b.x, y + 8, b.w, b.h));
 }
 
 /// значки файлов; возвращает низ

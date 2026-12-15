@@ -11,6 +11,7 @@ impl App {
     pub fn settings_changed(&mut self) {
         let s = &self.st.set;
         crate::i18n::set(&s.lang);
+        hikari_px::time::set_12h(s.clock_12h);
         if s.font_shell != self.res.font {
             self.res.font = s.font_shell.clone();
             self.res.fonts = Fonts::with(&self.res.font);
@@ -58,7 +59,6 @@ impl App {
         self.setup_idle();
         self.sync_bar_outputs();
         self.sync_widgets();
-        self.sync_wallclock();
         self.sync_atmo();
         self.sync_snow();
         self.smart_pause_sync();

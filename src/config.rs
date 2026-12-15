@@ -30,8 +30,12 @@ pub struct Widget {
     pub anim: String,
     /// s | m | l
     pub size: String,
-    /// accent | bright | ok | warn | text
+    /// accent | bright | blue | cyan | teal | ok | warn | orange | coral | pink | violet |
+    /// text | wall | #RRGGBB
     pub color: String,
+    /// авто-контраст текста/тени от яркости обоев: None — как в общих настройках
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contrast: Option<bool>,
     /// подложка-панель или прямо по обоям
     pub frame: bool,
     pub label: bool,
@@ -45,6 +49,20 @@ pub struct Widget {
     /// рамка, растянутая за уголок (0 — по размеру s | m | l)
     pub weather: bool,
     pub auto: bool,
+    /// подложка: углы square | step | round, тон glass | surface | accent | clear, тень
+    /// hard | soft | none; пусто — как раньше (square, glass, hard)
+    pub plate_shape: String,
+    pub plate_tone: String,
+    pub plate_shadow: String,
+    /// музыка: стиль eq (обычный, с эквалайзером) | card; пусто — eq
+    pub look: String,
+    /// музыка-карточка: пройденная часть полосы snake | flat | pixel; пусто — snake
+    pub progress: String,
+    /// музыка-карточка: обложка cover | corner (пластинка из угла) | big (пластинка крупно);
+    /// пусто — cover
+    pub disc: String,
+    /// музыка-карточка: обложка пиксельной сеткой (иначе гладкая)
+    pub pixel_art: bool,
     pub w: i32,
     pub h: i32,
 }
@@ -62,14 +80,22 @@ impl Default for Widget {
             anim: "scroll".into(),
             size: "m".into(),
             color: "accent".into(),
+            contrast: None,
             frame: true,
             label: true,
             seconds: true,
             date: true,
             text: String::new(),
             volume: 0.7,
-            weather: true,
+            weather: false,
             auto: true,
+            plate_shape: String::new(),
+            plate_tone: String::new(),
+            plate_shadow: String::new(),
+            look: String::new(),
+            progress: String::new(),
+            disc: String::new(),
+            pixel_art: true,
             w: 0,
             h: 0,
         }
@@ -179,6 +205,10 @@ pub struct Settings {
     /// нет в файле (старый) — 0, переходы будут; 1 — погоды по подвкладкам, 2 — часы-виджет
     #[serde(default)]
     pub fx_v: u32,
+    /// нет в файле (старый) — 0: y виджетов был верхом поверхности, видимая рамка — на RISE ниже;
+    /// 1 — y и h виджетов — видимая рамка (widgets::migrate)
+    #[serde(default)]
+    pub widgets_v: u32,
     /// прежние настройки больших часов за объектом — только прочитать: теперь это виджет
     /// «wallclock» (переход — fx_v 2, wallclock::migrate)
     #[serde(skip_serializing)]
@@ -280,6 +310,8 @@ pub struct Settings {
     pub theme_apps: Vec<String>,
     pub clock_seconds: bool,
     pub clock_date: bool,
+    /// 12-часовой формат с AM/PM — для всех часов шелла (бар, виджеты, блокировка, остров)
+    pub clock_12h: bool,
     /// задачи (модуль `jobs`, jobs.rs): процент — сектором или точками (sector | dots); подпись
     /// справа — процент / время таймера, только число задач или ничего (pct | count | off); без
     /// задач — модуля нет или тусклое колесо (hide | dim); скорость хвоста (slow | normal | fast);
@@ -324,6 +356,9 @@ pub struct Settings {
     pub bar_margin: i32,
     /// скругление углов плашки ступеньками по 2 px, в ступеньках; 0 — фаска как у панелей
     pub bar_radius: i32,
+    /// «раздельный»: левая, средняя и правая части — отдельные плашки со своим фоном
+    #[serde(default)]
+    pub bar_split: bool,
     /// экраны с баром (имена niri: DP-2, eDP-1); пусто — все. Нет ни одного из них — тоже все (#8)
     pub bar_outputs: Vec<String>,
     /// модули середины: "center" — по центру бара, "after-left" — сразу за левыми
@@ -471,6 +506,8 @@ pub struct Settings {
     /// виджеты без подложки — в тон обоям под ними: на светлом месте тёмный текст, на тёмном
     /// светлый, и жёсткая тень у букв (widgets.rs)
     pub widget_contrast: bool,
+    /// все виджеты стола разом (настройки → рабочий стол); выключено — ни один не рисуется
+    pub widgets_shown: bool,
 
     pub game_dnd: bool,
     /// ночной свет (wlsunset): температура, координаты «lat, lon» или часы вкл/выкл
@@ -660,6 +697,7 @@ impl Default for Settings {
             fx_light: Default::default(),
             // новые настройки — без перехода; прочитанные без fxV (старый файл) — с ним
             fx_v: 2,
+            widgets_v: 1,
             wclock: true,
             wclock_size: "m".into(),
             wclock_date: true,
@@ -732,6 +770,7 @@ impl Default for Settings {
             theme_apps: vec![],
             clock_seconds: false,
             clock_date: true,
+            clock_12h: false,
             jobs_pct: "sector".into(),
             jobs_label: "pct".into(),
             jobs_idle: "hide".into(),
@@ -758,6 +797,7 @@ impl Default for Settings {
             bar_outputs: vec![],
             bar_margin: 6,
             bar_radius: 0,
+            bar_split: false,
             bar_center_align: "center".into(),
             bar_pos: "top".into(),
             bar_island: false,
@@ -867,6 +907,7 @@ impl Default for Settings {
                 Widget::new(2, "wallclock"),
             ],
             widget_contrast: true,
+            widgets_shown: true,
             game_dnd: true,
             night: false,
             night_temp: 4000,
@@ -925,6 +966,7 @@ impl Settings {
                 // виджета агента больше нет
                 s.widgets.retain(|w| w.kind != "agent");
                 s.sanitize();
+                hikari_px::time::set_12h(s.clock_12h);
                 s
             }
             Err(_) => Settings::default(),
@@ -987,8 +1029,23 @@ impl Settings {
                     || ALL_MODULES.iter().any(|(id, _)| id == m) && crate::features::module_on(m)
             });
         }
+        // пластинка стала обложкой карточки музыки: перевести до отбора по видам
+        for w in self
+            .widgets
+            .iter_mut()
+            .filter(|w| w.kind == "vinyl" || (w.kind == "media" && w.look == "vinyl"))
+        {
+            w.kind = "media".into();
+            w.look = "card".into();
+            w.disc = "big".into();
+        }
         self.widgets
             .retain(|w| crate::widgets::KINDS.iter().any(|(k, _)| *k == w.kind));
+        for w in &mut self.widgets {
+            if w.kind != "wallclock" {
+                w.weather = false;
+            }
+        }
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();
         }
@@ -1012,6 +1069,7 @@ impl Settings {
         self.wall_fade_time = self.wall_fade_time.clamp(0.3, 4.0);
         crate::fxset::migrate(self);
         crate::wallclock::migrate(self);
+        crate::widgets::migrate(self);
         crate::atmo::clamp(self);
         for p in [
             &mut self.fx_snow,
@@ -1253,7 +1311,10 @@ impl Settings {
     /// эквалайзер рисуется вне всплывашек: в модуле `media` (если не выключен) или в виджете музыки
     pub fn viz_placed(&self) -> bool {
         (self.on_bar("media") && self.media_viz != "off")
-            || self.widgets.iter().any(|w| w.on && w.kind == "media")
+            || self
+                .widgets
+                .iter()
+                .any(|w| w.on && w.kind == "media" && crate::widgets::media_look(w) == "eq")
     }
 
     /// модули стороны бара: 0 — слева, 1 — по центру, 2 — справа

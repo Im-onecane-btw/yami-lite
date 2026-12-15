@@ -89,6 +89,9 @@ pub enum SKind {
     EditBar,
     /// сетка расстановки виджетов: на слое обоев, над ними — под виджетами и окнами
     EditGrid,
+    /// рамка выбранного виджета и ручки углов: на верхнем слое, чтобы соседний виджет их не
+    /// заслонял и за них можно было схватить
+    EditHandles,
     /// подсказка у индикатора приватности (privacy.rs)
     Tip,
     /// рабочий стол: значки файлов на слое обоев (desk.rs)
@@ -127,6 +130,9 @@ pub struct Surf {
     pub born: Instant,
     pub viewport: Option<wp_viewport::WpViewport>,
     pub margin: (i32, i32),
+    /// отложенный сдвиг при ресайзе `(x, y, w, h, к_правому, к_нижнему)`: применяется
+    /// в одном commit с новым буфером после configure, чтобы противоположный край не прыгал
+    pub pending_margin: Option<(i32, i32, i32, i32, bool, bool)>,
     /// где поверхность сейчас у композитора (подтверждено wl_display.sync): события
     /// курсора приходят относительно именно этого места, а не только что запрошенного
     pub applied: (i32, i32),
@@ -152,7 +158,25 @@ pub struct Surf {
     /// последний кадр панели: закрытие проигрывает появление назад на нём — к закрытию
     /// состояние, из которого она рисовалась, уже очищено
     pub last: Option<crate::gfx::Img>,
+    /// когда отложили сдвиг pending_margin: ждём configure нового размера не дольше PENDING_MAX
+    pub pending_at: Option<Instant>,
 }
+
+/// сколько держать отложенный сдвиг без configure нужного размера: композитор мог дать другой —
+/// тогда сдвиг больше не ждём, иначе sync_widgets так и не сдвинет виджет
+pub const PENDING_MAX: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// поверхность держит последний кадр, пока её замена (wait) не нарисует свой: без пустого кадра
+/// между старой и новой. destroy — потом убрать, иначе — усыпить (часы и объект за обоями)
+pub struct Hold {
+    pub sid: u32,
+    pub wait: SKind,
+    pub destroy: bool,
+    pub since: Instant,
+}
+
+/// дольше не держим: замена так и не нарисовалась (её убрали, переключили обратно)
+pub const HOLD_MAX: std::time::Duration = std::time::Duration::from_millis(1000);
 
 pub struct LockSurf {
     pub s: SessionLockSurface,
@@ -196,7 +220,8 @@ pub enum Msg {
     WhThumb(u64, String, Option<crate::gfx::Img>),
     WhApplied(Result<std::path::PathBuf, String>),
     /// обложка: пикселизованная и гладкая (для плашки в обзоре)
-    Art(String, Option<(crate::gfx::Img, crate::gfx::Img)>),
+    /// обложка: пиксельная, гладкая маленькая (обзор), гладкая крупная (виджет)
+    Art(String, Option<(crate::gfx::Img, crate::gfx::Img, crate::gfx::Img)>),
     /// свои темы (themetab.rs): список, что сделано, применена ли тема (перечитать настройки)
     Themes(Vec<crate::bundle::Card>, String, bool),
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
@@ -334,6 +359,12 @@ pub struct State {
     pub bar_ed: crate::settings::BarEd,
     pub sel_widget: u32,
     pub editing: bool,
+    /// старые сетки EditGrid, удерживающие затемнение до первого кадра новой после restack
+    pub stale_grids: Vec<u32>,
+    /// растягивание виджета за угол: его рамка (x, y, w, h) в начале
+    pub wresize_from: Option<(i32, i32, i32, i32)>,
+    /// вид, который добавит «+» в редакторе
+    pub add_kind: &'static str,
     /// выбранный в календаре день (days_from_civil); None — не выбран
     pub cal_pick: Option<i64>,
     /// виджет прилип к кресту посередине экрана: (по x, по y) — линия креста горит
@@ -380,6 +411,8 @@ pub struct State {
     pub art: HashMap<String, Option<std::rc::Rc<crate::gfx::Img>>>,
     /// те же обложки без пикселизации
     pub art_hd: HashMap<String, std::rc::Rc<crate::gfx::Img>>,
+    /// гладкие крупные (ART_BIG) — для карточки музыки с выключенной пикселизацией
+    pub art_big: HashMap<String, std::rc::Rc<crate::gfx::Img>>,
     /// вкладка «цвет»: страница «темы», свои темы и последнее действие с ними (themetab.rs)
     /// раздел вкладки «цвет»: 0 — палитра, 1 — свои темы, 2 — программы (#17)
     pub color_page: u8,
@@ -456,6 +489,10 @@ pub struct State {
     pub caffeine: crate::caffeine::Caffeine,
     /// виджет без подложки стоит на светлых обоях (widgets.rs, widget_contrast)
     pub widget_bg: HashMap<u32, bool>,
+    /// цвет обоев под виджетом (widgets.rs, режим «из обоев»)
+    pub widget_tint: HashMap<u32, crate::gfx::C>,
+    /// поле своего #hex цвета в окне настроек виджета
+    pub w_hex: Field,
     /// окно ответа из уведомления
     pub reply: crate::reply::Reply,
     /// лаунчер: поиск, запрос, строки (launcher.rs)
@@ -535,6 +572,8 @@ pub struct State {
     pub fx_hex: Field,
     pub atmo: crate::atmo::Atmo,
     pub wallobj: crate::wallobj::WallObj,
+    /// поверхности, что ждут первого кадра своей замены (смена слоя часов, перестановка слоёв)
+    pub holds: Vec<Hold>,
     /// задачи: задачи, законченные, вспышка (jobs.rs)
     pub jobs: crate::jobs::Jobs,
     /// обновление шелла с GitHub (update.rs)
@@ -704,7 +743,10 @@ impl State {
             field_focus: None,
             bar_ed: Default::default(),
             sel_widget: 0,
+            wresize_from: None,
+            add_kind: "clock",
             editing: false,
+            stale_grids: vec![],
             cal_pick: None,
             snap_cross: (false, false),
             snap_ghost: None,
@@ -733,6 +775,7 @@ impl State {
             media_pick: String::new(),
             art: HashMap::new(),
             art_hd: HashMap::new(),
+            art_big: HashMap::new(),
             color_page: 0,
             themes: vec![],
             theme_note: String::new(),
@@ -785,6 +828,8 @@ impl State {
             night: Default::default(),
             caffeine: Default::default(),
             widget_bg: HashMap::new(),
+            widget_tint: HashMap::new(),
+            w_hex: Field::default(),
             reply: Default::default(),
             launch: Default::default(),
             clip: Default::default(),
@@ -833,6 +878,7 @@ impl State {
             fx_hex: Field::default(),
             atmo: Default::default(),
             wallobj: Default::default(),
+            holds: Vec::new(),
             jobs: Default::default(),
             upd: Default::default(),
             set,
@@ -1237,6 +1283,7 @@ impl App {
                 born: Instant::now(),
                 viewport,
                 margin: (margin.3, margin.0),
+                pending_margin: None,
                 applied: (margin.3, margin.0),
                 input: None,
                 input_set: None,
@@ -1249,6 +1296,7 @@ impl App {
                 frac,
                 drawn: 0,
                 last: None,
+                pending_at: None,
             },
         );
     }
@@ -1267,8 +1315,10 @@ impl App {
             .map(|(i, _)| *i)
     }
     pub fn dirty(&mut self, k: &SKind) {
+        // сетка перерисовывается, когда сдвинулся или сменился выбранный виджет — ручки за ним
+        let handles = *k == SKind::EditGrid;
         for s in self.surfs.values_mut() {
-            if &s.kind == k {
+            if &s.kind == k || (handles && s.kind == SKind::EditHandles) {
                 s.dirty = true;
             }
         }

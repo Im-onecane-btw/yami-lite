@@ -99,7 +99,7 @@ impl App {
         let Some(origin) = self
             .surfs
             .values()
-            .find(|s| s.kind == SKind::Desk)
+            .find(|s| s.kind == SKind::Desk && !s.closing)
             .map(|s| s.layer.wl_surface().clone())
         else {
             return false;
@@ -182,7 +182,7 @@ impl App {
         let (dw, dh) = self
             .surfs
             .values()
-            .find(|s| s.kind == SKind::Desk)
+            .find(|s| s.kind == SKind::Desk && !s.closing)
             .map(|s| (s.w, s.h))
             .unwrap_or((3840, 2160));
         let w = (tiles.iter().map(|t| t.1.right()).max()? - x0).min(dw.max(1));

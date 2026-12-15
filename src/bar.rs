@@ -88,6 +88,36 @@ pub fn strip(s: &Settings) -> bool {
     !crate::island::on(s) && !s.bar_float && s.num("bar_width_pc") >= 100
 }
 
+/// «раздельный»: левая, средняя и правая части — отдельные плашки (островку не нужен)
+pub fn split(s: &Settings) -> bool {
+    s.bar_split && !crate::island::on(s)
+}
+
+/// плашка одной части раздельного бара: у края экрана — вплотную и без тени, иначе как плашка
+fn plate(ui: &mut Ui, set: &Settings, r: R) {
+    let t = ui.t;
+    let flush = strip(set) || (low(set) && !set.bar_float);
+    let shadow = if flush { 0 } else { SHADE };
+    let rad = set.num("bar_radius");
+    if rad > 0 {
+        let (top, bot) = (set.bar_float || low(set), set.bar_float || !low(set));
+        ui.cv.round_box(
+            r,
+            &RoundBox {
+                cell: 2,
+                rad,
+                corners: [top, top, bot, bot],
+                fill: t.glass_panel(),
+                outline: t.border,
+                shadow,
+            },
+        );
+    } else {
+        ui.cv
+            .pxbox(r, &BoxStyle::new(t.glass_panel(), t.border).shadow(shadow));
+    }
+}
+
 /// бар; у островка — где ловить мышь (вне плашки клики идут насквозь)
 pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
     let t = ui.t;
@@ -95,7 +125,15 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
     if crate::island::on(set) {
         return Some(crate::island::draw_bar(ui, st, out, w, h));
     }
-    let w = if strip(set) {
+    let split = split(set);
+    let w = if split {
+        // «раздельный»: фон у каждой части свой — рисуется ниже, когда известны их ширины
+        w - if strip(set) || (low(set) && !set.bar_float) {
+            0
+        } else {
+            SHADE
+        }
+    } else if strip(set) {
         ui.cv.blur_rect(R::new(0, 0, w, H), 0);
         ui.cv.fill(R::new(0, 0, w, H), t.glass_panel());
         // линия — со стороны стола: снизу у верхнего бара, сверху у нижнего
@@ -133,7 +171,9 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
     };
 
     // весь бар: ПКМ — панель управления; модули ложатся сверху своими зонами
-    ui.zone(R::new(0, 0, w, H), Act::BarBg, Cur::Default);
+    if !split {
+        ui.zone(R::new(0, 0, w, H), Act::BarBg, Cur::Default);
+    }
     // наведение — по одной горизонтали: курсор у самого края экрана (или на тени) подсвечивает
     // модуль так же, как посередине; зоны растянуты на всю высоту в конце
     if let Some((px, _)) = ui.ptr {
@@ -141,7 +181,11 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
     }
     // середина строк 1..H-1 (линия сверху: плашка, нижняя полоса), а модули рисуют от (H-1)/2 —
     // как у верхней полосы, где линия снизу. Сдвиг холста на 1 px; зоны всё равно во всю высоту
-    ui.cv.oy = if !strip(set) || low(set) { 1 } else { 0 };
+    ui.cv.oy = if split || !strip(set) || low(set) {
+        1
+    } else {
+        0
+    };
     let mid = set.num("bar_mid");
     let (pad_l, pad_r) = (set.num("bar_pad_l"), set.num("bar_pad_r"));
     // окна стола (#28) — модуль как все, в любой группе: своя ширина по числу окон, а когда места
@@ -209,7 +253,7 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
         &mut set.bar_left.iter(),
         pad_l,
         1,
-        true,
+        false,
         tw(0, tw_now),
     );
     let right_start = row(
@@ -219,7 +263,7 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
         &mut set.bar_right.iter().rev(),
         w - pad_r,
         -1,
-        true,
+        false,
         tw(2, tw_now),
     );
 
@@ -243,6 +287,54 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
     } else {
         (w / 2 - gw / 2).clamp(x0, (x1 - gw).max(x0))
     };
+    if split {
+        // плашки частей; пустая часть — без плашки. Поля внутри — как у краёв бара
+        let pc = (pad_l + pad_r) / 2;
+        let mut parts = vec![];
+        if left_end > pad_l {
+            parts.push(R::new(0, 0, left_end + pad_l, H));
+        }
+        if gw > 0 {
+            let l = (cx - pc).max(if left_end > pad_l { left_end + pad_l + 2 } else { 0 });
+            let r = (cx + gw + pc).min(if right_start < w - pad_r {
+                right_start - pad_r - 2
+            } else {
+                w
+            });
+            parts.push(R::new(l, 0, (r - l).max(0), H));
+        }
+        if right_start < w - pad_r {
+            let l = right_start - pad_r;
+            parts.push(R::new(l, 0, w - l, H));
+        }
+        let oy = ui.cv.oy;
+        ui.cv.oy = 0;
+        for p in parts {
+            plate(ui, set, p);
+            ui.zone(p, Act::BarBg, Cur::Default);
+        }
+        ui.cv.oy = oy;
+    }
+    row(
+        ui,
+        st,
+        out,
+        &mut set.bar_left.iter(),
+        pad_l,
+        1,
+        true,
+        tw(0, tw_now),
+    );
+    row(
+        ui,
+        st,
+        out,
+        &mut set.bar_right.iter().rev(),
+        w - pad_r,
+        -1,
+        true,
+        tw(2, tw_now),
+    );
     ui.cv.push_clip(R::new(x0, 0, (x1 - x0).max(0), H));
     row(ui, st, out, &mut set.bar_center.iter(), cx, 1, true, ctw);
     ui.cv.pop_clip();
@@ -967,11 +1059,7 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
         }
         "clock" => {
             let tm = local_now();
-            let time = if st.set.clock_seconds {
-                format!("{:02}:{:02}:{:02}", tm.hour, tm.min, tm.sec)
-            } else {
-                format!("{:02}:{:02}", tm.hour, tm.min)
-            };
+            let time = hikari_px::time::hm(&tm, st.set.clock_seconds);
             let date = format!(
                 "{} {:02}.{:02}",
                 crate::i18n::tr(RU_DAY[tm.wday as usize]),

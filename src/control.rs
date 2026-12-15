@@ -239,11 +239,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let tm = local_now();
     let face = font::px(64);
     // формат — как у часов бара (настройки → бар → вид: часы с секундами)
-    let time = if st.set.clock_seconds {
-        format!("{:02}:{:02}:{:02}", tm.hour, tm.min, tm.sec)
-    } else {
-        format!("{:02}:{:02}", tm.hour, tm.min)
-    };
+    let time = hikari_px::time::hm(&tm, st.set.clock_seconds);
     let (lx, ty) = (card.x + 18, card.y + 16);
     ui.text(face, lx, ty, &time, t.text_hi);
     let date = crate::tf!(

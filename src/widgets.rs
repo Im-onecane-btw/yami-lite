@@ -6,19 +6,19 @@ use crate::app::{App, SKind, State};
 use crate::clock::{local_now, RU_DAY_FULL, RU_MON, RU_MON_NOM};
 use crate::config::Widget;
 use crate::font::{self, PX};
-use crate::gfx::{BoxStyle, C, R};
+use crate::gfx::{BoxStyle, RoundBox, C, R};
 use crate::menu::{MAct, MItem, MenuState};
 use crate::theme::{Theme, WHITE};
 use crate::ui::{Act, Cur, Tone, Ui};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
+use smithay_client_toolkit::compositor::Region;
 
 pub const KINDS: &[(&str, &str)] = &[
     ("clock", "часы"),
     ("graph", "график"),
     ("net", "сеть"),
     ("media", "музыка"),
-    ("vinyl", "пластинка"),
     ("plugin", "плагин"),
     ("cal", "календарь"),
     ("timer", "таймер"),
@@ -53,9 +53,34 @@ pub const MEDIA_SIZES: &[(&str, &str)] = &[
     ("sq", "квадратный"),
 ];
 
-/// размеры, что есть у виджета этого вида
-pub fn sizes_of(kind: &str) -> &'static [(&'static str, &'static str)] {
-    if kind == "media" {
+/// стили виджета музыки
+pub const MEDIA_LOOKS: &[(&str, &str)] = &[("eq", "обычный"), ("card", "карточка")];
+/// что слева у карточки музыки: обложка или пластинка (из угла, крупно)
+pub const DISCS: &[(&str, &str)] = &[
+    ("cover", "обложка"),
+    ("corner", "из угла"),
+    ("big", "крупно"),
+];
+/// пройденная часть полосы у карточки музыки
+pub const PROGRESS: &[(&str, &str)] = &[
+    ("snake", "змейка"),
+    ("flat", "плоская"),
+    ("pixel", "пиксели"),
+];
+
+/// стиль виджета музыки (пусто — обычный)
+pub fn media_look(w: &Widget) -> &str {
+    if w.look.is_empty() {
+        "eq"
+    } else {
+        &w.look
+    }
+}
+
+/// размеры, что есть у этого виджета
+pub fn sizes_of(w: &Widget) -> &'static [(&'static str, &'static str)] {
+    let kind = w.kind.as_str();
+    if kind == "media" && media_look(w) == "eq" {
         MEDIA_SIZES
     } else if kind == "wallclock" {
         crate::wallclock::SIZES
@@ -66,8 +91,15 @@ pub fn sizes_of(kind: &str) -> &'static [(&'static str, &'static str)] {
 pub const COLORS: &[(&str, &str)] = &[
     ("accent", "акцент"),
     ("bright", "яркий"),
+    ("blue", "синий"),
+    ("cyan", "голубой"),
+    ("teal", "бирюзовый"),
     ("ok", "зелёный"),
     ("warn", "жёлтый"),
+    ("orange", "оранжевый"),
+    ("coral", "красный"),
+    ("pink", "розовый"),
+    ("violet", "фиолетовый"),
     ("text", "белый"),
 ];
 
@@ -76,13 +108,40 @@ pub fn name_of(list: &[(&'static str, &'static str)], id: &str) -> &'static str 
 }
 
 pub fn color(t: &Theme, c: &str) -> C {
-    match c {
-        "bright" => t.ember,
-        "ok" => t.ok,
-        "warn" => t.warn,
-        "text" => t.text,
-        _ => t.red,
+    let col = match c {
+        "bright" => return t.ember,
+        "ok" => return t.ok,
+        "warn" => return t.warn,
+        "text" => return t.text,
+        "blue" => C::hex(0x4a9eff),
+        "cyan" => C::hex(0x38d2e8),
+        "teal" => C::hex(0x2dd4bf),
+        "orange" => C::hex(0xff8a3d),
+        "coral" => C::hex(0xf05252),
+        "pink" => C::hex(0xf472b6),
+        "violet" => C::hex(0xa78bfa),
+        _ => {
+            if c.starts_with('#') {
+                if let Some(rgb) = crate::theme::parse_hex(c) {
+                    return C(0xff00_0000 | rgb);
+                }
+            }
+            return t.red;
+        }
+    };
+    if t.light {
+        col.lerp(C::hex(0x0b0909), 0.22)
+    } else {
+        col
     }
+}
+
+/// цвет виджета: из обоев под ним (`wall`), свой `#hex` или из палитры
+pub fn widget_color(t: &Theme, st: &State, w: &Widget) -> C {
+    if w.color == "wall" {
+        return st.widget_tint.get(&w.id).copied().unwrap_or(t.red);
+    }
+    color(t, &w.color)
 }
 
 /// чернила строки: сдвиг от верха строки до первого закрашенного ряда, высота, сдвиг слева и
@@ -118,6 +177,8 @@ pub const CLOCK_STYLES: &[(&str, &str)] = &[
     ("matrix", "матрица"),
     ("day", "полоса дня"),
     ("wave", "волнистый"),
+    ("tonal", "тональный"),
+    ("analog", "стрелки"),
 ];
 
 pub fn clock_style_of(w: &Widget) -> &str {
@@ -163,6 +224,14 @@ const MX_COLS_SEC: i32 = 22;
 
 fn date_line() -> String {
     let tm = local_now();
+    let ap = hikari_px::time::ampm(&tm);
+    if !ap.is_empty() {
+        return format!("{ap} · {}", date_plain(&tm));
+    }
+    date_plain(&tm)
+}
+
+fn date_plain(tm: &crate::clock::Tm) -> String {
     crate::tf!(
         "{}, {} {}",
         "{}, {} {}",
@@ -198,7 +267,15 @@ pub fn clock_size(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
                 2 * i.1 + GAP + sec + date_h + 2 * pad,
             )
         }
-        "arc" => (ARC_D[k] + 2 * pad, ARC_D[k] + 2 * pad),
+        "arc" | "analog" => (ARC_D[k] + 2 * pad, ARC_D[k] + 2 * pad),
+        "tonal" => {
+            let i = ink(f, font::px([48, 64, 96][k]), "00:00");
+            let chip = if w.date { GAP + 22 } else { 0 };
+            (
+                (i.3 + 40).max(dw + 40) + 2 * pad,
+                i.1 + 28 + GAP + 6 + chip + 2 * pad,
+            )
+        }
         "wave" => (WAVE_D[k] + 2 * pad, WAVE_D[k] + 2 * pad),
         "matrix" => {
             let c = MX_CELL[k];
@@ -251,7 +328,7 @@ pub fn clock_fit(ui: &mut Ui, w: &Widget, r: R, c: C) {
     let tm = local_now();
     let pad = if w.frame { 16 } else { 4 };
     let inner = R::new(r.x + pad, r.y + pad, r.w - 2 * pad, r.h - 2 * pad);
-    let (hh, mm) = (format!("{:02}", tm.hour), format!("{:02}", tm.min));
+    let (hh, mm) = (format!("{:02}", hikari_px::time::hour(&tm)), format!("{:02}", tm.min));
     let hm = format!("{}:{}", hh, mm);
     let blink = w.seconds && tm.sec % 2 == 1;
     let date = w.date.then(date_line);
@@ -448,6 +525,8 @@ pub fn clock_fit(ui: &mut Ui, w: &Widget, r: R, c: C) {
                 ink_center(ui, face, ccx, ccy - total / 2 + h1 + 6, &mm, c);
             }
         }
+        "tonal" => tonal(ui, w, &tm, inner, c, &hm),
+        "analog" => analog(ui, w, &tm, inner, c),
         "day" => {
             // с секундами — «чч:мм:сс», секунды акцентом
             let full = if w.seconds {
@@ -517,46 +596,209 @@ pub fn clock_fit(ui: &mut Ui, w: &Widget, r: R, c: C) {
     }
 }
 
+/// тональные, в духе Material: контейнер в цвет палитры со скруглёнными углами, крупное время,
+/// полоска прогресса (секунды или минуты часа) и чип с датой (и AM/PM)
+fn tonal(ui: &mut Ui, w: &Widget, tm: &crate::clock::Tm, inner: R, c: C, hm: &str) {
+    let t = ui.t;
+    let chip_h = 22;
+    let chip = if w.date { GAP + chip_h } else { 0 };
+    let face = fit_face(ui.f, hm, inner.w - 40, inner.h - 28 - GAP - 6 - chip);
+    let i = ink(ui.f, face, hm);
+    let bw = (i.3 + 40).min(inner.w);
+    let bh = i.1 + 28 + GAP + 6;
+    let total = bh + chip;
+    let cx = inner.x + inner.w / 2;
+    let y0 = inner.y + (inner.h - total) / 2;
+    let boxr = R::new(cx - bw / 2, y0, bw, bh);
+    let tint = |a: f32| C(crate::gfx::over(t.surface.premul(), c.alpha(a).premul()));
+    ui.cv.round_box(
+        boxr,
+        &RoundBox {
+            cell: 2,
+            rad: 6,
+            corners: [true; 4],
+            fill: tint(0.30),
+            outline: tint(0.30),
+            shadow: 0,
+        },
+    );
+    ink_center(ui, face, cx, y0 + 14, hm, t.text_hi);
+    // прогресс: секунды минуты или минуты часа
+    let frac = if w.seconds {
+        tm.sec as f32 / 60.0
+    } else {
+        tm.min as f32 / 60.0
+    };
+    let pr = R::new(boxr.x + 16, y0 + 14 + i.1 + GAP, boxr.w - 32, 6);
+    let pill = |ui: &mut Ui, r: R, col: C| {
+        if r.w > 0 {
+            ui.cv.round_box(
+                r,
+                &RoundBox {
+                    cell: 1,
+                    rad: 3,
+                    corners: [true; 4],
+                    fill: col,
+                    outline: col,
+                    shadow: 0,
+                },
+            );
+        }
+    };
+    pill(ui, pr, tint(0.55));
+    pill(
+        ui,
+        R::new(pr.x, pr.y, ((pr.w as f32 * frac) as i32).max(6), pr.h),
+        c,
+    );
+    if w.date {
+        let d = date_line();
+        let dw = ui.w(PX, &d) + 20;
+        let cr = R::new(cx - dw / 2, boxr.bottom() + GAP, dw, chip_h);
+        pill(ui, cr, tint(0.45));
+        ui.text_center(PX, cr, &d, t.text);
+    }
+}
+
+/// пиксельный аналог: метки часов клетками по кругу, стрелки — линии из клеток
+fn analog(ui: &mut Ui, w: &Widget, tm: &crate::clock::Tm, inner: R, c: C) {
+    let t = ui.t;
+    let d = inner.w.min(inner.h);
+    let (cx, cy) = (inner.x + inner.w / 2, inner.y + inner.h / 2);
+    let rad = d as f32 / 2.0 - 4.0;
+    let cell = (d / 40).clamp(2, 8);
+    let dot = |ui: &mut Ui, x: f32, y: f32, sz: i32, col: C| {
+        // по сетке клетки — ровные пиксельные ступеньки, а не мыло
+        let gx = (x as i32 - cx).div_euclid(cell) * cell + cx;
+        let gy = (y as i32 - cy).div_euclid(cell) * cell + cy;
+        ui.cv.fill(R::new(gx - sz / 2, gy - sz / 2, sz, sz), col);
+    };
+    // метки: 12 часов, четверти крупнее и акцентом
+    for h in 0..12 {
+        let a = (h as f32 * 30.0 - 90.0).to_radians();
+        let big = h % 3 == 0;
+        let r = rad - cell as f32;
+        dot(
+            ui,
+            cx as f32 + r * a.cos(),
+            cy as f32 + r * a.sin(),
+            if big { cell * 2 } else { cell },
+            if big { c } else { t.text_dim },
+        );
+    }
+    if w.date {
+        let sd = format!("{}", tm.day);
+        let i = ink(ui.f, PX, &sd);
+        ui.text(
+            PX,
+            cx + (rad * 0.45) as i32 - i.3 / 2 - i.2,
+            cy - i.1 / 2 - i.0,
+            &sd,
+            t.text_faint,
+        );
+    }
+    let hand = |ui: &mut Ui, deg: f32, len: f32, sz: i32, col: C| {
+        let a = (deg - 90.0).to_radians();
+        let n = (len / cell as f32).ceil() as i32;
+        for k in 0..=n {
+            let r = k as f32 * cell as f32;
+            dot(ui, cx as f32 + r * a.cos(), cy as f32 + r * a.sin(), sz, col);
+        }
+    };
+    let m = tm.min as f32 + tm.sec as f32 / 60.0;
+    let h = (tm.hour % 12) as f32 + m / 60.0;
+    hand(ui, h * 30.0, rad * 0.5, cell * 2, t.text);
+    hand(ui, m * 6.0, rad * 0.75, cell, t.text);
+    if w.seconds {
+        hand(ui, tm.sec as f32 * 6.0, rad * 0.85, (cell / 2).max(2), c);
+    }
+    ui.cv.fill(R::new(cx - cell, cy - cell, cell * 2, cell * 2), c);
+}
+
 /// виджет всплывает при появлении на столько px (render.rs): подложка — ниже этого поля
 pub const RISE: i32 = 16;
 
+/// меньше этого виджет не сжимается за угол: его маленький размер, у часов — свой минимум
+pub fn min_size(kind: &str) -> (i32, i32) {
+    match kind {
+        "clock" => CLOCK_MIN,
+        "graph" | "net" | "script" | "plugin" => (160, 72),
+        "media" => (240, 96),
+        "cal" => (200, 190),
+        "timer" | "notes" => (160, 100),
+        _ => (120, 72),
+    }
+}
+
+/// раньше y виджета был верхом поверхности (рамка — на RISE ниже), а растянутая высота включала
+/// RISE: перевести в видимую рамку один раз, чтобы виджеты не прыгнули на RISE вверх
+pub fn migrate(s: &mut crate::config::Settings) {
+    if s.widgets_v >= 1 {
+        return;
+    }
+    for w in s.widgets.iter_mut().filter(|w| w.kind != "wallclock") {
+        if !(w.x == -1 && w.y == -1) {
+            w.y += RISE;
+        }
+        if w.w > 0 && w.h > 0 {
+            w.h = (w.h - RISE).max(min_size(&w.kind).1);
+        }
+    }
+    s.widgets_v = 1;
+}
+
+/// видимый прямоугольник виджета на экране (без верхнего поля RISE и тени 4 px)
+pub fn visible_rect(s: &crate::app::Surf) -> R {
+    match s.kind {
+        SKind::WallClock => R::new(s.margin.0, s.margin.1, s.w, s.h),
+        _ => R::new(
+            s.margin.0,
+            s.margin.1 + RISE,
+            (s.w - 4).max(16),
+            (s.h - RISE - 4).max(16),
+        ),
+    }
+}
+
+/// размер поверхности виджета (с запасом 4 px под тень и RISE сверху для анимации появления)
 pub fn size_of(w: &Widget, f: &mut crate::font::Fonts) -> (i32, i32) {
     if w.kind == "wallclock" {
         return crate::wallclock::frame_size(w, f);
     }
-    if w.kind == "clock" {
-        let (a, b) = clock_size(w, f);
-        return (a + 4, b + 4);
-    }
-    if w.kind == "media" && w.size == "sq" {
-        return (280 + 4, 280 + 4);
-    }
-    if w.kind == "vinyl" {
-        let (a, b) = crate::vinyl::size(w);
-        return (a + 4, b + 4);
-    }
-    if w.kind == "timer" {
-        let (a, b) = crate::timer::size(&w.size);
-        return (a + 4, b + 4);
-    }
-    if w.kind == "notes" {
-        let (a, b) = crate::notes::size(&w.size);
-        return (a + 4, b + 4);
-    }
-    let k = match w.size.as_str() {
-        "s" => 0,
-        "l" => 2,
-        _ => 1,
+    let (vw, vh) = if w.w > 0 && w.h > 0 {
+        // растянутый за угол — свой размер, у любого вида
+        let (a, b) = if w.kind == "media" && media_look(w) != "eq" {
+            (240, 96)
+        } else {
+            min_size(&w.kind)
+        };
+        (w.w.max(a), w.h.max(b))
+    } else if w.kind == "clock" {
+        clock_size(w, f)
+    } else if w.kind == "media" && w.size == "sq" {
+        (280, 280)
+    } else if w.kind == "media" && media_look(w) == "card" {
+        crate::vinyl::card_size(&w.size)
+    } else if w.kind == "timer" {
+        crate::timer::size(&w.size)
+    } else if w.kind == "notes" {
+        crate::notes::size(&w.size)
+    } else {
+        let k = match w.size.as_str() {
+            "s" => 0,
+            "l" => 2,
+            _ => 1,
+        };
+        let (a, b, c) = match w.kind.as_str() {
+            "graph" | "net" => ((220, 96), (300, 124), (440, 180)),
+            "media" => ((320, 112), (400, 136), (500, 170)),
+            "cal" => ((236, 220), (280, 252), (350, 316)),
+            "script" | "plugin" => ((220, 96), (300, 130), (400, 170)),
+            _ => ((200, 100), (300, 140), (400, 200)),
+        };
+        [a, b, c][k]
     };
-    let (a, b, c) = match w.kind.as_str() {
-        "graph" | "net" => ((220, 96), (300, 124), (440, 180)),
-        "media" => ((320, 112), (400, 136), (500, 170)),
-        "cal" => ((236, 220), (280, 252), (350, 316)),
-        "script" | "plugin" => ((220, 96), (300, 130), (400, 170)),
-        _ => ((200, 100), (300, 140), (400, 200)),
-    };
-    let (w, h) = [a, b, c][k];
-    (w + 4, h + 4)
+    (vw + 4, vh + 4 + RISE)
 }
 
 pub fn set_opt(w: &mut Widget, key: &str, val: &str) {
@@ -579,7 +821,51 @@ pub fn set_opt(w: &mut Widget, key: &str, val: &str) {
         }
         "color" => w.color = val.into(),
         "frame" => w.frame = !w.frame,
+        // вид часов: циферблат остаётся, если он того же вида, иначе — первый из вида
+        "clock_type" => {
+            let analog = crate::wpanel::is_analog(clock_style(w));
+            if (val == "analog") != analog {
+                w.style = if val == "analog" {
+                    crate::wpanel::ANALOG[0]
+                } else {
+                    crate::wpanel::DIGITAL[0]
+                }
+                .into();
+            }
+        }
+        // «сбросить»: вид по умолчанию, место и стиль циферблата остаются
+        "reset" => {
+            let d = Widget::new(w.id, &w.kind);
+            w.size = d.size;
+            w.color = d.color;
+            w.contrast = d.contrast;
+            w.frame = d.frame;
+            w.label = d.label;
+            w.seconds = d.seconds;
+            w.date = d.date;
+            w.anim = d.anim;
+            w.w = 0;
+            w.h = 0;
+            w.plate_shape.clear();
+            w.plate_tone.clear();
+            w.plate_shadow.clear();
+        }
+        "plate_shape" => w.plate_shape = val.into(),
+        "plate_tone" => w.plate_tone = val.into(),
+        "plate_shadow" => w.plate_shadow = val.into(),
+        // стиль музыки: размер «квадратный» есть только у обычного
+        "look" => {
+            w.look = val.into();
+            if val != "eq" && w.size == "sq" {
+                w.size = "m".into();
+            }
+            w.w = 0;
+            w.h = 0;
+        }
+        "progress" => w.progress = val.into(),
+        "disc" => w.disc = val.into(),
         "label" => w.label = !w.label,
+        "pixel_art" => w.pixel_art = !w.pixel_art,
         "seconds" => w.seconds = !w.seconds,
         "date" => w.date = !w.date,
         "on" => w.on = !w.on,
@@ -614,9 +900,9 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
         "clock" | "wallclock" => {
             items.push(MItem::head("вид"));
             let cur = clock_style(w);
-            let (a, b) = CLOCK_STYLES.split_at(3);
-            items.push(MItem::chips("", ch("style", a, cur)));
-            items.push(MItem::chips("", ch("style", b, cur)));
+            for row in CLOCK_STYLES.chunks(3) {
+                items.push(MItem::chips("", ch("style", row, cur)));
+            }
         }
         "graph" => {
             items.push(MItem::head("данные"));
@@ -632,7 +918,19 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
         }
         "media" => {
             items.push(MItem::head("вид"));
-            items.push(MItem::chips("эквалайзер", ch("style", STYLES, &w.style)));
+            items.push(MItem::chips("стиль", ch("look", MEDIA_LOOKS, media_look(w))));
+            match media_look(w) {
+                "eq" => items.push(MItem::chips("эквалайзер", ch("style", STYLES, &w.style))),
+                "card" => {
+                    items.push(MItem::chips("слева", ch("disc", DISCS, or(&w.disc, "cover"))));
+                    items.push(tog("пиксельная обложка", "pixel_art", w.pixel_art));
+                    items.push(MItem::chips(
+                        "прогресс",
+                        ch("progress", PROGRESS, or(&w.progress, "snake")),
+                    ));
+                }
+                _ => {}
+            }
         }
         _ => {}
     }
@@ -653,7 +951,7 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
                 show.push(tog("погода", "weather", w.weather));
             }
         }
-        "graph" | "net" | "media" | "vinyl" => show.push(tog("подпись", "label", w.label)),
+        "graph" | "net" | "media" => show.push(tog("подпись", "label", w.label)),
         _ => {}
     }
     if !show.is_empty() {
@@ -684,11 +982,25 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
     items.push(MItem::head("оформление"));
     items.push(MItem::chips(
         "размер",
-        ch("size", sizes_of(&w.kind), &w.size),
+        ch("size", sizes_of(w), &w.size),
     ));
-    items.push(MItem::chips("цвет", ch("color", COLORS, &w.color)));
+    items.push(MItem::chips("цвет", ch("color", &COLORS[..5], &w.color)));
     if w.kind != "wallclock" {
         items.push(tog("подложка", "frame", w.frame));
+        if w.frame {
+            items.push(MItem::chips(
+                "углы",
+                ch("plate_shape", PLATE_SHAPES, or(&w.plate_shape, "square")),
+            ));
+            items.push(MItem::chips(
+                "тон",
+                ch("plate_tone", PLATE_TONES, or(&w.plate_tone, "glass")),
+            ));
+            items.push(MItem::chips(
+                "тень",
+                ch("plate_shadow", PLATE_SHADOWS, or(&w.plate_shadow, "hard")),
+            ));
+        }
     }
     items.push(MItem::sep());
     items.push(MItem::new(
@@ -705,13 +1017,6 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
     items
 }
 
-/// следующий размер виджета (колесо над ним в режиме расстановки)
-pub fn next_size(w: &Widget, d: i32) -> String {
-    let list = sizes_of(&w.kind);
-    let i = list.iter().position(|x| x.0 == w.size).unwrap_or(1) as i32;
-    let j = (i - d).clamp(0, list.len() as i32 - 1) as usize;
-    list[j].0.to_string()
-}
 
 // ── графики ─────────────────────────────────────────────────────────────────
 /// график по точкам 0..1 (старые слева). phase 0..1 — доля секунды до следующей точки.
@@ -897,17 +1202,86 @@ pub fn viz(ui: &mut Ui, r: R, bands: &[f32], style: &str, c: C, idle: bool) {
     }
 }
 
-fn panel(ui: &mut Ui, w: &Widget, r: R) {
-    let t = ui.t;
-    if w.frame {
-        ui.cv
-            .pxbox(r, &BoxStyle::new(t.glass_bg(), t.border).shadow(4));
+/// углы, тон и тень подложки — меню виджета → оформление
+pub const PLATE_SHAPES: &[(&str, &str)] = &[
+    ("square", "прямые"),
+    ("step", "ступенька"),
+    ("round", "круглые"),
+];
+pub const PLATE_TONES: &[(&str, &str)] = &[
+    ("glass", "стекло"),
+    ("surface", "плотный"),
+    ("accent", "акцент"),
+    ("clear", "рамка"),
+];
+pub const PLATE_SHADOWS: &[(&str, &str)] = &[
+    ("hard", "жёсткая"),
+    ("soft", "мягкая"),
+    ("none", "без тени"),
+];
+
+fn or<'a>(v: &'a str, d: &'a str) -> &'a str {
+    if v.is_empty() {
+        d
+    } else {
+        v
     }
 }
 
-/// средняя яркость обоев (0..1) под прямоугольником r монитора ow×oh. Картинка обоев ложится на
-/// монитор «как обложка» (wall::cover) — тем же пересчётом; берётся сетка ~48×24 точек
-pub fn wall_luma(img: &crate::gfx::Img, ow: i32, oh: i32, r: R) -> Option<f32> {
+/// углы подложки: радиус в клетках и сторона клетки
+pub fn plate_corner(w: &Widget) -> (i32, i32) {
+    match or(&w.plate_shape, "square") {
+        "step" => (3, 2),
+        "round" => (8, 1),
+        _ => (0, 1),
+    }
+}
+
+fn panel(ui: &mut Ui, w: &Widget, r: R) {
+    let t = ui.t;
+    if !w.frame {
+        return;
+    }
+    let tone = or(&w.plate_tone, "glass");
+    let shadow = or(&w.plate_shadow, "hard");
+    let (fill, line) = match tone {
+        "surface" => (t.surface, t.border),
+        "accent" => (C(crate::gfx::over(t.surface.premul(), t.red.alpha(0.28).premul())), t.red),
+        "clear" => (C(0), t.border),
+        _ => (t.glass_bg(), t.border),
+    };
+    let rb = |rad: i32, cell: i32, fill: C, line: C, sh: i32| RoundBox {
+        cell,
+        rad,
+        corners: [true; 4],
+        fill,
+        outline: line,
+        shadow: sh,
+    };
+    let (rad, cell) = plate_corner(w);
+    // мягкая: несколько полупрозрачных слоёв со сдвигом вместо одной резкой плашки
+    if shadow == "soft" {
+        for (d, a) in [(6, 0.08), (4, 0.12), (2, 0.18)] {
+            let s = R::new(r.x + d, r.y + d, r.w, r.h);
+            let c = C(0xff000000).alpha(a);
+            if rad > 0 {
+                ui.cv.round_box(s, &rb(rad, cell, c, c, 0));
+            } else {
+                ui.cv.fill(s, c);
+            }
+        }
+    }
+    let hard = if shadow == "hard" { 4 } else { 0 };
+    if rad > 0 {
+        ui.cv.round_box(r, &rb(rad, cell, fill, line, hard));
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(fill, line).shadow(hard));
+    }
+}
+
+/// замер обоев под прямоугольником `r` монитора `ow×oh`: средняя яркость (0..1) и
+/// доминантный тон `(h, s)` для режима цвета «из обоев»
+fn wall_sample(img: &crate::gfx::Img, ow: i32, oh: i32, r: R) -> Option<(f32, Option<(f32, f32)>)> {
     if img.w <= 0 || img.h <= 0 || r.w <= 0 || r.h <= 0 {
         return None;
     }
@@ -918,17 +1292,64 @@ pub fn wall_luma(img: &crate::gfx::Img, ow: i32, oh: i32, r: R) -> Option<f32> {
     );
     let (sx, sy) = ((r.w / 48).max(1), (r.h / 24).max(1));
     let (mut sum, mut n) = (0.0f32, 0u32);
+    let mut bins = [(0f32, [0f32; 3]); 24];
     for y in (r.y..r.bottom()).step_by(sy as usize) {
         for x in (r.x..r.right()).step_by(sx as usize) {
             let ix = (((x as f32 - offx) / k) as i32).clamp(0, img.w - 1);
             let iy = (((y as f32 - offy) / k) as i32).clamp(0, img.h - 1);
             let p = img.px[(iy * img.w + ix) as usize];
-            let (rr, g, b) = ((p >> 16) & 255, (p >> 8) & 255, p & 255);
-            sum += (0.299 * rr as f32 + 0.587 * g as f32 + 0.114 * b as f32) / 255.0;
+            let (rf, gf, bf) = (
+                ((p >> 16) & 255) as f32 / 255.0,
+                ((p >> 8) & 255) as f32 / 255.0,
+                (p & 255) as f32 / 255.0,
+            );
+            sum += 0.299 * rf + 0.587 * gf + 0.114 * bf;
             n += 1;
+            let (mx, mn) = (rf.max(gf).max(bf), rf.min(gf).min(bf));
+            let s = if mx > 0.0 { (mx - mn) / mx } else { 0.0 };
+            if mx >= 0.08 && s >= 0.14 {
+                let h = crate::wall::hue(rf, gf, bf, mx, mn);
+                let wt = s * s * mx;
+                let bin = &mut bins[((h / 15.0) as usize).min(23)];
+                bin.0 += wt;
+                bin.1[0] += rf * wt;
+                bin.1[1] += gf * wt;
+                bin.1[2] += bf * wt;
+            }
         }
     }
-    (n > 0).then(|| sum / n as f32)
+    if n == 0 {
+        return None;
+    }
+    let best = (0..24)
+        .map(|i| (i, bins[(i + 23) % 24].0 * 0.5 + bins[i].0 + bins[(i + 1) % 24].0 * 0.5))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .filter(|&(i, wt)| wt > 0.0 && bins[i].0 > 0.0)
+        .map(|(i, _)| {
+            let b = bins[i];
+            let [rf, gf, bf] = b.1.map(|v| v / b.0);
+            let (mx, mn) = (rf.max(gf).max(bf), rf.min(gf).min(bf));
+            (crate::wall::hue(rf, gf, bf, mx, mn), (mx - mn) / mx.max(1e-3))
+        });
+    Some((sum / n as f32, best))
+}
+
+/// применяет к `ui` тему и тень текста по яркости обоев под виджетом (если включён авто-контраст)
+pub fn apply_contrast(ui: &mut Ui, st: &State, w: &Widget) -> Option<Theme> {
+    let auto = !w.frame && w.contrast.unwrap_or(st.set.widget_contrast);
+    let light = st.widget_bg.get(&w.id).copied().filter(|_| auto)?;
+    let saved = ui.t;
+    let s = &st.set;
+    if light != saved.light {
+        ui.t = Theme::new(s.accent_rgb(), s.tint, s.glass_v(), s.lift, s.inner, light)
+            .with_accent2(s.accent2_rgb());
+    }
+    ui.cv.text_shade = Some(if light {
+        C(0xffffffff).alpha(0.55)
+    } else {
+        C(0xff000000).alpha(0.6)
+    });
+    Some(saved)
 }
 
 /// виджет прямо на обоях: тема под их яркость (светлая — тёмный текст) и тень у букв в
@@ -937,35 +1358,19 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) {
     let Some(w) = st.set.widgets.iter().find(|x| x.id == id) else {
         return;
     };
-    let (saved, bright) = (
-        ui.t,
-        st.widget_bg
-            .get(&id)
-            .copied()
-            .filter(|_| !w.frame && st.set.widget_contrast),
-    );
-    if let Some(light) = bright {
-        let s = &st.set;
-        if light != saved.light {
-            ui.t = Theme::new(s.accent_rgb(), s.tint, s.glass_v(), s.lift, s.inner, light)
-                .with_accent2(s.accent2_rgb());
-        }
-        ui.cv.text_shade = Some(if light {
-            C(0xffffffff).alpha(0.55)
-        } else {
-            C(0xff000000).alpha(0.6)
-        });
-    }
+    let saved = apply_contrast(ui, st, w);
     draw_widget(ui, st, w, sw, sh);
-    ui.t = saved;
-    ui.cv.text_shade = None;
+    if let Some(s) = saved {
+        ui.t = s;
+        ui.cv.text_shade = None;
+    }
 }
 
 fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
     let id = w.id;
     let t = ui.t;
     let r = R::new(0, 0, sw - 4, sh - 4);
-    let c = color(&t, &w.color);
+    let c = widget_color(&t, st, w);
     let phase = st.sys_phase();
     match w.kind.as_str() {
         "clock" => {
@@ -1023,9 +1428,6 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
                 c,
                 None,
             );
-            if w.anim != "none" {
-                ui.anim = false;
-            }
         }
         "net" => {
             panel(ui, w, r);
@@ -1059,6 +1461,10 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
                 Some((&tx, t.text_dim)),
             );
         }
+        "media" if media_look(w) == "card" => {
+            panel(ui, w, r);
+            crate::vinyl::card(ui, st, w, r, c);
+        }
         "media" => {
             panel(ui, w, r);
             if w.size == "sq" {
@@ -1078,10 +1484,6 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         "plugin" => {
             panel(ui, w, r);
             crate::plugins::widget(ui, st, &w.source, r, c, w.frame);
-        }
-        "vinyl" => {
-            panel(ui, w, r);
-            crate::vinyl::draw(ui, st, w, r, c);
         }
         "cal" => {
             panel(ui, w, r);
@@ -1121,38 +1523,24 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         _ => {}
     }
 
-    // режим расстановки: рамка, весь виджет — ручка; ПКМ — настройки
+    // режим расстановки: рамка, весь виджет — ручка; выбранный — с ручками по углам; ПКМ —
+    // настройки
     if st.editing {
-        ui.cv.fill(r, t.red.fade(0.08));
-        ui.cv.outline(r, t.red, 2);
-        let tag = R::new(r.x + 2, r.y + 2, 120, 22);
-        ui.cv.fill(tag, t.red);
-        ui.text_in(
-            PX,
-            R::new(tag.x + 6, tag.y, tag.w, tag.h),
-            name_of(KINDS, &w.kind),
-            t.on_accent,
-        );
-        ui.zone(r, Act::WDrag(id), Cur::Grab);
-        ui.button(
-            R::new(r.right() - 28, r.y + 4, 24, 22),
-            "",
-            "gear",
-            Tone::Primary,
-            false,
-            true,
-            Act::WMenu(id),
-        );
-        // часы тянутся за уголок: три ступеньки пикселей
-        if w.kind == "clock" {
-            let g = R::new(r.right() - 22, r.bottom() - 22, 20, 20);
-            for i in 0..3 {
-                let k = 4 + i * 6;
-                ui.cv
-                    .fill(R::new(g.right() - k, g.bottom() - 4 - i * 6, k, 4), t.red);
-            }
-            ui.zone(g, Act::WResize(id), Cur::Resize);
+        // спрятанный: на столе его нет, в редакторе — затемнён и перечёркнутый глаз
+        if !w.on {
+            ui.cv.fill(r, t.bg.alpha(0.72));
+            ui.cv.icon("eye", r.x + r.w / 2 - 7, r.y + r.h / 2 - 7, 2, t.text_dim);
+            ui.cv.fill(R::new(r.x + r.w / 2 - 9, r.y + r.h / 2 - 1, 18, 2), t.text_dim);
         }
+        let sel = st.sel_widget == id;
+        if sel {
+            ui.cv.fill(r, t.red.fade(0.10));
+            ui.cv.outline(r, t.red, 2);
+        } else {
+            ui.cv.fill(r, t.red.fade(0.04));
+            ui.cv.ants(r, t.red.fade(0.7), 4, 0);
+        }
+        ui.zone(r, Act::WDrag(id), Cur::Grab);
     }
 }
 
@@ -1251,9 +1639,6 @@ pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool,
             c,
             false,
         );
-        if m.playing() {
-            ui.anim = false;
-        }
     }
     let vy = r.y + side + 6;
     if style != "off" && r.bottom() - vy >= 8 {
@@ -1341,9 +1726,6 @@ fn media_square(ui: &mut Ui, st: &State, r: R, style: &str, c: C) {
     y += 28;
     if m.length > 0.0 {
         seek_bar(ui, st, R::new(r.x, y, r.w, 16), c, false);
-        if m.playing() {
-            ui.anim = false;
-        }
     }
     y += 20;
     if style != "off" && r.bottom() - y >= 8 {
@@ -1623,9 +2005,12 @@ pub fn snap(
 
 /// сетка расстановки поверх обоев: вуаль для контраста, линии через GRID точками от креста посередине
 /// (горит, когда к нему прилип виджет)
+/// сетка расстановки; sel — рамка выбранного виджета на экране: его ручки рисуются здесь,
+/// снаружи углов, — сетка неподвижна, и растягивание за любой угол не дёргается. Возвращает
+/// места ручек — только они принимают мышь, остальное насквозь к столу
 pub fn draw_grid(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
-    ui.cv.fill(R::new(0, 0, w, h), t.bg.alpha(0.3));
+    ui.cv.fill(R::new(0, 0, w, h), t.bg.alpha(0.45));
     let dot = t.text.fade(0.22);
     // клетки расходятся от креста: первая линия — середина минус целые клетки
     for x in ((w / 2) % GRID..w).step_by(GRID as usize) {
@@ -1656,29 +2041,116 @@ pub fn draw_grid(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
 }
 
-pub fn draw_editbar(ui: &mut Ui, _st: &State, w: i32, _h: i32) {
+/// рамка выбранного виджета и ручки её углов (EditHandles, верхний слой); ввод — только ручки
+pub fn draw_handles(ui: &mut Ui, st: &State, sel: Option<R>) -> Vec<R> {
     let t = ui.t;
-    let r = R::new(0, 0, w - 4, 40);
+    let mut input = vec![];
+    if let Some(r) = sel {
+        // рамка на 6 px снаружи виджета и квадратные ручки на её углах
+        let f = R::new(r.x - 6, r.y - 6, r.w + 12, r.h + 12);
+        ui.cv.outline(f, t.red.fade(0.6), 1);
+        let hs = 14;
+        for (c, (hx, hy)) in [
+            (f.x - hs / 2, f.y - hs / 2),
+            (f.right() - hs / 2, f.y - hs / 2),
+            (f.x - hs / 2, f.bottom() - hs / 2),
+            (f.right() - hs / 2, f.bottom() - hs / 2),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let hr = R::new(hx, hy, hs, hs);
+            ui.cv.fill(hr, t.red);
+            ui.cv.fill(hr.inset(3), t.text_hi);
+            ui.zone(hr, Act::WResize(st.sel_widget, c as u8), Cur::Resize);
+            input.push(hr);
+        }
+    }
+    input
+}
+
+/// значок вида виджета (каталог, миниатюры)
+pub fn kind_icon(kind: &str) -> &'static str {
+    match kind {
+        "clock" | "wallclock" => "clock",
+        "graph" => "chart",
+        "net" => "net",
+        "media" => "music",
+        "vinyl" => "vinyl",
+        "plugin" => "grid",
+        "cal" => "cal",
+        "timer" => "timer",
+        "notes" => "pen",
+        _ => "grid",
+    }
+}
+
+/// ширина панели редактора (поверхность — на 4 px шире под тень)
+pub const EDITBAR_W: i32 = 556;
+
+pub fn draw_editbar(ui: &mut Ui, st: &State, w: i32, _h: i32) {
+    let t = ui.t;
+    let r = R::new(0, 0, w - 4, 44);
     ui.cv
-        .pxbox(r, &BoxStyle::new(t.glass_panel(), t.red).shadow(4));
+        .pxbox(r, &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
     ui.zone(r, Act::Block, Cur::Default);
-    ui.cv.icon("grid", 12, 13, 2, t.red);
+    // заголовок — ручка: за него панель тащится по экрану
+    let grip = R::new(4, 6, 94, 32);
+    let gh = ui.hover(grip);
+    ui.cv.fill(grip, if gh { t.surface_hi } else { t.surface });
+    ui.cv.icon("menu", 10, 16, 2, if gh { t.text_hi } else { t.text_dim });
+    ui.text_in(PX, R::new(30, 6, 66, 32), "виджеты", t.text_hi);
+    ui.zone(grip, Act::EditBarDrag, Cur::Grab);
+    // вид для «+»: список по щелчку
+    let pick = R::new(104, 9, 150, 26);
+    let ph = ui.hover(pick);
+    ui.cv.pxbox(
+        pick,
+        &BoxStyle::new(if ph { t.surface_hi } else { t.code_bg }, if ph { t.text_dim } else { t.border }),
+    );
+    ui.cv.icon(kind_icon(st.add_kind), pick.x + 8, pick.y + 6, 2, t.red);
     ui.text_in(
         PX,
-        R::new(34, 0, 300, 40),
-        "расстановка: тащи, шестерёнка — меню",
+        R::new(pick.x + 28, pick.y, pick.w - 50, pick.h),
+        name_of(KINDS, st.add_kind),
         t.text,
     );
-    let mut x = r.right() - 6;
-    for (label, icon, act, tone) in [
-        ("готово", "check", Act::EditDone, Tone::Primary),
-        ("виджеты", "gear", Act::SEdit, Tone::Plain),
+    ui.cv.icon("down", pick.right() - 20, pick.y + 6, 2, t.text_dim);
+    ui.zone(pick, Act::EditAdd, Cur::Pointer);
+    let mut x = pick.right() + 4;
+    ui.button(
+        R::new(x, 9, 28, 26),
+        "",
+        "plus",
+        Tone::Primary,
+        false,
+        true,
+        Act::SWidgetAdd(st.add_kind),
+    );
+    x += 28 + 8;
+    ui.cv.fill(R::new(x, 12, 1, 20), t.border);
+    x += 8;
+    let sel = st
+        .set
+        .widgets
+        .iter()
+        .find(|v| v.id == st.sel_widget)
+        .map(|v| (v.id, v.on));
+    // действия над выбранным; без выбора — бледные и глухие
+    let (id, on) = sel.unwrap_or((0, true));
+    for (icon, act, tone, active) in [
+        ("copy", Act::WSet(id, "dup", ""), Tone::Plain, false),
+        ("gear", Act::WMenu(id), Tone::Plain, false),
+        ("eye", Act::WSet(id, "on", ""), Tone::Plain, !on),
+        ("trash", Act::WDel(id), Tone::Danger, false),
     ] {
-        let bw = ui.w(PX, label) + 34;
-        x -= bw;
-        ui.button(R::new(x, 8, bw, 24), label, icon, tone, false, true, act);
-        x -= 6;
+        ui.button(R::new(x, 9, 28, 26), "", icon, tone, active, sel.is_some(), act);
+        x += 32;
     }
+    let _ = x;
+    let done = R::new(r.right() - 92, 9, 84, 26);
+    ui.cv.fill(R::new(done.x - 9, 12, 1, 20), t.border);
+    ui.button(done, "готово", "check", Tone::Primary, false, true, Act::EditDone);
 }
 
 impl State {
@@ -1691,6 +2163,34 @@ impl State {
     }
 }
 
+/// новый прямоугольник `(nx, ny, nw, nh)` при растягивании `(fx, fy, fw, fh)` за угол `corner`
+pub fn resize_rect(
+    fx: i32,
+    fy: i32,
+    fw: i32,
+    fh: i32,
+    minw: i32,
+    minh: i32,
+    ow: i32,
+    oh: i32,
+    corner: u8,
+    dx: f64,
+    dy: f64,
+) -> (i32, i32, i32, i32) {
+    let left = corner == 0 || corner == 2;
+    let top = corner == 0 || corner == 1;
+    let (dx, dy) = (dx.round() as i32, dy.round() as i32);
+    let nw = if left { fw - dx } else { fw + dx };
+    let nh = if top { fh - dy } else { fh + dy };
+    let max_w = if left { fx + fw } else { ow - fx };
+    let max_h = if top { fy + fh } else { oh - fy };
+    let nw = ((nw + 4) / 8 * 8).clamp(minw, max_w.max(minw));
+    let nh = ((nh + 4) / 8 * 8).clamp(minh, max_h.max(minh));
+    let nx = if left { (fx + fw - nw).max(0) } else { fx };
+    let ny = if top { (fy + fh - nh).max(0) } else { fy };
+    (nx, ny, nw, nh)
+}
+
 impl App {
     /// какие виджеты без подложки стоят на светлых обоях: замер по готовой картинке обоев под
     /// каждым (после новых обоев, перестановки, смены настроек). Порог с запасом в обе стороны,
@@ -1698,59 +2198,133 @@ impl App {
     pub fn widget_contrast(&mut self) {
         let out = self.focus_out();
         let (ow, oh) = self.output_size(&out);
-        let mut res = std::collections::HashMap::new();
-        for s in self.surfs.values() {
-            let SKind::Widget(id) = s.kind else { continue };
-            let r = R::new(s.margin.0, s.margin.1, s.w, s.h);
-            let luma = match &self.st.wall {
-                Some(img) => wall_luma(img, ow, oh, r),
-                None => Some(if self.st.t.light { 0.9 } else { 0.1 }),
+        let wc_id = crate::wallclock::widget(&self.st).map(|w| w.id);
+        let fallback_rgb = self.st.wall_cands.first().copied();
+        let mut res_bg = std::collections::HashMap::new();
+        let mut res_tint = std::collections::HashMap::new();
+        for s in self.surfs.values().filter(|s| !s.closing) {
+            let id = match s.kind {
+                SKind::Widget(id) => id,
+                SKind::WallClock => match wc_id {
+                    Some(id) => id,
+                    None => continue,
+                },
+                _ => continue,
             };
-            let Some(l) = luma else { continue };
+            let r = visible_rect(s);
+            let sample = match &self.st.wall {
+                Some(img) => wall_sample(img, ow, oh, r),
+                None => Some((if self.st.t.light { 0.9 } else { 0.1 }, None)),
+            };
+            let Some((l, hue_sat)) = sample else { continue };
             let was = self.st.widget_bg.get(&id).copied();
             let light = match was {
                 Some(true) => l > 0.45,
                 Some(false) => l > 0.58,
                 None => l > 0.52,
             };
-            res.insert(id, light);
+            res_bg.insert(id, light);
+            let tint = match hue_sat {
+                Some((h, sat)) => {
+                    let v = if light { 0.45 } else { 0.88 };
+                    C(0xff00_0000 | crate::wall::hsv(h, sat.clamp(0.55, 0.90), v))
+                }
+                None => match fallback_rgb {
+                    Some(rgb) => {
+                        let base = C(0xff00_0000 | rgb);
+                        if light {
+                            base.lerp(C::hex(0x0b0909), 0.35)
+                        } else {
+                            base
+                        }
+                    }
+                    None => {
+                        if light {
+                            C::hex(0x3a3a42)
+                        } else {
+                            C::hex(0xd0d4dc)
+                        }
+                    }
+                },
+            };
+            res_tint.insert(id, tint);
         }
-        if res != self.st.widget_bg {
-            self.st.widget_bg = res;
-            self.dirty_where(|k| matches!(k, SKind::Widget(_)));
+        if res_bg != self.st.widget_bg || res_tint != self.st.widget_tint {
+            self.st.widget_bg = res_bg;
+            self.st.widget_tint = res_tint;
+            self.dirty_where(|k| matches!(k, SKind::Widget(_) | SKind::WallClock));
+            if self.st.menu.as_ref().is_some_and(|m| m.widget.is_some()) {
+                self.dirty(&SKind::Menu);
+            }
         }
     }
 
-    /// поверхности виджетов — по списку из настроек
-    /// растянуть часы за уголок: ступенями по 8 px, от размера в начале перетаскивания
-    pub fn widget_resize(&mut self, id: u32, dx: f64, dy: f64) {
-        let Some((sw, sh, mx, my, out)) = self
+    /// растянуть виджет за угол corner (0 — левый верх, 1 — правый верх, 2 — левый низ,
+    /// 3 — правый низ): противоположный угол стоит на месте; шаг 8 px, не меньше min_size
+    pub fn widget_resize(&mut self, id: u32, corner: u8, dx: f64, dy: f64) {
+        let Some((sid, sw, sh, mx, my, out)) = self
             .surfs
-            .values()
-            .find(|s| s.kind == SKind::Widget(id))
-            .map(|s| (s.w - 4, s.h - 4, s.margin.0, s.margin.1, s.output.clone()))
+            .iter()
+            .find(|(_, s)| s.kind == SKind::Widget(id) && !s.closing)
+            .map(|(k, s)| {
+                let r = visible_rect(s);
+                (*k, r.w, r.h, r.x, r.y, s.output.clone())
+            })
         else {
             return;
         };
-        let from = *self.st.wclock.resize_from.get_or_insert((sw, sh));
+        let Some(kind) = self.st.set.widgets.iter().find(|w| w.id == id).map(|w| w.kind.clone())
+        else {
+            return;
+        };
+        let (fx, fy, fw, fh) = *self.st.wresize_from.get_or_insert((mx, my, sw, sh));
         let (ow, oh) = self.output_size(&out);
-        let nw = ((from.0 as f64 + dx).round() as i32)
-            .clamp(CLOCK_MIN.0, (ow - mx).max(CLOCK_MIN.0))
-            / 8
-            * 8;
-        let nh = ((from.1 as f64 + dy).round() as i32)
-            .clamp(CLOCK_MIN.1, (oh - my).max(CLOCK_MIN.1))
-            / 8
-            * 8;
+        let (minw, minh) = min_size(&kind);
+        let left = corner == 0 || corner == 2;
+        let top = corner == 0 || corner == 1;
+        let (nx, ny, nw, nh) = resize_rect(fx, fy, fw, fh, minw, minh, ow, oh, corner, dx, dy);
         let Some(w) = self.st.set.widget_mut(id) else {
             return;
         };
-        if (w.w, w.h) == (nw, nh) {
+        if (w.w, w.h, w.x, w.y) == (nw, nh, nx, ny) {
             return;
         }
         w.w = nw;
         w.h = nh;
+        w.x = nx;
+        w.y = ny;
+        // если размер поверхности меняется (или идёт прошлый configure), сдвиг откладываем
+        // до draw() после configure — чтобы новый буфер и новый margin ушли в одном commit
+        let (tw, th) = (nw + 4, nh + 4 + RISE);
+        let sy = ny - RISE;
+        let same_size = self
+            .surfs
+            .get(&sid)
+            .is_some_and(|s| s.w == tw && s.h == th && s.pending_margin.is_none());
+        if same_size {
+            self.move_surface(sid, nx, sy);
+            self.dirty(&SKind::EditGrid);
+        } else if let Some(s) = self.surfs.get_mut(&sid) {
+            s.pending_margin = Some((nx, sy, tw, th, left, top));
+            s.pending_at = Some(std::time::Instant::now());
+        }
         self.sync_widgets();
+    }
+
+    /// выбрать виджет в редакторе и перерисовать рамку, угловые ручки и панель
+    pub fn select_widget(&mut self, id: u32) {
+        if self.st.sel_widget == id {
+            return;
+        }
+        let prev = self.st.sel_widget;
+        self.st.sel_widget = id;
+        if prev != 0 {
+            self.dirty(&SKind::Widget(prev));
+        }
+        self.dirty(&SKind::Widget(id));
+        self.dirty(&SKind::WallClock);
+        self.dirty(&SKind::EditGrid);
+        self.dirty(&SKind::EditBar);
     }
 
     pub fn sync_widgets(&mut self) {
@@ -1759,16 +2333,15 @@ impl App {
             return;
         }
         let (ow, oh) = self.output_size(&out);
-        // часы за объектом — своя поверхность на слое обоев (wallclock.rs)
-        self.sync_wallclock();
         let want: Vec<Widget> = self
             .st
             .set
             .widgets
             .iter()
-            .filter(|w| w.on && !self.st.locked && w.kind != "wallclock")
+            .filter(|w| (w.on || self.st.editing) && self.st.set.widgets_shown && !self.st.locked && w.kind != "wallclock")
             .cloned()
             .collect();
+        let mut new_widget = false;
         // лишние — закрыть
         let have: Vec<(u32, u32)> = self
             .surfs
@@ -1785,24 +2358,32 @@ impl App {
                 }
             })
             .collect();
+        let wc_id = crate::wallclock::widget(&self.st).map(|w| w.id);
         for (sid, id) in &have {
             if !want.iter().any(|w| w.id == *id) {
-                self.close(*sid);
+                if wc_id == Some(*id) {
+                    // ушёл за объект: держит свой кадр, пока часы на слое обоев не нарисуются
+                    self.retire(*sid, SKind::WallClock);
+                } else {
+                    self.close(*sid);
+                }
             }
         }
         let top = self.bar_bottom(&out);
         let mut auto_y = top + 40;
         for w in want {
             let (ww, wh) = size_of(&w, &mut self.res.wfonts);
+            let (vw, vh) = ((ww - 4).max(16), (wh - RISE - 4).max(16));
             let (mut x, mut y) = (w.x, w.y);
-            if x < 0 || y < 0 {
+            if x == -1 && y == -1 {
                 // место по умолчанию
                 x = 48;
                 y = auto_y;
-                auto_y += wh + 16;
+                auto_y += vh + 16;
             }
             // можно за край монитора и под бар, но хоть кусок остаётся на экране — за него и вытащить
-            (x, y) = keep_visible(x, y, ww, wh, ow, oh);
+            (x, y) = keep_visible(x, y, vw, vh, ow, oh);
+            let sy = y - RISE;
             let sid = have.iter().find(|(_, id)| *id == w.id).map(|(s, _)| *s);
             match sid {
                 None => {
@@ -1826,84 +2407,159 @@ impl App {
                         "hikari-widget",
                         Anchor::TOP | Anchor::LEFT,
                         (ww, wh),
-                        (y, 0, 0, x),
+                        (sy, 0, 0, x),
                         -1,
                         kb,
                     );
                     if let Some(s) = self.surfs.get_mut(&s) {
-                        s.margin = (x, y);
-                        s.applied = (x, y);
+                        s.margin = (x, sy);
+                        s.applied = (x, sy);
                     }
+                    new_widget = true;
                 }
                 Some(sid) => {
-                    // этот виджет сейчас тащат — его ведёт on_drag
+                    // этот виджет сейчас тащат — его ведёт on_drag; при ресайзе сдвиг ждёт
+                    // нового буфера в pending_margin
                     let dragged = self
                         .press
                         .as_ref()
                         .map(|p| p.sid == sid && p.moved)
                         .unwrap_or(false);
-                    if !dragged {
-                        self.move_surface(sid, x, y);
+                    let has_pending = self
+                        .surfs
+                        .get(&sid)
+                        .is_some_and(|s| s.pending_margin.is_some());
+                    if !dragged && !has_pending {
+                        self.move_surface(sid, x, sy);
                     }
                     if let Some(s) = self.surfs.get_mut(&sid) {
                         if s.w != ww || s.h != wh {
                             s.layer.set_size(ww as u32, wh as u32);
+                            s.layer.commit();
                         }
-                        s.layer.commit();
-                        s.dirty = true;
                     }
                 }
             }
         }
+        // ручки на одном слое с виджетами: новый виджет лёг бы поверх — пересоздать их выше
+        if new_widget && self.st.editing {
+            for id in self.find(&SKind::EditHandles) {
+                self.destroy(id);
+            }
+            self.sync_edit_handles();
+        }
+        // часы за объектом — своя поверхность на слое обоев (wallclock.rs); после виджетов: часы,
+        // ушедшие наверх, засыпают, только когда их виджет нарисуется
+        self.sync_wallclock();
         self.widget_contrast();
+    }
+
+    pub fn sync_edit_grid(&mut self) {
+        if !self.st.editing {
+            return;
+        }
+        self.sync_edit_handles();
+        if self
+            .find(&SKind::EditGrid)
+            .into_iter()
+            .any(|id| !self.st.stale_grids.contains(&id))
+        {
+            return;
+        }
+        let out = self.focus_out();
+        let id = self.mk(
+            SKind::EditGrid,
+            &out,
+            Layer::Background,
+            "hikari-grid",
+            Anchor::all(),
+            (0, 0),
+            (0, 0, 0, 0),
+            -1,
+            KeyboardInteractivity::None,
+        );
+        // мышь сквозь сетку — к виджетам и столу
+        if let Some(s) = self.surfs.get_mut(&id) {
+            s.input = Some(vec![]);
+        }
+    }
+
+    /// ручки выбранного виджета — своя поверхность во весь экран на слое виджетов (Bottom, под
+    /// окнами), созданная после них: соседний виджет их не заслоняет. Мышь ловят только ручки
+    fn sync_edit_handles(&mut self) {
+        if !self.find(&SKind::EditHandles).is_empty() {
+            return;
+        }
+        let out = self.focus_out();
+        let id = self.mk(
+            SKind::EditHandles,
+            &out,
+            Layer::Bottom,
+            "hikari-handles",
+            Anchor::all(),
+            (0, 0),
+            (0, 0, 0, 0),
+            -1,
+            KeyboardInteractivity::None,
+        );
+        if let Some(s) = self.surfs.get_mut(&id) {
+            // до первого кадра — сквозь: иначе пустой слой во весь экран заберёт все щелчки
+            if let Ok(reg) = Region::new(&self.compositor) {
+                s.layer.wl_surface().set_input_region(Some(reg.wl_region()));
+            }
+            s.input = Some(vec![]);
+            s.input_set = s.input.clone();
+            s.layer.commit();
+        }
     }
 
     pub fn set_editing(&mut self, on: bool) {
         let was = self.st.editing;
         self.st.editing = on;
         if on {
+            // выбран виджет, которого нет, — выбрать первый
+            if !self.st.set.widgets.iter().any(|w| w.id == self.st.sel_widget) {
+                self.st.sel_widget = self.st.set.widgets.first().map(|w| w.id).unwrap_or(0);
+            }
             // окно настроек уходит на время расстановки и вернётся на той же вкладке
             if self.st.settings_shown {
                 self.st.edit_reopen = true;
                 self.close_settings();
             }
             let out = self.focus_out();
-            if self.find(&SKind::EditGrid).is_empty() {
-                let id = self.mk(
-                    SKind::EditGrid,
-                    &out,
-                    Layer::Background,
-                    "hikari-grid",
-                    Anchor::all(),
-                    (0, 0),
-                    (0, 0, 0, 0),
-                    -1,
-                    KeyboardInteractivity::None,
-                );
-                // мышь сквозь сетку — к виджетам и столу
-                if let Some(s) = self.surfs.get_mut(&id) {
-                    s.input = Some(vec![]);
-                }
-            }
+            self.sync_edit_grid();
             if self.find(&SKind::EditBar).is_empty() {
+                // по центру под баром; панель можно утащить за заголовок (Act::EditBarDrag)
                 let top = self.bar_bottom(&out) + 12;
+                let (ow, _) = self.output_size(&out);
+                let x = ((ow - EDITBAR_W - 4) / 2).max(0);
                 // слой Top и клавиатура по требованию: панель не перекрывает скриншотилку и не
                 // забирает у неё клавиши; Esc и Enter — после щелчка по панели
-                self.mk(
+                let id = self.mk(
                     SKind::EditBar,
                     &out,
                     Layer::Top,
                     "hikari-menu",
-                    Anchor::TOP,
-                    (520, 52),
-                    (top, 0, 0, 0),
+                    Anchor::TOP | Anchor::LEFT,
+                    (EDITBAR_W + 4, 52),
+                    (top, 0, 0, x),
                     -1,
                     KeyboardInteractivity::OnDemand,
                 );
+                if let Some(s) = self.surfs.get_mut(&id) {
+                    s.margin = (x, top);
+                    s.applied = (x, top);
+                }
             }
         } else {
             self.close_kind(&SKind::EditBar);
             self.close_kind(&SKind::EditGrid);
+            for id in self.find(&SKind::EditHandles) {
+                self.destroy(id);
+            }
+            for id in std::mem::take(&mut self.st.stale_grids) {
+                self.destroy(id);
+            }
             self.st.snap_cross = (false, false);
             self.st.snap_ghost = None;
             if was && std::mem::take(&mut self.st.edit_reopen) {
@@ -1940,28 +2596,70 @@ impl App {
         self.dirty_where(|k| matches!(k, SKind::Widget(_)));
     }
 
+    /// левый верхний угол панели редактора (её можно утащить)
+    fn editbar_pos(&self) -> (i32, i32) {
+        self.surfs
+            .values()
+            .find(|s| s.kind == SKind::EditBar)
+            .map(|s| s.margin)
+            .unwrap_or((100, 60))
+    }
+
+    /// «＋» в редакторе: список видов под кнопкой, выбор — новый виджет
+    pub fn edit_add_menu(&mut self) {
+        let out = self.focus_out();
+        let (bx, by) = self.editbar_pos();
+        let (x, y) = (bx + 104, by + 38);
+        let items: Vec<MItem> = KINDS
+            .iter()
+            .filter(|k| k.0 != "wallclock" && k.0 != "plugin")
+            .map(|(k, n)| MItem::new(n, kind_icon(k), MAct::WidgetAdd(k)).check(*k == self.st.add_kind))
+            .collect();
+        let m = MenuState::new(&out, x, y, &crate::tf!("вид виджета", "widget kind"), items);
+        self.open_menu(m);
+    }
+
     pub fn open_widget_menu(&mut self, id: u32) {
         let Some(w) = self.st.set.widgets.iter().find(|w| w.id == id).cloned() else {
             return;
         };
-        let (x, y) = self
+        let (x, y, ww) = self
             .surfs
             .values()
             .find(|s| {
-                s.kind == SKind::Widget(id) || (w.kind == "wallclock" && s.kind == SKind::WallClock)
+                !s.closing
+                    && (s.kind == SKind::Widget(id)
+                        || (w.kind == "wallclock" && s.kind == SKind::WallClock))
             })
-            .map(|s| s.margin)
-            .unwrap_or((100, 100));
-        let (ww, _) = size_of(&w, &mut self.res.wfonts);
+            .map(|s| {
+                let r = visible_rect(s);
+                (r.x, r.y, r.w)
+            })
+            .unwrap_or_else(|| {
+                let (a, _) = size_of(&w, &mut self.res.wfonts);
+                (100, 100, a - 4)
+            });
         let out = self.focus_out();
         let title = crate::tf!(
             "виджет: {}",
             "widget: {}",
             crate::i18n::tr(name_of(KINDS, &w.kind))
         );
-        let mut m = MenuState::new(&out, x + ww - 30, y + 30, &title, widget_menu(&w));
+        // в редакторе — под его панелью, у её левого края; иначе — у самого виджета
+        let (mx, my) = if self.st.editing {
+            let (bx, by) = self.editbar_pos();
+            (bx, by + 52)
+        } else {
+            (x + ww - 30, y + 30)
+        };
+        let mut m = MenuState::new(&out, mx, my, &title, widget_menu(&w));
         m.widget = Some(id);
         m.panel = Some(w.clone());
+        if w.color.starts_with('#') {
+            self.st.w_hex.set(&w.color);
+        } else {
+            self.st.w_hex.wipe();
+        }
         self.open_menu(m);
     }
 
@@ -2009,5 +2707,45 @@ mod tests {
         assert_eq!(days_until(22), "через 22 дня");
         assert_eq!(days_until(-3), "3 дня назад");
         assert_eq!(days_until(-11), "11 дней назад");
+    }
+
+    #[test]
+    fn clock_defaults_without_weather_and_sizes_include_rise() {
+        let mut f = crate::font::Fonts::new();
+        let clk = Widget::new(1, "clock");
+        assert!(!clk.weather);
+
+        let mut stretched = Widget::new(2, "cal");
+        stretched.w = 240;
+        stretched.h = 200;
+        assert_eq!(size_of(&stretched, &mut f), (244, 204 + RISE));
+
+        let wc = Widget::new(3, "wallclock");
+        assert_eq!(size_of(&wc, &mut f), crate::wallclock::frame_size(&wc, &mut f));
+
+        let mut s: crate::config::Settings =
+            serde_json::from_str(r#"{"widgets":[{"id":1,"kind":"clock","weather":true}]}"#)
+                .unwrap();
+        s.sanitize();
+        assert!(!s.widgets[0].weather);
+    }
+
+    #[test]
+    fn old_widget_spots_move_to_visible_frame_once() {
+        let mut s: crate::config::Settings = serde_json::from_str(
+            r#"{"widgets":[
+                {"id":1,"kind":"cal","x":100,"y":200,"w":240,"h":300},
+                {"id":2,"kind":"clock"},
+                {"id":3,"kind":"wallclock","x":50,"y":60}
+            ]}"#,
+        )
+        .unwrap();
+        s.sanitize();
+        assert_eq!((s.widgets[0].y, s.widgets[0].h), (200 + RISE, 300 - RISE));
+        assert_eq!((s.widgets[1].x, s.widgets[1].y), (-1, -1));
+        assert_eq!(s.widgets[2].y, 60);
+        // второй раз — без сдвига
+        s.sanitize();
+        assert_eq!(s.widgets[0].y, 200 + RISE);
     }
 }

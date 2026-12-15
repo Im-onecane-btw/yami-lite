@@ -9,6 +9,33 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.3.2 — 2026-12-15
+
+### Виджеты · Widgets
+- ru: Рамка и ручки выбранного виджета при расстановке больше не лезут поверх окон | en: The selected widget's frame and handles no longer show on top of windows while arranging
+- ru: У панели «виджеты» и окна настроек виджета — значок ≡; окно настроек теперь можно утащить за шапку | en: The «widgets» panel and the widget settings window got a ≡ grip; the settings window can now be dragged by its header
+
+## 1.3.1 — 2026-12-15
+
+### Бар · Bar
+- ru: Новая форма бара «раздельный»: начало, середина и конец — три отдельные плашки, каждая со своим фоном | en: New bar shape «split»: start, middle and end are three separate plates, each with its own background
+- ru: Сам по себе прижат к краю и углам экрана; с «плавающим» и «капсулой» плашки получают их форму и сходятся по ширине бара | en: On its own it hugs the screen edge and corners; with «floating» and «capsule» the plates take that shape and gather within the bar width
+- ru: Кнопка «островок» убрана из формы бара — он по-прежнему переключается вверху вкладки | en: The «island» button is gone from the bar shape row — it's still switched at the top of the tab
+
+## 1.3.0 — 2026-12-15
+
+### Музыка · Music
+- ru: У виджета «музыка» новый стиль «карточка»: обложка, название, полоса и кнопки плеера | en: The music widget has a new card style: cover, title, progress bar and player buttons
+- ru: Полоса карточки — змейка, плоская или пиксельная волна; змейка бежит, пока играет, и плавно выпрямляется на паузе | en: The card's bar is a snake, flat or a pixel wave; the snake moves while playing and smoothly straightens on pause
+- ru: Пластинка теперь вариант карточки: выглядывает из угла или крупно слева, полоса выходит из-под диска. Старые пластинки переходят сами | en: The vinyl is now a card option: peeking from the corner or close-up on the left, with the bar coming out from under the disc. Old vinyl widgets move over by themselves
+- ru: Пиксельную обложку можно выключить — тогда она гладкая, и в центре пластинки тоже | en: The pixel cover can be turned off for a smooth one, in the middle of the vinyl too
+- ru: Без обложки — пиксельная кассета цветом виджета; с подложкой обложка встаёт вплотную к её краям | en: With no cover there's a pixel cassette in the widget colour; with a plate the cover sits flush to its edges
+- ru: Кнопки как во всплывашке плеера, пауза — цветом виджета | en: Buttons match the player popup, with pause in the widget colour
+
+### Виджеты · Widgets
+- ru: Редактор виджетов, стили подложки, цвет из обоев, 12-часовые часы и вкладка стола | en: Widget editor, plate styles, wallpaper tint, 12-hour clock and a desktop tab
+- ru: Смена слоя часов без мигания, ручки растяжения всегда поверх виджетов | en: Switching the clock layer without flicker, resize handles always on top of widgets
+
 ## 1.2.3 — 2026-12-15
 
 ### Эмодзи · Emoji

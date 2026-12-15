@@ -178,7 +178,7 @@ pub(crate) fn cal(ui: &mut Ui, st: &State, b: R) {
         face,
         b.x,
         b.y - 2,
-        &format!("{:02}:{:02}", now.hour, now.min),
+        &hikari_px::time::hm(&now, false),
         t.text,
     );
     let date = crate::tf!(
