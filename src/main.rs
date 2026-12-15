@@ -8,6 +8,7 @@
 pub use hikari_px::{font, gfx, icons, theme};
 
 mod app;
+mod appthemes;
 mod atmo;
 mod audio;
 mod bttab;

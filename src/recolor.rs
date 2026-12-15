@@ -36,7 +36,7 @@ pub const APPS: &[(&str, &str, &str)] = &[
 /// программы, что можно перекрасить в этой сборке: значки папок — только с фичей recolor, рамки
 /// компоновщика — только в сборке под него
 pub fn apps() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> + Clone {
-    APPS.iter().filter(|a| {
+    APPS.iter().chain(crate::appthemes::APPS.iter()).filter(|a| {
         (a.0 != "icons" || crate::features::RECOLOR)
             && (a.0 != "niri" || crate::features::NIRI)
             && (a.0 != "umbriel" || crate::features::UMBRIEL)
@@ -44,30 +44,30 @@ pub fn apps() -> impl Iterator<Item = &'static (&'static str, &'static str, &'st
 }
 
 /// метка наших строк и файлов
-const MARK: &str = "hikari";
+pub(crate) const MARK: &str = "hikari";
 
 /// всё, что нужно для перекраски, — снимок темы (в нить уходит копия)
 #[derive(Clone)]
 pub struct Pal {
-    bg: C,
-    panel: C,
-    surface: C,
-    surface_hi: C,
-    code_bg: C,
-    border: C,
-    dim: C,
-    accent: C,
-    deep: C,
-    bright: C,
-    selection: C,
-    text: C,
-    text_dim: C,
-    text_faint: C,
-    text_hi: C,
-    on_accent: C,
-    ok: C,
-    warn: C,
-    light: bool,
+    pub(crate) bg: C,
+    pub(crate) panel: C,
+    pub(crate) surface: C,
+    pub(crate) surface_hi: C,
+    pub(crate) code_bg: C,
+    pub(crate) border: C,
+    pub(crate) dim: C,
+    pub(crate) accent: C,
+    pub(crate) deep: C,
+    pub(crate) bright: C,
+    pub(crate) selection: C,
+    pub(crate) text: C,
+    pub(crate) text_dim: C,
+    pub(crate) text_faint: C,
+    pub(crate) text_hi: C,
+    pub(crate) on_accent: C,
+    pub(crate) ok: C,
+    pub(crate) warn: C,
+    pub(crate) light: bool,
 }
 
 impl Pal {
@@ -96,7 +96,7 @@ impl Pal {
     }
 
     /// 16 цветов терминала: ANSI чуть в сторону акцента; на светлом фоне — темнее
-    fn ansi(&self) -> [C; 16] {
+    pub(crate) fn ansi(&self) -> [C; 16] {
         let t = |h: u32| {
             let c = C(0xff000000 | h).lerp(self.accent, 0.18);
             if self.light {
@@ -136,22 +136,22 @@ fn scale(rgb: u32, k: f32) -> u32 {
     ch(16) << 16 | ch(8) << 8 | ch(0)
 }
 
-fn h(c: C) -> String {
+pub(crate) fn h(c: C) -> String {
     c.hex_str()
 }
 
 /// без «#»
-fn hs(c: C) -> String {
+pub(crate) fn hs(c: C) -> String {
     c.hex_str().trim_start_matches('#').to_string()
 }
 
-fn write(p: &Path, text: &str) {
+pub(crate) fn write(p: &Path, text: &str) {
     let _ = crate::config::write_atomic(p, text);
 }
 
 /// дописать строку подключения в конец конфига (если её там нет); ссылку (stow, Home Manager)
 /// пишем насквозь, а не подменяем файлом
-fn attach(conf: &Path, line: &str, before: &str) {
+pub(crate) fn attach(conf: &Path, line: &str, before: &str) {
     let t = std::fs::read_to_string(conf).unwrap_or_default();
     if t.lines().any(|l| l.trim() == line) {
         return;
@@ -167,16 +167,16 @@ fn attach(conf: &Path, line: &str, before: &str) {
 }
 
 /// префикс комментария по формату файла
-fn comment(conf: &Path) -> &'static str {
+pub(crate) fn comment(conf: &Path) -> &'static str {
     match conf.extension().and_then(|e| e.to_str()) {
-        Some("kdl") => "// ",
+        Some("kdl" | "js") => "// ",
         Some("css") => "/* ",
         _ => "# ",
     }
 }
 
 /// убрать наши строки: метку, строку подключения и (для ini) наш заголовок секции после метки
-fn detach(conf: &Path, line: &str) {
+pub(crate) fn detach(conf: &Path, line: &str) {
     let Ok(t) = std::fs::read_to_string(conf) else {
         return;
     };
@@ -203,7 +203,7 @@ fn detach(conf: &Path, line: &str) {
     }
 }
 
-fn put(conf: &Path, text: &str) {
+pub(crate) fn put(conf: &Path, text: &str) {
     if conf.is_symlink() {
         let _ = std::fs::write(conf, text);
     } else {
@@ -211,7 +211,7 @@ fn put(conf: &Path, text: &str) {
     }
 }
 
-fn cfg(rel: &str) -> PathBuf {
+pub(crate) fn cfg(rel: &str) -> PathBuf {
     config_dir().join(rel)
 }
 
@@ -231,6 +231,7 @@ pub fn apply(p: &Pal, apps: &[String]) {
     #[cfg(feature = "umbriel")]
     umbriel(p, on("umbriel"));
     icons(p, on("icons") && crate::features::RECOLOR);
+    crate::appthemes::apply(p, &on);
 }
 
 fn gtk(p: &Pal, on: bool) {
