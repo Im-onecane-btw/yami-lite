@@ -3503,16 +3503,32 @@ impl App {
                             s.bar_margin = m;
                         }
                         s.bar_radius = r;
+                        // «плоский» возвращает обычный цельный бар
+                        if *k == 0 {
+                            s.bar_split = false;
+                        }
                         if s.bar_island {
                             s.bar_island = false;
                             self.close_kind(&crate::app::SKind::Bar);
                         }
                     }
-                    None if !s.bar_island => {
-                        s.bar_island = true;
-                        self.close_kind(&crate::app::SKind::Bar);
+                    // «раздельный» — переключатель поверх формы; островок он выключает
+                    // включение — три части по своим углам, вплотную к краю (как «плоский»);
+                    // потом «плавающий» и «капсула» делают такими же каждую часть
+                    None => {
+                        let on = !s.bar_split || s.bar_island;
+                        s.bar_split = on;
+                        if on {
+                            let (_, f, w, _, r) = crate::bartab::SHAPES[0];
+                            s.bar_float = f;
+                            s.bar_width_pc = w;
+                            s.bar_radius = r;
+                        }
+                        if s.bar_island {
+                            s.bar_island = false;
+                            self.close_kind(&crate::app::SKind::Bar);
+                        }
                     }
-                    None => {}
                 }
             }
             Act::SIsland(on) => {

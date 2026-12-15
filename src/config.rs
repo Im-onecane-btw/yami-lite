@@ -356,6 +356,9 @@ pub struct Settings {
     pub bar_margin: i32,
     /// скругление углов плашки ступеньками по 2 px, в ступеньках; 0 — фаска как у панелей
     pub bar_radius: i32,
+    /// «раздельный»: левая, средняя и правая части — отдельные плашки со своим фоном
+    #[serde(default)]
+    pub bar_split: bool,
     /// экраны с баром (имена niri: DP-2, eDP-1); пусто — все. Нет ни одного из них — тоже все (#8)
     pub bar_outputs: Vec<String>,
     /// модули середины: "center" — по центру бара, "after-left" — сразу за левыми
@@ -794,6 +797,7 @@ impl Default for Settings {
             bar_outputs: vec![],
             bar_margin: 6,
             bar_radius: 0,
+            bar_split: false,
             bar_center_align: "center".into(),
             bar_pos: "top".into(),
             bar_island: false,

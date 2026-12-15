@@ -629,17 +629,17 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
 }
 
 /// пресеты формы: (подпись, плавает, ширина %, отступ, скругление). Только форма — модули и
-/// их порядок не трогаются. Последний пресет — островок (отдельный режим бара)
+/// их порядок не трогаются. За ними — переключатель «раздельный» (три плашки вместо одной)
 pub const SHAPES: [(&str, bool, i32, i32, i32); 3] = [
     ("плоский", false, 100, 6, 0),
     ("плавающий", true, 100, 8, 3),
     ("капсула", true, 60, 8, 8),
 ];
 
-/// какой пресет совпадает с текущими настройками (SHAPES.len() — островок)
+/// какой пресет совпадает с текущими настройками (островок — ни один)
 fn shape_now(s: &crate::config::Settings) -> Option<usize> {
     if s.bar_island {
-        return Some(SHAPES.len());
+        return None;
     }
     SHAPES.iter().position(|&(_, f, w, m, r)| {
         s.bar_float == f
@@ -658,10 +658,15 @@ fn shape_presets(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     let tw = (b.w - gap * (n - 1)) / n;
     let th = 64;
     let cur = shape_now(s);
+    let split = s.bar_split && !s.bar_island;
     let low = crate::bar::low(s);
     for k in 0..n as usize {
         let r = R::new(b.x + k as i32 * (tw + gap), y, tw, th);
-        let on = cur == Some(k);
+        let on = if k == SHAPES.len() {
+            split
+        } else {
+            cur == Some(k) && !(k == 0 && split)
+        };
         let hov = ui.hover(r);
         ui.cv.pxbox(
             r,
@@ -675,10 +680,14 @@ fn shape_presets(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         ui.cv.fill(scr, t.bg);
         let bh = 5;
         let ink = if on { t.red } else { t.text_dim };
-        let (bw, inset, rad, island) = match SHAPES.get(k) {
-            Some(&(_, f, w, _, rad)) => (scr.w * w / 100, if f { 3 } else { 0 }, rad, false),
-            None => (scr.w / 3, 0, 8, true),
+        // «раздельный» показан плоским; плавающий и капсула — тремя частями, когда он включён
+        let (f, w, rad) = match SHAPES.get(k) {
+            Some(&(_, f, w, _, rad)) => (f, w, rad),
+            None => (false, 100, 0),
         };
+        let parts = k == SHAPES.len() || (split && k > 0);
+        let inset = if f { 3 } else { 0 };
+        let bw = scr.w * w / 100;
         let bw = if inset > 0 { bw.min(scr.w - 2 * inset) } else { bw };
         let bx = scr.x + (scr.w - bw) / 2;
         let by = if low {
@@ -686,29 +695,34 @@ fn shape_presets(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         } else {
             scr.y + inset
         };
-        let bar = R::new(bx, by, bw, bh);
-        if rad > 0 || island {
-            ui.cv.round_box(
-                bar,
-                &crate::gfx::RoundBox {
-                    cell: 1,
-                    rad: 2,
-                    corners: if island && low {
-                        [true, true, false, false]
-                    } else if island {
-                        [false, false, true, true]
-                    } else {
-                        [true; 4]
-                    },
-                    fill: ink,
-                    outline: ink,
-                    shadow: 0,
-                },
-            );
+        let pw = (bw / 5).max(4);
+        let bars = if parts {
+            vec![
+                R::new(bx, by, pw, bh),
+                R::new(bx + (bw - pw) / 2, by, pw, bh),
+                R::new(bx + bw - pw, by, pw, bh),
+            ]
         } else {
-            ui.cv.fill(bar, ink);
+            vec![R::new(bx, by, bw, bh)]
+        };
+        for bar in bars {
+            if rad > 0 {
+                ui.cv.round_box(
+                    bar,
+                    &crate::gfx::RoundBox {
+                        cell: 1,
+                        rad: 2,
+                        corners: [true; 4],
+                        fill: ink,
+                        outline: ink,
+                        shadow: 0,
+                    },
+                );
+            } else {
+                ui.cv.fill(bar, ink);
+            }
         }
-        let label = SHAPES.get(k).map_or("островок", |p| p.0);
+        let label = SHAPES.get(k).map_or("раздельный", |p| p.0);
         ui.text_center(
             PX,
             R::new(r.x, r.bottom() - 22, r.w, 18),
