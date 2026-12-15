@@ -211,7 +211,7 @@ pub enum Msg {
     Bt(net::BtState),
     Pam(bool),
     /// яркость и лампочки клавиатуры (leds.rs)
-    Leds(crate::leds::Leds),
+    Leds(crate::leds::Leds, Option<&'static str>),
     Profiles(Option<crate::profiles::Profiles>, bool),
     /// кто держит камеру (camera.rs)
     Camera(Vec<String>),

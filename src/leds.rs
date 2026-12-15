@@ -1,4 +1,4 @@
-// Яркость экрана и лампочки клавиатуры (Caps Lock, Num Lock) для OSD: sysfs не шлёт событий, поэтому
+// Подсветка экрана и клавиатуры, Caps Lock и Num Lock для OSD: sysfs не шлёт событий, поэтому
 // нить читает несколько маленьких файлов раз в 150 мс и сообщает только об изменениях.
 
 use crate::app::Msg;
@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 pub struct Leds {
     /// яркость 0..1; None — подсветки нет (стационарный монитор)
     pub bright: Option<f32>,
+    /// Последнее изменение для OSD. Ползунок панели по-прежнему управляет первым экраном.
+    pub screen_osd: Option<f32>,
+    pub kbd: f32,
     pub caps: bool,
     pub num: bool,
 }
@@ -17,20 +20,65 @@ fn read_num(p: &Path) -> Option<u64> {
     std::fs::read_to_string(p).ok()?.trim().parse().ok()
 }
 
-/// первая подсветка экрана: (brightness, max_brightness)
-fn backlight() -> Option<(PathBuf, u64)> {
-    let d = std::fs::read_dir("/sys/class/backlight")
-        .ok()?
-        .flatten()
-        .next()?
-        .path();
-    let max = read_num(&d.join("max_brightness")).filter(|m| *m > 0)?;
-    Some((d.join("brightness"), max))
+struct Backlight {
+    path: PathBuf,
+    max: u64,
+    last: Option<u64>,
 }
+
+impl Backlight {
+    fn level(&self) -> Option<f32> {
+        self.last.map(|v| v.min(self.max) as f32 / self.max as f32)
+    }
+}
+
+fn keyboard(name: &str) -> bool {
+    let f = name.rsplit(':').next().unwrap_or_default();
+    f == "kbd_backlight"
+        || f.starts_with("kbd_backlight-")
+        || f.starts_with("kbd_zoned_backlight-")
+        || f.strip_prefix("kbd_backlight_")
+            .is_some_and(|n| n.parse::<u32>().is_ok())
+}
+
+/// Первое чтение нового устройства — исходный уровень, а не событие.
+fn scan(dir: &Path, accept: fn(&str) -> bool, old: &[Backlight]) -> Vec<Backlight> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| accept(&e.file_name().to_string_lossy()))
+        .filter_map(|e| {
+            let path = e.path().join("brightness");
+            let max = read_num(&e.path().join("max_brightness")).filter(|m| *m > 0)?;
+            let last = old
+                .iter()
+                .find(|b| b.path == path && b.max == max)
+                .and_then(|b| b.last);
+            Some(Backlight { path, max, last })
+        })
+        .collect()
+}
+
+/// Отслеживаем каждую клавиатуру отдельно: у них могут отличаться и уровни, и шкалы.
+fn changed(devices: &mut [Backlight]) -> Option<f32> {
+    let mut level = None;
+    for b in devices {
+        let before = b.last;
+        b.last = read_num(&b.path);
+        if before.is_some() && b.last.is_some() && before != b.last {
+            level = b.level();
+        }
+    }
+    level
+}
+
+const SCREENS: &str = "/sys/class/backlight";
+const LEDS: &str = "/sys/class/leds";
 
 /// лампочки клавиатур с этим суффиксом (input3::capslock…): горит хоть одна
 fn leds(suffix: &str) -> Vec<PathBuf> {
-    std::fs::read_dir("/sys/class/leds")
+    std::fs::read_dir(LEDS)
         .into_iter()
         .flatten()
         .flatten()
@@ -51,26 +99,38 @@ pub fn spawn(tx: Sender<Msg>) {
     let _ = std::thread::Builder::new()
         .name("leds".into())
         .spawn(move || {
-            let bl = backlight();
-            // клавиатуру могут подключить позже: список лампочек — заново раз в ~5 с
-            let (mut caps, mut num) = (leds("::capslock"), leds("::numlock"));
-            let mut last: Option<Leds> = None;
+            let (mut screens, mut keyboards) = (vec![], vec![]);
+            let (mut caps, mut num) = (vec![], vec![]);
+            let mut last = Leds::default();
             for n in 0u64.. {
-                if n % 33 == 32 {
+                // Устройства могут подключить позже: обновляем список раз в ~5 с.
+                if n % 33 == 0 {
+                    screens = scan(Path::new(SCREENS), |_| true, &screens);
+                    keyboards = scan(Path::new(LEDS), keyboard, &keyboards);
                     (caps, num) = (leds("::capslock"), leds("::numlock"));
                 }
+                let screen = changed(&mut screens);
+                let kbd = changed(&mut keyboards);
                 let now = Leds {
-                    bright: bl
-                        .as_ref()
-                        .and_then(|(p, max)| read_num(p).map(|v| v as f32 / *max as f32)),
+                    bright: screens.first().and_then(Backlight::level),
+                    screen_osd: screen.or(last.screen_osd),
+                    kbd: kbd.unwrap_or(last.kbd),
                     caps: any_on(&caps),
                     num: any_on(&num),
                 };
-                if last != Some(now) {
-                    if tx.send(Msg::Leds(now)).is_err() {
+                // Два устройства могут подряд перейти на один и тот же процент.
+                let event = if kbd.is_some() {
+                    Some("kbd")
+                } else if screen.is_some() {
+                    Some("bright")
+                } else {
+                    None
+                };
+                if now != last || event.is_some() {
+                    if tx.send(Msg::Leds(now, event)).is_err() {
                         return;
                     }
-                    last = Some(now);
+                    last = now;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(150));
             }
@@ -86,7 +146,9 @@ pub fn set_brightness(v: f32) {
         let _ = std::thread::Builder::new()
             .name("brightness".into())
             .spawn(move || {
-                let Some((path, max)) = backlight() else {
+                let Some(Backlight { path, max, .. }) =
+                    scan(Path::new(SCREENS), |_| true, &[]).into_iter().next()
+                else {
                     return;
                 };
                 let Some(name) = path
@@ -116,4 +178,62 @@ pub fn set_brightness(v: f32) {
         tx
     });
     let _ = tx.send(v);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_names() {
+        for name in [
+            "asus::kbd_backlight",
+            "input5:white:kbd_backlight",
+            "input5::kbd_backlight_1",
+            "usb:rgb:kbd_zoned_backlight-left",
+        ] {
+            assert!(keyboard(name));
+        }
+        for name in [
+            "input5::capslock",
+            "platform::micmute",
+            "usb::kbd_backlight_test",
+        ] {
+            assert!(!keyboard(name));
+        }
+    }
+
+    #[test]
+    fn backlight_hotplug_and_independent_ranges() {
+        let dir = std::env::temp_dir().join(format!("hikari-leds-{}", std::process::id()));
+        let add = |name: &str, max: &str| {
+            let d = dir.join(name);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("max_brightness"), max).unwrap();
+            let path = d.join("brightness");
+            std::fs::write(&path, "1").unwrap();
+            path
+        };
+        let a = add("asus::kbd_backlight", "3");
+        add("bad::kbd_backlight", "0");
+        let mut dev = scan(&dir, keyboard, &[]);
+        assert_eq!(dev.len(), 1);
+        assert_eq!(changed(&mut dev), None);
+        let b = add("usb::kbd_backlight", "255");
+        std::fs::write(&a, "2").unwrap();
+        dev = scan(&dir, keyboard, &dev);
+        assert_eq!(changed(&mut dev), Some(2.0 / 3.0));
+        assert_eq!(changed(&mut dev), None);
+        std::fs::write(&b, "170").unwrap();
+        assert_eq!(changed(&mut dev), Some(2.0 / 3.0));
+        std::fs::write(&a, "0").unwrap();
+        assert_eq!(changed(&mut dev), Some(0.0));
+        std::fs::remove_file(&b).unwrap();
+        assert_eq!(changed(&mut dev), None);
+        std::fs::write(&b, "42").unwrap();
+        assert_eq!(changed(&mut dev), None);
+        std::fs::write(&b, "300").unwrap();
+        assert_eq!(changed(&mut dev), Some(1.0));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
