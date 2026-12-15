@@ -9,6 +9,15 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.3.3 — 2026-12-15
+
+### Эффекты обоев · Wallpaper effects
+- ru: Новые модели вырезки: «Среднее» и «Высокое» качество находят объекты точнее и держат волосы | en: New cutout models: «Medium» and «High» quality find objects more precisely and keep the hair
+- ru: Модели подписаны просто: Низкое, Среднее и Высокое качество — с размером | en: Models are now simply Low, Medium and High quality — with their size
+- ru: Если нейросеть не нашла объект (мост, здание на весь кадр), он вырезается по глубине | en: When the network finds no object (a bridge, a building filling the frame), it is cut out by depth
+- ru: Ползунки «край объекта» и «мягкость края» убирают светлый ореол вокруг объекта | en: «Object edge» and «edge softness» sliders remove the light halo around the object
+- ru: После установки модуля все эффекты выключены — включай нужные сам | en: After installing the module all effects are off — turn on the ones you want
+
 ## 1.3.2 — 2026-12-15
 
 ### Виджеты · Widgets
