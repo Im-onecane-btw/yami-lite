@@ -1077,9 +1077,10 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
             } else {
                 0
             };
-            // место под точку непрочитанного — всегда: появилась точка — соседи не сдвигаются
-            const DOT: i32 = 8;
-            let w = DOT + tw + dw;
+            // поля по 4 px с обеих сторон — время ровно посередине; точка непрочитанного
+            // стоит в левом поле (вместе с отступом плашки) и ничего не сдвигает
+            const PAD: i32 = 4;
+            let w = PAD + tw + dw + PAD;
             if !measure {
                 let r = R::new(x - 4, 0, w + 8, H - 1);
                 let hov = ui.hover(r) || st.popup_is("cal");
@@ -1099,9 +1100,9 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
                     } else {
                         t.red
                     };
-                    ui.cv.fill(R::new(x, cy - 2, 4, 4), c);
+                    ui.cv.fill(R::new(x - 3, cy - 2, 4, 4), c);
                 }
-                let x = x + DOT;
+                let x = x + PAD;
                 ui.text_in(
                     PX,
                     R::new(x, 0, tw, H - 1),
