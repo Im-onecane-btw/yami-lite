@@ -426,33 +426,51 @@ impl App {
                         })
                         .unwrap_or_default();
                     let (ow, oh) = self.output_size(&out);
-                    // Shift — без магнитов, по 2 px как раньше
-                    let (nx, ny, cross) = if self.mods.shift {
+                    // виджет всё время едет ровно за курсором. Курсор почти встал (прицеливаются) —
+                    // появляются призрак и крест: туда магниты поставят виджет при отпускании
+                    // (widget_snap_drop). На быстром движении их нет, и отпущенный на ходу виджет
+                    // остаётся где отпустили. Порог с запасом: появившийся призрак гаснет лишь
+                    // на заметно большей скорости. Shift — без магнитов, по 2 px как раньше
+                    // скорость — по пути за окно 120 мс, а не между соседними событиями:
+                    // поверхность едет под курсором, и отдельные события дают ложные «стоп»
+                    const WIN: f64 = 120.0;
+                    let now = Instant::now();
+                    let (mut path, shown) = self.wdrag_vel.take().unwrap_or_default();
+                    path.push_back((now, dx, dy));
+                    while path.len() > 2
+                        && now.duration_since(path[1].0).as_secs_f64() * 1000.0 >= WIN
+                    {
+                        path.pop_front();
+                    }
+                    let (t0, x0, y0) = path[0];
+                    let ms = now.duration_since(t0).as_secs_f64() * 1000.0;
+                    // окно ещё не набралось (драг только начался) — считаем, что быстро
+                    let speed = if ms < WIN * 0.75 {
+                        f64::MAX
+                    } else {
+                        ((dx - x0).powi(2) + (dy - y0).powi(2)).sqrt() / ms
+                    };
+                    let slow = !self.mods.shift && if shown { speed < 0.3 } else { speed < 0.12 };
+                    self.wdrag_vel = Some((path, slow));
+                    let (nx, ny, ghost) = if self.mods.shift {
                         let (x, y) =
                             crate::widgets::keep_visible(nx / 2 * 2, ny / 2 * 2, ww, wh, ow, oh);
-                        (x, y, (false, false))
+                        (x, y, None)
                     } else {
-                        let bars = [self.bar_bottom(&out), oh - self.bar_reserve_bottom(&out)];
-                        let others: Vec<crate::gfx::R> = self
-                            .surfs
-                            .iter()
-                            .filter(|(k, s)| {
-                                **k != sid
-                                    && match s.kind {
-                                        SKind::Widget(_) => true,
-                                        // спящие часы за объектом (точка 1×1) — не магнит
-                                        SKind::WallClock => crate::wallclock::on(&self.st),
-                                        _ => false,
-                                    }
-                                    && !s.closing
-                                    && s.output == out
-                            })
-                            .map(|(_, s)| crate::widgets::visible_rect(s))
-                            .collect();
-                        crate::widgets::snap(nx, ny, ww, wh, ow, oh, &bars, &others)
+                        let (gx, gy, cross) = if slow {
+                            self.widget_snap_pos(sid, nx, ny)
+                        } else {
+                            (0, 0, (false, false))
+                        };
+                        if self.st.snap_cross != cross {
+                            self.st.snap_cross = cross;
+                            self.dirty(&SKind::EditGrid);
+                        }
+                        let (x, y) = crate::widgets::keep_visible(nx, ny, ww, wh, ow, oh);
+                        (x, y, slow.then(|| crate::gfx::R::new(gx, gy, ww, wh)))
                     };
-                    if self.st.snap_cross != cross {
-                        self.st.snap_cross = cross;
+                    if self.st.snap_ghost != ghost {
+                        self.st.snap_ghost = ghost;
                         self.dirty(&SKind::EditGrid);
                     }
                     if let Some(w) = self.st.set.widget_mut(id) {
@@ -532,6 +550,72 @@ impl App {
         self.conn.display().sync(&self.qh, (sid, x, y));
     }
 
+    /// куда магниты поставили бы виджет sid из (nx, ny): края, крест, бар, соседи, сетка
+    fn widget_snap_pos(&self, sid: u32, nx: i32, ny: i32) -> (i32, i32, (bool, bool)) {
+        let out = self
+            .surfs
+            .get(&sid)
+            .map(|s| s.output.clone())
+            .unwrap_or_default();
+        let (ow, oh) = self.output_size(&out);
+        let (ww, wh) = self.surfs.get(&sid).map(|s| {
+            let r = crate::widgets::visible_rect(s);
+            (r.w, r.h)
+        }).unwrap_or((0, 0));
+        let bars = [self.bar_bottom(&out), oh - self.bar_reserve_bottom(&out)];
+        let others: Vec<crate::gfx::R> = self
+            .surfs
+            .iter()
+            .filter(|(k, s)| {
+                **k != sid
+                    && match s.kind {
+                        SKind::Widget(_) => true,
+                        // спящие часы за объектом (точка 1×1) — не магнит
+                        SKind::WallClock => crate::wallclock::on(&self.st),
+                        _ => false,
+                    }
+                    && !s.closing
+                    && s.output == out
+            })
+            .map(|(_, s)| crate::widgets::visible_rect(s))
+            .collect();
+        crate::widgets::snap(nx, ny, ww, wh, ow, oh, &bars, &others)
+    }
+
+    /// виджет отпустили: теперь, и только теперь, магниты ставят его на место
+    fn widget_snap_drop(&mut self, sid: u32, id: u32) {
+        // призрака нет — тащили со Shift (свободно): магниты не применяем,
+        // даже если Shift отпустили раньше кнопки мыши
+        if self.st.snap_ghost.is_none() {
+            return;
+        }
+        let Some((nx, ny)) = self
+            .st
+            .set
+            .widgets
+            .iter()
+            .find(|w| w.id == id)
+            .map(|w| (w.x, w.y))
+        else {
+            return;
+        };
+        let (nx, ny, _) = self.widget_snap_pos(sid, nx, ny);
+        if let Some(w) = self.st.set.widget_mut(id) {
+            w.x = nx;
+            w.y = ny;
+        }
+        // координаты логические (с RISE): поверхности — мимо него, как в on_drag
+        let rise = if self.surf_kind(sid) == Some(SKind::WallClock) {
+            0
+        } else {
+            crate::widgets::RISE
+        };
+        self.move_surface(sid, nx, ny - rise);
+        if self.surf_kind(sid) == Some(SKind::WallClock) {
+            self.sync_wallclock();
+        }
+    }
+
     pub(crate) fn on_drag_end(&mut self, p: &Press) {
         if matches!(p.act, Act::DeskItem(_) | Act::DeskBg) {
             self.desk_drag_end();
@@ -578,8 +662,19 @@ impl App {
         if let Act::WResize(..) = p.act {
             self.st.wresize_from = None;
         }
-        if let Act::WDrag(_) = p.act {
-            // виджет переставили: обои под ним другие; крест гаснет
+        if let Act::WDrag(id) = p.act {
+            // рамка с ручками возвращается на новое место
+            if self.wdrag_vel.take().is_some() {
+                self.dirty(&SKind::EditGrid);
+            }
+            // отпустили: магниты ставят виджет окончательно, призрак гаснет;
+            // обои под переставленным другие
+            if p.moved {
+                self.widget_snap_drop(p.sid, id);
+            }
+            if self.st.snap_ghost.take().is_some() {
+                self.dirty(&SKind::EditGrid);
+            }
             self.widget_contrast();
             if self.st.snap_cross != (false, false) {
                 self.st.snap_cross = (false, false);

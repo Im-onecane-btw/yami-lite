@@ -336,7 +336,10 @@ impl App {
                                 && (o.kind == SKind::Widget(st.sel_widget)
                                     || (o.kind == SKind::WallClock && wc_id == Some(st.sel_widget)))
                         })
-                        .map(crate::widgets::visible_rect);
+                        .map(crate::widgets::visible_rect)
+                        // пока виджет тащат, рамку с ручками не рисуем: отдельная поверхность
+                        // отстаёт от виджета на кадр и на быстром драге висит позади
+                        .filter(|_| self.wdrag_vel.is_none());
                     s.input = Some(crate::widgets::draw_handles(&mut ui, st, sel));
                 }
                 // уходящий док (смена размера, скрытие) рисуется без курсора: состояние наведения ведёт

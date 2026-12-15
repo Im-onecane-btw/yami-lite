@@ -2035,6 +2035,25 @@ pub fn draw_grid(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.cv.fill(R::new(w / 2 - lw / 2, 0, lw, h), c);
     let (c, lw) = line(cy);
     ui.cv.fill(R::new(0, h / 2 - lw / 2, w, lw), c);
+    // призрак будущего места: куда магниты поставят виджет при отпускании
+    if let Some(g) = st.snap_ghost {
+        // лёгкая заливка и пунктир в тон точкам сетки, без кричащей рамки
+        // размытый фон под ним и прозрачно-белая заливка: видно, но не слепит
+        ui.cv.blur_rect(g, 0);
+        ui.cv.fill(g, C::hex(0xffffff).alpha(0.16));
+        let c = C::hex(0xffffff).alpha(0.7);
+        let (r, b) = (g.right() - 1, g.bottom() - 1);
+        for x in (g.x..=r).step_by(4) {
+            let n = 2.min(r - x + 1);
+            ui.cv.fill(R::new(x, g.y, n, 1), c);
+            ui.cv.fill(R::new(x, b, n, 1), c);
+        }
+        for y in (g.y..=b).step_by(4) {
+            let n = 2.min(b - y + 1);
+            ui.cv.fill(R::new(g.x, y, 1, n), c);
+            ui.cv.fill(R::new(r, y, 1, n), c);
+        }
+    }
 }
 
 /// рамка выбранного виджета и ручки её углов (EditHandles, верхний слой); ввод — только ручки
@@ -2551,6 +2570,7 @@ impl App {
                 self.destroy(id);
             }
             self.st.snap_cross = (false, false);
+            self.st.snap_ghost = None;
             if was && std::mem::take(&mut self.st.edit_reopen) {
                 self.open_settings();
             }

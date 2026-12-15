@@ -369,6 +369,9 @@ pub struct State {
     pub cal_pick: Option<i64>,
     /// виджет прилип к кресту посередине экрана: (по x, по y) — линия креста горит
     pub snap_cross: (bool, bool),
+    /// куда виджет встанет после отпускания при перетаскивании (призрак на сетке);
+    /// сам виджет при этом едет за курсором без магнитов
+    pub snap_ghost: Option<crate::gfx::R>,
     /// расстановка закрыла окно настроек: вернуть его, когда закончат
     pub edit_reopen: bool,
     /// окно настроек открыто (бар подсвечивает шестерёнку)
@@ -643,6 +646,8 @@ pub struct App {
     pub press: Option<Press>,
     pub kb_surf: Option<u32>,
     pub mods: Modifiers,
+    /// драг виджета: путь курсора за последние ~120 мс (время, dx, dy) и виден ли призрак
+    pub wdrag_vel: Option<(std::collections::VecDeque<(Instant, f64, f64)>, bool)>,
     pub res: Res,
     pub st: State,
     pub set_saved: String,
@@ -746,6 +751,7 @@ impl State {
             stale_grids: vec![],
             cal_pick: None,
             snap_cross: (false, false),
+            snap_ghost: None,
             edit_reopen: false,
             settings_shown: false,
             walls_anchored: false,
@@ -999,6 +1005,7 @@ pub fn run() {
         press: None,
         kb_surf: None,
         mods: Modifiers::default(),
+        wdrag_vel: None,
         res: Res {
             fonts: Fonts::with(&set_font),
             wfonts: Fonts::with(&set_wfont),
