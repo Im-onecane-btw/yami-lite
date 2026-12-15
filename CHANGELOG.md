@@ -9,6 +9,13 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.3.1 — 2026-12-15
+
+### Бар · Bar
+- ru: Новая форма бара «раздельный»: начало, середина и конец — три отдельные плашки, каждая со своим фоном | en: New bar shape «split»: start, middle and end are three separate plates, each with its own background
+- ru: Сам по себе прижат к краю и углам экрана; с «плавающим» и «капсулой» плашки получают их форму и сходятся по ширине бара | en: On its own it hugs the screen edge and corners; with «floating» and «capsule» the plates take that shape and gather within the bar width
+- ru: Кнопка «островок» убрана из формы бара — он по-прежнему переключается вверху вкладки | en: The «island» button is gone from the bar shape row — it's still switched at the top of the tab
+
 ## 1.3.0 — 2026-12-15
 
 ### Музыка · Music
