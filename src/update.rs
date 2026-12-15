@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
-pub const REPO: &str = "https://github.com/wioletowa/yami-lite.git";
+pub const REPO: &str = "https://github.com/wioletowa/Hikari.git";
 /// коммит сборки (build.rs); пусто — собран не из git
 pub const COMMIT: &str = env!("HIKARI_COMMIT");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

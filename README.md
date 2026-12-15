@@ -5,7 +5,7 @@
 ## Установка
 
 ```sh
-git clone https://github.com/wioletowa/yami-lite
+git clone https://github.com/wioletowa/Hikari hikari
 cd hikari
 ./install.sh --desktop --privacy   # ядро и выбранные модули, в ~/.local/bin
 ```
