@@ -279,12 +279,11 @@ pub fn draw(ui: &mut Ui, st: &State, fw: i32, fh: i32) {
     let t = ui.t;
     // расстановка: рамка как у обычных виджетов, ручки углов — на EditHandles
     if st.editing {
-        // спрятанный: как у виджетов над обоями — затемнён и перечёркнутый глаз
+        // спрятанный: как у виджетов над обоями — затемнён и закрытый глаз
         if !w.on {
             let r = R::new(0, 0, fw, fh);
             ui.cv.fill(r, t.bg.alpha(0.72));
-            ui.cv.icon("eye", fw / 2 - 7, fh / 2 - 7, 2, t.text_dim);
-            ui.cv.fill(R::new(fw / 2 - 9, fh / 2 - 1, 18, 2), t.text_dim);
+            ui.cv.icon("eye_off", fw / 2 - 7, fh / 2 - 7, 2, t.text_dim);
         }
         let r = R::new(0, 0, fw, fh);
         let sel = st.sel_widget == w.id;

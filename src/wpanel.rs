@@ -418,7 +418,7 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) -> Option<R> {
                 let mut bx = x0 + LW;
                 for (icon, act, tone) in [
                     ("trash", Act::WDel(id), Tone::Danger),
-                    ("eye", set("on", ""), Tone::Plain),
+                    (if w.on { "eye" } else { "eye_off" }, set("on", ""), Tone::Plain),
                     ("copy", set("dup", ""), Tone::Plain),
                 ] {
                     bx -= 28;

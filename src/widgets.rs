@@ -1049,7 +1049,7 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
     ));
     items.push(MItem::new(
         "спрятать",
-        "eye",
+        "eye_off",
         MAct::Widget(id, "on", String::new()),
     ));
     items.push(MItem::new("убрать совсем", "trash", MAct::WidgetDel(id)).danger());
@@ -1565,11 +1565,10 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
     // режим расстановки: рамка, весь виджет — ручка; выбранный — с ручками по углам; ПКМ —
     // настройки
     if st.editing {
-        // спрятанный: на столе его нет, в редакторе — затемнён и перечёркнутый глаз
+        // спрятанный: на столе его нет, в редакторе — затемнён и закрытый глаз
         if !w.on {
             ui.cv.fill(r, t.bg.alpha(0.72));
-            ui.cv.icon("eye", r.x + r.w / 2 - 7, r.y + r.h / 2 - 7, 2, t.text_dim);
-            ui.cv.fill(R::new(r.x + r.w / 2 - 9, r.y + r.h / 2 - 1, 18, 2), t.text_dim);
+            ui.cv.icon("eye_off", r.x + r.w / 2 - 7, r.y + r.h / 2 - 7, 2, t.text_dim);
         }
         let sel = st.sel_widget == id;
         if sel {
@@ -2195,7 +2194,7 @@ pub fn draw_editbar(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     for (icon, act, tone, active) in [
         ("copy", Act::WSet(id, "dup", ""), Tone::Plain, false),
         ("gear", Act::WMenu(id), Tone::Plain, false),
-        ("eye", Act::WSet(id, "on", ""), Tone::Plain, !on),
+        (if on { "eye" } else { "eye_off" }, Act::WSet(id, "on", ""), Tone::Plain, !on),
         ("trash", Act::WDel(id), Tone::Danger, false),
     ] {
         ui.button(R::new(x, 9, 28, 26), "", icon, tone, active, sel.is_some(), act);

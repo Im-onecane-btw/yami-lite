@@ -278,7 +278,7 @@ fn module_row(ui: &mut Ui, st: &State, r: R, si: usize, i: usize, m: &str, live:
     bx -= 22;
     ui.ghost(
         R::new(bx, r.y + 4, 20, 22),
-        if hidden { "shade" } else { "eye" },
+        if hidden { "eye_off" } else { "eye" },
         Act::SModHide(m.to_string()),
     );
     bx -= 22;
