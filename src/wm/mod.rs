@@ -53,6 +53,8 @@ mod backend;
     feature = "labwc"
 ))]
 pub use backend::set_cursor;
+#[cfg(feature = "hyprland")]
+pub use backend::{reset_borders, set_borders};
 pub use backend::{game_focused, layout_only, spawn_stream, Raw, APPID_HINT, NAME};
 
 use std::sync::mpsc;

@@ -14,6 +14,10 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
+#[path = "hypr_borders.rs"]
+mod borders;
+pub use borders::{reset_borders, set_borders};
+
 pub const NAME: &str = "Hyprland";
 /// где посмотреть app-id окна (class)
 pub const APPID_HINT: &str = "hyprctl clients";
@@ -38,6 +42,8 @@ fn dir() -> Option<PathBuf> {
 
 fn request(cmd: &str) -> Option<String> {
     let mut s = UnixStream::connect(dir()?.join(".socket.sock")).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    s.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
     s.write_all(cmd.as_bytes()).ok()?;
     let mut out = String::new();
     s.read_to_string(&mut out).ok()?;
@@ -201,9 +207,13 @@ pub fn spawn_stream(send: impl Fn(Raw) + Send + 'static) {
         .name("hypr-events".into())
         .spawn(move || loop {
             if let Some(s) = dir().and_then(|d| UnixStream::connect(d.join(".socket2.sock")).ok()) {
+                borders::refresh(false);
                 let _ = tx.send(None);
                 for line in BufReader::new(s).lines() {
                     let Ok(line) = line else { break };
+                    if line.starts_with("configreloaded>>") {
+                        borders::refresh(true);
+                    }
                     let urgent = line
                         .strip_prefix("urgent>>")
                         .map(|a| addr(&Value::from(a.trim())));

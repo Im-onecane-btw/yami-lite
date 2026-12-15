@@ -21,6 +21,7 @@ pub const APPS: &[(&str, &str, &str)] = &[
     ("foot", "foot", "include в foot.ini"),
     ("alacritty", "alacritty", "import в alacritty.toml"),
     ("fuzzel", "fuzzel", "include в fuzzel.ini"),
+    ("hyprland", "Hyprland", "рамки окон через IPC, без правки конфига"),
     ("niri", "niri", "рамки окон: include в конце config.kdl"),
     (
         "umbriel",
@@ -40,6 +41,7 @@ pub fn apps() -> impl Iterator<Item = &'static (&'static str, &'static str, &'st
     APPS.iter().chain(crate::appthemes::APPS.iter()).filter(|a| {
         (a.0 != "icons" || crate::features::RECOLOR)
             && (a.0 != "niri" || crate::features::NIRI)
+            && (a.0 != "hyprland" || crate::features::HYPRLAND)
             && (a.0 != "umbriel" || crate::features::UMBRIEL)
     })
 }
@@ -238,6 +240,8 @@ pub fn apply(p: &Pal, apps: &[String]) {
     }
     #[cfg(feature = "umbriel")]
     umbriel(p, on("umbriel"));
+    #[cfg(feature = "hyprland")]
+    crate::wm::set_borders(on("hyprland").then_some([p.accent.0, p.border.0]));
     icons(p, on("icons") && crate::features::RECOLOR);
     crate::appthemes::apply(p, &on);
 }

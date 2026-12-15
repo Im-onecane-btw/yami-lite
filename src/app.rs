@@ -1119,6 +1119,8 @@ pub fn run() {
             break;
         }
     }
+    #[cfg(feature = "hyprland")]
+    crate::wm::reset_borders();
     if app.restart {
         // exec вместо выхода: петля автозапуска niri после чистого выхода не перезапускает
         use std::os::unix::process::CommandExt;

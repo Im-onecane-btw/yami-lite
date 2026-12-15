@@ -253,6 +253,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("~/.config/hikari/templates: {{accent}}, {{bg}}… → файл", "~/.config/hikari/templates: {{accent}}, {{bg}}… → a file"),
     ("import в alacritty.toml", "import in alacritty.toml"),
     ("include в fuzzel.ini", "include in fuzzel.ini"),
+    ("рамки окон через IPC, без правки конфига", "window borders via IPC, no config edits"),
     ("рамки окон: include в конце config.kdl", "window borders: include at the end of config.kdl"),
     ("палитра — шелл и выбранные программы сразу", "palette: the shell and the chosen apps at once"),
     ("файл цветов — hikari-colors.* рядом с конфигом и строка подключения; где строкой нельзя — тема Hikari, её выбирают в самой программе. Выключил — наши файлы и строки уходят", "the colours go to hikari-colors.* next to the app's config plus an include line; where a line can't do it, a Hikari theme you pick in the app. Off removes our files and lines"),
