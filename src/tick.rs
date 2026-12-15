@@ -98,6 +98,7 @@ impl App {
         reap_inherited();
         // скриншот: вспышка догорела, курсор ушёл из горячего угла — закрыть оверлей
         self.snap_tick();
+        self.save_settings_if_changed();
         self.bak_tick();
         self.icons_poll();
         self.news_tick();
@@ -281,6 +282,11 @@ impl App {
                 self.st.osd = None;
                 self.close_kind(&SKind::Osd);
             }
+        }
+        if self.st.locked {
+            self.st.pending_leds.clear();
+        } else if self.st.osd.is_none() && self.st.island.live.is_none() {
+            self.next_led_osd();
         }
     }
 

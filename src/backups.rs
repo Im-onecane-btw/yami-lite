@@ -39,16 +39,21 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-/// папку целиком (обычные файлы и вложенные папки; ссылки — мимо)
+/// Ссылки переносим как есть, не обходим их цели.
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)?.flatten() {
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
         let ft = e.file_type()?;
         let dst = to.join(e.file_name());
         if ft.is_dir() {
             copy_tree(&e.path(), &dst)?;
         } else if ft.is_file() {
             std::fs::copy(e.path(), dst)?;
+        } else if ft.is_symlink() {
+            std::os::unix::fs::symlink(std::fs::read_link(e.path())?, dst)?;
+        } else {
+            return Err(std::io::ErrorKind::Unsupported.into());
         }
     }
     Ok(())
@@ -67,18 +72,21 @@ fn size_of(p: &Path) -> u64 {
 }
 
 /// копии, новые первыми
-pub fn list() -> Vec<Entry> {
-    let mut v: Vec<Entry> = std::fs::read_dir(dir())
+fn entries(root: &Path) -> Vec<Entry> {
+    let mut v: Vec<Entry> = std::fs::read_dir(root)
         .map(|rd| {
             rd.flatten()
                 .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
                 .filter_map(|e| {
                     let name = e.file_name().to_str()?.to_string();
+                    if name.starts_with('.') {
+                        return None;
+                    }
                     let (stamp, kind) = name.rsplit_once('-')?;
                     let (d, t) = stamp.split_once('_')?;
                     let when = format!("{d} {}", t.get(..5)?.replace('-', ":"));
                     Some(Entry {
-                        size: size_of(&e.path()),
+                        size: 0,
                         kind: kind.to_string(),
                         when,
                         name,
@@ -91,67 +99,82 @@ pub fn list() -> Vec<Entry> {
     v
 }
 
-/// снять копию сейчас; daily и before сверх keep — удалить старые
-pub fn make(kind: &str, keep: u32) -> Result<String, String> {
-    let d = dir();
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
-    let mut name = format!("{}-{kind}", crate::snap::strftime("%Y-%m-%d_%H-%M-%S"));
-    // две за одну секунду (возврат сразу после ручной) — вторая с суффиксом
-    let mut n = 2;
-    while d.join(&name).exists() {
-        name = format!("{}.{n}-{kind}", crate::snap::strftime("%Y-%m-%d_%H-%M-%S"));
-        n += 1;
+fn list(root: &Path) -> Vec<Entry> {
+    let mut items = entries(root);
+    items.truncate(40);
+    for e in &mut items {
+        e.size = size_of(&root.join(&e.name));
     }
-    copy_tree(&src(), &d.join(&name)).map_err(|e| e.to_string())?;
-    if kind != "manual" {
-        for old in list()
-            .into_iter()
-            .filter(|e| e.kind == kind)
-            .skip(keep.max(1) as usize)
-        {
-            let _ = std::fs::remove_dir_all(d.join(&old.name));
+    items
+}
+
+fn snapshot(from: &Path, root: &Path, kind: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(root)?;
+    std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700))?;
+    if root.canonicalize()?.starts_with(from.canonicalize()?) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let stage = tempfile::tempdir_in(root)?;
+    copy_tree(from, stage.path())?;
+    let stamp = crate::snap::strftime("%Y-%m-%d_%H-%M-%S");
+    for i in 1u64.. {
+        let suffix = if i == 1 {
+            String::new()
+        } else {
+            format!(".{i:08}")
+        };
+        let dst = root.join(format!("{stamp}{suffix}-{kind}"));
+        match crate::fileops::rename_new(stage.path(), &dst) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            result => return result,
         }
     }
-    Ok(name)
+    unreachable!()
 }
 
-/// имя копии из списка (а не путь со стороны): без «/» и «..»
-fn valid(name: &str) -> bool {
-    !name.is_empty() && !name.contains('/') && name != "." && name != ".."
-}
-
-pub fn remove(name: &str) {
-    if valid(name) {
-        let _ = std::fs::remove_dir_all(dir().join(name));
-    }
-}
-
-/// вернуть копию: текущее — в «до возврата», папка настроек — как в копии
-pub fn restore(name: &str, keep: u32) -> Result<(), String> {
-    let from = dir().join(name);
-    if !valid(name) || !from.is_dir() {
-        return Err("нет такой копии".into());
-    }
-    make("before", keep)?;
-    let to = src();
-    // старые файлы — прочь, иначе то, чего в копии не было, осталось бы
-    if let Ok(rd) = std::fs::read_dir(&to) {
-        for e in rd.flatten() {
-            let p = e.path();
-            let _ = if e.file_type().is_ok_and(|t| t.is_dir()) {
-                std::fs::remove_dir_all(p)
-            } else {
-                std::fs::remove_file(p)
-            };
+fn rotate(root: &Path, kind: &str, keep: u32) {
+    for old in entries(root)
+        .into_iter()
+        .filter(|e| e.kind == kind)
+        .skip(keep.max(1) as usize)
+    {
+        if let Err(e) = std::fs::remove_dir_all(root.join(old.name)) {
+            eprintln!("hikari: {e}");
         }
     }
-    copy_tree(&from, &to).map_err(|e| e.to_string())
+}
+
+fn selected(root: &Path, name: &str) -> std::io::Result<PathBuf> {
+    if !entries(root).iter().any(|e| e.name == name) {
+        return Err(std::io::ErrorKind::NotFound.into());
+    }
+    Ok(root.join(name))
+}
+
+fn restore(active: &Path, root: &Path, name: &str, keep: u32) -> std::io::Result<()> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    let active = active.canonicalize()?;
+    let active = active.as_path();
+    let from = selected(root, name)?;
+    let stage = tempfile::tempdir_in(active.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?;
+    copy_tree(&from, stage.path())?;
+    let settings = stage.path().join("settings.json");
+    if !settings.try_exists()? && active.join("settings.json").try_exists()? {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    if settings.try_exists()? {
+        crate::config::read_object(&settings)?;
+    }
+    snapshot(active, root, "before")?;
+    // До обмена рабочее дерево не меняется. После обмена старое дерево принадлежит stage.
+    renameat_with(CWD, stage.path(), CWD, active, RenameFlags::EXCHANGE)?;
+    rotate(root, "before", keep);
+    Ok(())
 }
 
 /// пора ли суточной: последней daily нет или ей сутки
 fn daily_due() -> bool {
-    let newest = list().into_iter().find(|e| e.kind == "daily");
+    let newest = entries(&dir()).into_iter().find(|e| e.kind == "daily");
     newest.is_none_or(|e| {
         std::fs::metadata(dir().join(e.name))
             .and_then(|m| m.modified())
@@ -210,7 +233,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         "save",
         Tone::Plain,
         false,
-        true,
+        !st.bak_busy,
         Act::SCycle("bak_make"),
     );
     if !st.bak_msg.is_empty() {
@@ -226,7 +249,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     );
     y += 44;
     y = title(ui, b.x, y, b.w, "сохранённые");
-    let list = list();
+    let list = &st.backups;
     if list.is_empty() {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "пока ни одной", t.text_faint);
         return;
@@ -243,7 +266,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
             "",
             Tone::Plain,
             false,
-            true,
+            !st.bak_busy,
             Act::BakRestore(e.name.clone()),
         );
         ui.button(
@@ -252,54 +275,142 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
             "trash",
             Tone::Ghost,
             false,
-            true,
+            !st.bak_busy,
             Act::BakDel(e.name.clone()),
         );
         y += 40;
     }
 }
 
-impl App {
-    pub fn bak_make(&mut self) {
-        self.save_now();
-        self.st.bak_msg = match make("manual", self.st.set.backup_keep) {
-            Ok(_) => crate::tf!("сохранено", "saved").to_string(),
-            Err(e) => crate::tf!("не вышло: {}", "failed: {}", e),
-        };
-        self.dirty_panels();
-    }
+enum Job {
+    Refresh,
+    Daily,
+    Manual,
+    Restore(String),
+    Delete(String),
+}
 
-    pub fn bak_restore(&mut self, name: &str) {
-        self.save_now();
-        match restore(name, self.st.set.backup_keep) {
-            Ok(()) => {
-                self.st.bak_msg = crate::tf!("возвращено", "restored").to_string();
-                self.ipc("reload");
-            }
-            Err(e) => self.st.bak_msg = crate::tf!("не вышло: {}", "failed: {}", e),
+impl Job {
+    fn run(&self, keep: u32) -> std::io::Result<String> {
+        if matches!(self, Self::Refresh) {
+            return Ok(String::new());
         }
+        let _guard = crate::config::settings_lock()?;
+        let root = dir();
+        let active = src();
+        match self {
+            Self::Manual => {
+                snapshot(&active, &root, "manual")?;
+                return Ok(crate::i18n::tr("сохранено").into());
+            }
+            Self::Daily if daily_due() => {
+                snapshot(&active, &root, "daily")?;
+                rotate(&root, "daily", keep);
+            }
+            Self::Restore(name) => {
+                restore(&active, &root, name, keep)?;
+                return Ok(crate::i18n::tr("возвращено").into());
+            }
+            Self::Delete(name) => std::fs::remove_dir_all(selected(&root, name)?)?,
+            _ => {}
+        }
+        Ok(String::new())
+    }
+}
+
+impl App {
+    fn bak_start(&mut self, job: Job) {
+        if self.st.bak_busy {
+            return;
+        }
+        if matches!(job, Job::Manual | Job::Restore(_)) && self.save_now().is_err() {
+            return;
+        }
+        let keep = self.st.set.backup_keep;
+        let tx = self.tx.clone();
+        self.st.bak_busy = true;
+        self.st.bak_msg = "…".into();
         self.dirty_panels();
+        std::thread::spawn(move || {
+            let result = job.run(keep).map_err(|e| e.to_string());
+            let reload = matches!(job, Job::Restore(_)) && result.is_ok();
+            if let Err(e) = &result {
+                eprintln!("hikari: {e}");
+            }
+            let _ = tx.send(crate::app::Msg::Backups(list(&dir()), result, reload));
+        });
     }
 
+    pub fn bak_refresh(&mut self) {
+        self.bak_start(Job::Refresh);
+    }
+    pub fn bak_make(&mut self) {
+        self.bak_start(Job::Manual);
+    }
+    pub fn bak_restore(&mut self, name: &str) {
+        self.bak_start(Job::Restore(name.into()));
+    }
     pub fn bak_del(&mut self, name: &str) {
-        remove(name);
-        self.dirty_panels();
+        self.bak_start(Job::Delete(name.into()));
     }
 
-    /// раз в 10 минут: включено и пора — суточная копия в фоне
     pub fn bak_tick(&mut self) {
         let n = now();
-        if !self.st.set.backup_daily || n - CHECKED.load(Ordering::Relaxed) < 600 {
+        if self.st.bak_busy
+            || !self.st.set.backup_daily
+            || n - CHECKED.load(Ordering::Relaxed) < 600
+        {
             return;
         }
         CHECKED.store(n, Ordering::Relaxed);
-        let keep = self.st.set.backup_keep;
-        std::thread::spawn(move || {
-            if daily_due() {
-                if let Err(e) = make("daily", keep) {
-                    eprintln!("backups: {e}");
-                }
-            }
-        });
+        self.bak_start(Job::Daily);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn oldest_before() {
+        let d = tempfile::tempdir().unwrap();
+        let active = d.path().join("config");
+        let root = d.path().join("backups");
+        std::fs::create_dir(&active).unwrap();
+        std::fs::write(active.join("current"), "keep").unwrap();
+        for i in 1..=3 {
+            let path = root.join(format!("2000-01-0{i}_12-00-00-before"));
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("note"), i.to_string()).unwrap();
+            std::os::unix::fs::symlink("note", path.join("link")).unwrap();
+        }
+        restore(&active, &root, &list(&root)[2].name, 3).unwrap();
+        assert_eq!(std::fs::read_to_string(active.join("link")).unwrap(), "1");
+        assert!(active.join("link").is_symlink());
+        assert_eq!(list(&root).len(), 3);
+        assert!(root.join(&list(&root)[0].name).join("current").exists());
+    }
+
+    #[test]
+    fn incomplete_snapshot_preserves_active_tree() {
+        let d = tempfile::tempdir().unwrap();
+        let active = d.path().join("config");
+        let root = d.path().join("backups");
+        let name = "2001-01-01_00-00-00-manual";
+        std::fs::create_dir(&active).unwrap();
+        std::fs::create_dir_all(root.join(name)).unwrap();
+        let path = active.join("settings.json");
+        std::fs::write(&path, "{}").unwrap();
+        assert!(restore(&active, &root, name, 3).is_err());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "{}");
+    }
+
+    #[test]
+    fn failed_snapshot_is_invisible() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("backups");
+        let active = d.path().join("config");
+        std::fs::write(&active, "not a directory").unwrap();
+        assert!(snapshot(&active, &root, "manual").is_err());
+        assert!(list(&root).is_empty());
     }
 }

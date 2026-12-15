@@ -76,7 +76,14 @@ shell_cmd() {
 }
 
 build() {
-    cargo build --features "$features" 2>&1 | grep -E "^(error|warning: unused)" -A5 || true
+    mkdir -p "$nest"
+    if cargo build --features "$features" >"$nest/build.log" 2>&1; then
+        grep -E '^warning:' -A5 "$nest/build.log" || true
+    else
+        status=$?
+        cat "$nest/build.log" >&2
+        exit "$status"
+    fi
 }
 
 # шелл внутри: через niri, чтобы получил его окружение (дисплей, сокет niri, D-Bus)

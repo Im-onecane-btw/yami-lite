@@ -21,6 +21,9 @@ const TEMPLATE: &str =
 pub struct Note {
     pub path: PathBuf,
     pub text: String,
+    saved: String,
+    conflict: Option<PathBuf>,
+    failed: bool,
     mtime: Option<std::time::SystemTime>,
     pub scroll: i32,
     /// высота содержимого с прошлого кадра (докуда листать)
@@ -31,6 +34,38 @@ pub struct Note {
     last_click: Option<Instant>,
     /// правка: где на экране буквы видимой части (x, y, байт) — щелчок ставит курсор
     pub glyphs: std::cell::RefCell<Vec<(i32, i32, usize)>>,
+}
+
+impl Note {
+    fn save(&mut self) -> std::io::Result<Option<PathBuf>> {
+        use std::io::Write;
+        if self.text == self.saved {
+            return Ok(None);
+        }
+        let mut created = None;
+        let target = self.conflict.as_ref().unwrap_or(&self.path);
+        let same = match std::fs::read_to_string(target) {
+            Ok(text) => text == self.saved,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e),
+        };
+        if same {
+            hikari_px::paths::write_atomic(target, &self.text)?;
+        } else {
+            // Внешнюю версию оставляем на месте. До выхода из правки пишем в отдельный файл.
+            let mut tmp = tempfile::Builder::new()
+                .prefix("notes-conflict-")
+                .suffix(".md")
+                .tempfile_in(self.path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?;
+            tmp.write_all(self.text.as_bytes())?;
+            let (_, path) = tmp.keep()?;
+            self.conflict = Some(path.clone());
+            created = Some(path);
+        }
+        self.saved.clone_from(&self.text);
+        self.mtime = None;
+        Ok(created)
+    }
 }
 
 pub fn size(size: &str) -> (i32, i32) {
@@ -415,17 +450,39 @@ impl App {
             if n.editing {
                 continue;
             }
+            if n.text != n.saved {
+                self.notes_save(id);
+                continue;
+            }
             if !path.exists() {
+                use std::io::Write;
                 if let Some(d) = path.parent() {
                     let _ = std::fs::create_dir_all(d);
                 }
-                let _ = std::fs::write(&path, crate::i18n::tr(TEMPLATE));
+                if let Ok(mut f) = std::fs::File::create_new(&path) {
+                    if let Err(e) = f.write_all(crate::i18n::tr(TEMPLATE).as_bytes()) {
+                        eprintln!("hikari: {}: {e}", path.display());
+                    }
+                }
             }
             let m = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-            if m != n.mtime {
+            if m != n.mtime || m.is_none() {
+                let text = match std::fs::read_to_string(&path) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        if !n.failed {
+                            eprintln!("hikari: {}: {e}", path.display());
+                        }
+                        n.failed = true;
+                        continue;
+                    }
+                };
+                n.failed = false;
+                n.conflict = None;
                 n.mtime = m;
-                n.text = std::fs::read_to_string(&path).unwrap_or_default();
-                n.cur = n.cur.min(n.text.len());
+                n.saved.clone_from(&text);
+                n.text = text;
+                n.cur = n.text.floor_char_boundary(n.cur.min(n.text.len()));
                 self.dirty(&SKind::Widget(id));
             }
         }
@@ -435,8 +492,26 @@ impl App {
         let Some(n) = self.st.notes.get_mut(&id) else {
             return;
         };
-        let _ = hikari_px::paths::write_atomic(&n.path, &n.text);
-        n.mtime = std::fs::metadata(&n.path).and_then(|m| m.modified()).ok();
+        match n.save() {
+            Ok(path) => {
+                n.failed = false;
+                if let Some(path) = path {
+                    self.toast_note(
+                        "заметки",
+                        &crate::tf!(
+                            "Файл изменился. Ваша копия — {}",
+                            "File changed. Your copy is at {}",
+                            path.display()
+                        ),
+                    );
+                }
+            }
+            Err(e) if !n.failed => {
+                n.failed = true;
+                self.toast_note("не вышло", &e.to_string());
+            }
+            Err(_) => {}
+        }
     }
 
     /// квадратик дела: [ ] ↔ [x] в той строке файла
@@ -616,6 +691,24 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_edit_survives() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("note");
+        let mut n = Note {
+            path: path.clone(),
+            text: "old".into(),
+            saved: "old".into(),
+            ..Note::default()
+        };
+        std::fs::write(&path, "outside").unwrap();
+        assert!(n.save().unwrap().is_none());
+        n.text = "mine".into();
+        let other = n.save().unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(other).unwrap(), "mine");
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "outside");
+    }
 
     #[test]
     fn markdown_blocks() {

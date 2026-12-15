@@ -211,7 +211,7 @@ impl Convert {
             .collect()
     }
 
-    fn currency_rows(&self, amount: f64, from: &'static str, to: &[Thing]) -> Vec<Item> {
+    fn currency_rows(&self, amount: f64, from: &str, to: &[Thing]) -> Vec<Item> {
         self.ensure_fresh();
         let targets: Vec<String> = if to.is_empty() {
             self.home
@@ -223,7 +223,7 @@ impl Convert {
             to.iter()
                 .filter_map(|t| {
                     if let Thing::Cur(c) = t {
-                        Some((*c).to_owned())
+                        Some(c.to_string())
                     } else {
                         None
                     }

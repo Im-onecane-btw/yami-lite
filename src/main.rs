@@ -127,7 +127,13 @@ fn main() {
     #[cfg(feature = "rename")]
     rename::adopt();
     #[cfg(feature = "rename")]
-    let renamed = rename::migrate() | rename::cleanup();
+    let renamed = match config::settings_lock() {
+        Ok(_guard) => rename::migrate() | rename::cleanup(),
+        Err(e) => {
+            eprintln!("hikari: {e}");
+            false
+        }
+    };
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 1 {
         // один экземпляр: шелл уже работает — открыть его настройки (ярлык в лаунчере), иначе стартовать

@@ -136,8 +136,16 @@ impl History {
         let mut lines: Vec<(&String, &u32)> = self.counts.iter().collect();
         lines.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
         let text: String = lines.iter().map(|(k, n)| format!("{k}|{n}\n")).collect();
-        let tmp = path.with_extension("tmp");
-        if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, path).is_ok() {
+        use std::io::Write;
+        let result = (|| -> std::io::Result<()> {
+            let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+            tmp.write_all(text.as_bytes())?;
+            tmp.persist(path)?;
+            Ok(())
+        })();
+        if let Err(e) = result {
+            eprintln!("hikari: {e}");
+        } else {
             self.stamp = mtime(path);
         }
     }

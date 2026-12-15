@@ -16,7 +16,6 @@
 use crate::app::{App, SKind, State};
 use crate::gfx::{C, R};
 use calloop::timer::{TimeoutAction, Timer};
-use smithay_client_toolkit::compositor::Region;
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 use smithay_client_toolkit::shm::slot::{Buffer, SlotPool};
 use std::collections::HashMap;
@@ -621,11 +620,7 @@ impl App {
                 // над значками мышь — сквозь снег, к виджетам и столу; под ними — к снегу (курсор
                 // расталкивает его), если стола нет, а есть — курсор знает стол
                 if over {
-                    if let Ok(r) = Region::new(&self.compositor) {
-                        s.layer.wl_surface().set_input_region(Some(r.wl_region()));
-                    }
-                    s.input = Some(vec![]);
-                    s.input_set = s.input.clone();
+                    s.pass_through(&self.compositor);
                 }
                 s.layer.commit();
             }

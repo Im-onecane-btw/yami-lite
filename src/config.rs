@@ -9,6 +9,32 @@ use std::path::PathBuf;
 
 pub use hikari_px::paths::{config_dir, data_dir, home, state_dir, write_atomic};
 
+/// Блокировка вне дерева настроек переживает замену каталога при восстановлении.
+pub fn settings_lock() -> std::io::Result<std::fs::File> {
+    let dir = config_dir();
+    std::fs::create_dir_all(&dir)?;
+    let file = std::fs::File::options()
+        .create(true)
+        .append(true)
+        .open(dir.join(".hikari.lock"))?;
+    file.lock()?;
+    Ok(file)
+}
+
+pub fn read_object(
+    path: &std::path::Path,
+) -> std::io::Result<serde_json::Map<String, serde_json::Value>> {
+    let text = std::fs::read_to_string(path)?;
+    serde_json::from_str(&text).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+pub fn current_object() -> std::io::Result<serde_json::Map<String, serde_json::Value>> {
+    match read_object(&settings_path()) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        result => result,
+    }
+}
+
 pub fn settings_path() -> PathBuf {
     config_dir().join("hikari/settings.json")
 }
@@ -962,20 +988,26 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load() -> Settings {
-        let p = settings_path();
-        match std::fs::read_to_string(&p) {
-            Ok(t) => {
-                let mut s = Settings::lenient(&t);
-                s.migrate(&t);
-                s.migrate_seps();
-                // виджета агента больше нет
-                s.widgets.retain(|w| w.kind != "agent");
-                s.sanitize();
-                hikari_px::time::set_12h(s.clock_12h);
-                s
-            }
-            Err(_) => Settings::default(),
-        }
+        Self::read().unwrap_or_else(|e| {
+            eprintln!("hikari: {}: {e}", settings_path().display());
+            Self::default()
+        })
+    }
+
+    pub fn read() -> std::io::Result<Self> {
+        let map = current_object()?;
+        Ok(Self::from_disk(map))
+    }
+
+    pub fn from_disk(map: serde_json::Map<String, serde_json::Value>) -> Self {
+        let t = serde_json::Value::Object(map).to_string();
+        let mut s = Settings::lenient(&t);
+        s.migrate(&t);
+        s.migrate_seps();
+        s.widgets.retain(|w| w.kind != "agent");
+        s.sanitize();
+        hikari_px::time::set_12h(s.clock_12h);
+        s
     }
 
     /// строки из файла (правка руками, чужая тема): имена — без управляющих символов, кавычек и
@@ -1446,6 +1478,18 @@ mod tests {
         s.migrate(raw);
         s.migrate_seps();
         s
+    }
+
+    #[test]
+    fn strict_object_reader() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("settings.json");
+        for text in ["{", "", "[]", "null"] {
+            std::fs::write(&p, text).unwrap();
+            assert!(super::read_object(&p).is_err());
+        }
+        std::fs::write(&p, "{}").unwrap();
+        assert!(super::read_object(&p).unwrap().is_empty());
     }
 
     #[test]

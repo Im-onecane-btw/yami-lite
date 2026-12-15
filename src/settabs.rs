@@ -414,8 +414,6 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     // где действует стиль: шелл и вся система (тема hikari-icons)
     let hint = if st.icons_job.is_some() {
         "собираю тему значков для системы…"
-    } else if s.icon_style == "orig" {
-        ""
     } else {
         ""
     };

@@ -43,7 +43,7 @@ fn keyboard(name: &str) -> bool {
 
 /// Первое чтение нового устройства — исходный уровень, а не событие.
 fn scan(dir: &Path, accept: fn(&str) -> bool, old: &[Backlight]) -> Vec<Backlight> {
-    std::fs::read_dir(dir)
+    let mut devices: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -57,7 +57,28 @@ fn scan(dir: &Path, accept: fn(&str) -> bool, old: &[Backlight]) -> Vec<Backligh
                 .and_then(|b| b.last);
             Some(Backlight { path, max, last })
         })
-        .collect()
+        .collect();
+    devices.sort_by(|a, b| a.path.cmp(&b.path));
+    devices
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Changes {
+    screen: bool,
+    keyboard: bool,
+}
+
+impl Changes {
+    pub fn events(self, old: Leds, new: Leds) -> impl Iterator<Item = &'static str> {
+        [
+            (old.caps != new.caps, "caps"),
+            (old.num != new.num, "num"),
+            (self.keyboard, "kbd"),
+            (self.screen, "bright"),
+        ]
+        .into_iter()
+        .filter_map(|(changed, k)| changed.then_some(k))
+    }
 }
 
 /// Отслеживаем каждую клавиатуру отдельно: у них могут отличаться и уровни, и шкалы.
@@ -119,14 +140,11 @@ pub fn spawn(tx: Sender<Msg>) {
                     num: any_on(&num),
                 };
                 // Два устройства могут подряд перейти на один и тот же процент.
-                let event = if kbd.is_some() {
-                    Some("kbd")
-                } else if screen.is_some() {
-                    Some("bright")
-                } else {
-                    None
+                let event = Changes {
+                    screen: screen.is_some(),
+                    keyboard: kbd.is_some(),
                 };
-                if now != last || event.is_some() {
+                if now != last || event.screen || event.keyboard {
                     if tx.send(Msg::Leds(now, event)).is_err() {
                         return;
                     }
@@ -146,33 +164,41 @@ pub fn set_brightness(v: f32) {
         let _ = std::thread::Builder::new()
             .name("brightness".into())
             .spawn(move || {
-                let Some(Backlight { path, max, .. }) =
-                    scan(Path::new(SCREENS), |_| true, &[]).into_iter().next()
-                else {
-                    return;
-                };
-                let Some(name) = path
-                    .parent()
-                    .and_then(|d| d.file_name())
-                    .map(|n| n.to_string_lossy().to_string())
-                else {
-                    return;
-                };
-                let Ok(c) = zbus::blocking::Connection::system() else {
-                    return;
-                };
+                let mut connection = None;
                 while let Ok(mut v) = rx.recv() {
                     while let Ok(n) = rx.try_recv() {
                         v = n;
                     }
+                    // Устройство и шкала могли смениться после подключения монитора.
+                    let Some(Backlight { path, max, .. }) =
+                        scan(Path::new(SCREENS), |_| true, &[]).into_iter().next()
+                    else {
+                        continue;
+                    };
+                    let Some(name) = path
+                        .parent()
+                        .and_then(Path::file_name)
+                        .and_then(|n| n.to_str())
+                    else {
+                        continue;
+                    };
+                    if connection.is_none() {
+                        connection = zbus::blocking::Connection::system().ok();
+                    }
+                    let Some(c) = connection.as_ref() else {
+                        continue;
+                    };
                     let val = ((v.clamp(0.01, 1.0) * max as f32).round() as u32).max(1);
-                    let _ = c.call_method(
+                    if let Err(e) = c.call_method(
                         Some("org.freedesktop.login1"),
                         "/org/freedesktop/login1/session/auto",
                         Some("org.freedesktop.login1.Session"),
                         "SetBrightness",
-                        &("backlight", name.as_str(), val),
-                    );
+                        &("backlight", name, val),
+                    ) {
+                        eprintln!("hikari: {e}");
+                        connection = None;
+                    }
                 }
             });
         tx
@@ -183,6 +209,16 @@ pub fn set_brightness(v: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn simultaneous_changes() {
+        let changes = Changes {
+            screen: true,
+            keyboard: true,
+        };
+        let events: Vec<_> = changes.events(Leds::default(), Leds::default()).collect();
+        assert_eq!(events, ["kbd", "bright"]);
+    }
 
     #[test]
     fn keyboard_names() {

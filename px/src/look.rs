@@ -122,28 +122,3 @@ impl Look {
         }
     }
 }
-
-/// «сделать обоями» из файлов и просмотрщика: путь — в настройки шелла, остальное не трогаем.
-/// Шелл замечает новый файл настроек сам и готовит картинку (wall.rs).
-pub fn set_wallpaper(p: &std::path::Path) -> bool {
-    let path = crate::paths::shell_settings();
-    let Some(mut v) = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-    else {
-        return false;
-    };
-    let Some(o) = v.as_object_mut() else {
-        return false;
-    };
-    let abs = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    o.insert(
-        "wallpaper".into(),
-        serde_json::Value::String(abs.to_string_lossy().to_string()),
-    );
-    crate::paths::write_atomic(
-        &path,
-        &(serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"),
-    )
-    .is_ok()
-}

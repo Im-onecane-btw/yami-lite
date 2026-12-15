@@ -127,7 +127,9 @@ impl App {
         if matches!(op, "apply" | "remove") && name.is_empty() {
             return;
         }
-        self.save_now();
+        if op != "list" && self.save_now().is_err() {
+            return;
+        }
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let r = match op {

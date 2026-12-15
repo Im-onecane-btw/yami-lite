@@ -328,9 +328,9 @@ impl App {
                 }
                 "open_config" => {
                     // на диске должно быть то, что сейчас в настройках
-                    let j = self.st.set.to_json();
-                    let _ = crate::config::write_atomic(&crate::config::settings_path(), &j);
-                    self.set_saved = j;
+                    if self.save_now().is_err() {
+                        return true;
+                    }
                     // настройки — слой над окнами: редактор открылся бы под ними (#8)
                     self.close_modal();
                     App::spawn(&[

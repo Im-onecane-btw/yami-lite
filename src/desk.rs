@@ -1538,17 +1538,22 @@ impl App {
             })
             .to_string(),
         };
-        let p = crate::fileops::unique(&dir, &name);
-        let r = match (folder, &template) {
-            (true, _) => std::fs::create_dir(&p),
-            (false, Some(t)) => std::fs::copy(t, &p).map(|_| ()),
-            (false, None) => std::fs::write(&p, ""),
+        let result = if let Some(t) = template {
+            crate::fileops::copy_into(&t, &dir)
+        } else {
+            crate::fileops::with_free_name(&dir, &name, |p| {
+                if folder {
+                    std::fs::create_dir(p)
+                } else {
+                    std::fs::File::create_new(p).map(drop)
+                }
+            })
         };
-        let Some(n) = p.file_name().map(|n| n.to_string_lossy().to_string()) else {
-            return;
-        };
-        match r {
-            Ok(()) => {
+        match result {
+            Ok(p) => {
+                let Some(n) = p.file_name().map(|n| n.to_string_lossy().to_string()) else {
+                    return;
+                };
                 if let Some(c) = cell {
                     self.st.desk.cells().insert(n.clone(), c);
                     save_places(&self.st.desk.places);
@@ -1591,7 +1596,7 @@ impl App {
             self.toast_note(crate::i18n::tr("не вышло переименовать"), &m);
             return;
         }
-        match std::fs::rename(&src, &dst) {
+        match crate::fileops::rename_new(&src, &dst) {
             Ok(()) => {
                 if let Some(c) = d.placement.get(&old).copied() {
                     d.cells().remove(&old);

@@ -13,14 +13,6 @@ const HELP: &str = "hikari config [list | get KEY | set KEY VALUE | reset [KEY] 
   path            where the file is
 Keys are camelCase, as in ~/.config/hikari/settings.json.";
 
-pub fn file_json() -> serde_json::Map<String, Value> {
-    std::fs::read_to_string(settings_path())
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
-}
-
 fn defaults() -> serde_json::Map<String, Value> {
     serde_json::to_value(Settings::default())
         .ok()
@@ -49,10 +41,31 @@ fn save(s: &Settings) -> bool {
 
 pub fn config(args: &[String]) -> i32 {
     let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let _guard = if matches!(a.first(), Some(&"set") | Some(&"reset")) {
+        match crate::config::settings_lock() {
+            Ok(lock) => Some(lock),
+            Err(e) => {
+                eprintln!("{e}");
+                return 1;
+            }
+        }
+    } else {
+        None
+    };
+    let current = || -> std::io::Result<Value> { Ok(serde_json::to_value(Settings::read()?)?) };
+    let mut cur = match a.as_slice() {
+        ["check"] | ["path"] | ["reset"] => Value::Null,
+        _ => match current() {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("{}: {e}", settings_path().display());
+                return 1;
+            }
+        },
+    };
     match a.as_slice() {
         ["path"] => println!("{}", settings_path().display()),
         [] | ["list"] => {
-            let cur = serde_json::to_value(Settings::load()).unwrap_or_default();
             let def = defaults();
             println!("# {}", settings_path().display());
             for (k, d) in &def {
@@ -65,7 +78,6 @@ pub fn config(args: &[String]) -> i32 {
             }
         }
         ["get", k] => {
-            let cur = serde_json::to_value(Settings::load()).unwrap_or_default();
             match cur.get(*k) {
                 Some(v) => println!(
                     "{}",
@@ -84,7 +96,6 @@ pub fn config(args: &[String]) -> i32 {
             }
             let val: Value =
                 serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.to_string()));
-            let mut cur = serde_json::to_value(Settings::load()).unwrap_or_default();
             cur[*k] = val;
             match serde_json::from_value::<Settings>(cur) {
                 Ok(s) => {
@@ -101,14 +112,29 @@ pub fn config(args: &[String]) -> i32 {
         }
         ["reset"] => {
             let p = settings_path();
-            let _ = std::fs::copy(&p, p.with_extension("json.bak"));
+            let backup = p.with_extension("json.bak");
+            let saved = match std::fs::read(&p) {
+                Ok(data) => {
+                    if let Err(e) = hikari_px::paths::write_bytes(&backup, &data) {
+                        eprintln!("{}: {e}", backup.display());
+                        return 1;
+                    }
+                    true
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return 1;
+                }
+            };
             if !save(&Settings::default()) {
                 return 1;
             }
-            println!(
-                "defaults written; the old file is {}",
-                p.with_extension("json.bak").display()
-            );
+            if saved {
+                println!("defaults written; the old file is {}", backup.display());
+            } else {
+                println!("defaults written");
+            }
         }
         ["reset", k] => {
             let def = defaults();
@@ -116,7 +142,6 @@ pub fn config(args: &[String]) -> i32 {
                 eprintln!("no such key: {k}");
                 return 2;
             };
-            let mut cur = serde_json::to_value(Settings::load()).unwrap_or_default();
             cur[*k] = d.clone();
             if !serde_json::from_value::<Settings>(cur)
                 .map(|s| save(&s))
@@ -126,7 +151,14 @@ pub fn config(args: &[String]) -> i32 {
             }
         }
         ["check"] => {
-            let (bad, unknown) = Settings::problems(&file_json());
+            let map = match crate::config::read_object(&settings_path()) {
+                Ok(map) => map,
+                Err(e) => {
+                    eprintln!("{}: {e}", settings_path().display());
+                    return 1;
+                }
+            };
+            let (bad, unknown) = Settings::problems(&map);
             for k in &bad {
                 println!("bad value, default used: {k}");
             }

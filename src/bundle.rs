@@ -93,14 +93,6 @@ pub fn unb64(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn settings_value() -> Map<String, Value> {
-    std::fs::read_to_string(settings_path())
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
-}
-
 /// картинка обоев в файл (подготовленная шеллом копия не нужна: она делается заново)
 fn wall_entry(set: &Map<String, Value>) -> Option<Value> {
     let p = set.get("wallpaper")?.as_str()?;
@@ -123,7 +115,7 @@ fn bundle() -> Value {
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|v| v.as_object().cloned())
-        .unwrap_or_else(settings_value);
+        .unwrap_or_default();
     let s: Map<String, Value> = set
         .iter()
         .filter(|(k, _)| is_look(k))
@@ -331,7 +323,8 @@ pub fn apply(name: &str) -> Result<(), String> {
     let p = theme_file(name)
         .ok_or_else(|| crate::tf!("нет такой темы: {}", "no such theme: {}", name))?;
     let b = load(&p)?;
-    let mut set = settings_value();
+    let _guard = crate::config::settings_lock().map_err(|e| e.to_string())?;
+    let mut set = crate::config::current_object().map_err(|e| e.to_string())?;
     for (k, v) in b["settings"].as_object().into_iter().flatten() {
         if is_look(k) {
             set.insert(k.clone(), v.clone());

@@ -660,9 +660,7 @@ fn width_build(st: &State, target: i32, ui: &mut Ui) -> (i32, Option<Build>) {
         let k = k_of(at);
         let cur = if to == 0 {
             target
-        } else if k >= 1.0 {
-            to
-        } else if to > from {
+        } else if k >= 1.0 || to > from {
             to
         } else {
             from
@@ -3247,30 +3245,7 @@ fn slot_list(ui: &mut Ui, st: &State, b: R, side: usize, at: R) {
 /// фишка модуля: ручка, имя (справа место под крестик)
 fn chip(ui: &mut Ui, r: R, name: &str, lifted: bool) {
     let t = ui.t;
-    let hov = ui.hover(r) && !lifted;
-    let stl = BoxStyle::new(
-        if lifted || hov {
-            t.surface_hi
-        } else {
-            t.surface
-        },
-        if lifted {
-            t.ember
-        } else if hov {
-            t.red
-        } else {
-            t.border
-        },
-    )
-    .bevel(true);
-    ui.cv.pxbox(r, &if lifted { stl.shadow(4) } else { stl });
-    let gc = if hov || lifted { t.red } else { t.text_faint };
-    for a in 0..3 {
-        for c in 0..2 {
-            ui.cv
-                .fill(R::new(r.x + 5 + c * 4, r.cy() - 5 + a * 4, 2, 2), gc);
-        }
-    }
+    crate::bartab::chip_frame(ui, r, lifted);
     ui.text_in(PX, R::new(r.x + 16, r.y, r.w - 40, r.h), name, t.text);
 }
 

@@ -287,44 +287,39 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     {
         return Ok(());
     }
-    if let Some(p) = path.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    let tmp = path.with_extension("tmp~");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    write_bytes(path, text.as_bytes())
 }
 
-/// Разбор JSON-настроек, прощающий ошибки: ключ с негодным значением берётся по умолчанию, а не
-/// весь файл (правят руками по ключу — одна опечатка не сбрасывает остальное). Неизвестные
-/// ключи пропускаются. Не JSON вовсе — значения по умолчанию.
-pub fn lenient_json<T: serde::de::DeserializeOwned + serde::Serialize + Default>(text: &str) -> T {
-    if let Ok(v) = serde_json::from_str::<T>(text) {
-        return v;
+/// Временный файл принадлежит только этой записи, даже при совпадении имён без расширения.
+pub fn write_bytes(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    if let Ok(meta) = path.metadata() {
+        tmp.as_file().set_permissions(meta.permissions())?;
     }
-    let Some(user) = serde_json::from_str::<serde_json::Value>(text)
-        .ok()
-        .and_then(|v| v.as_object().cloned())
-    else {
-        return T::default();
-    };
-    let mut base = serde_json::to_value(T::default()).unwrap_or_default();
-    for (k, x) in user {
-        let mut one = base.clone();
-        one[&k] = x.clone();
-        if serde_json::from_value::<T>(one).is_ok() {
-            base[&k] = x;
-        } else {
-            eprintln!("bad value for {k}, default used");
-        }
-    }
-    serde_json::from_value(base).unwrap_or_default()
+    tmp.write_all(data)?;
+    tmp.persist(path)?;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::{natural, private_tmp, tidy};
     use std::cmp::Ordering::*;
+
+    #[test]
+    fn unrelated_file_survives() {
+        let d = tempfile::tempdir().unwrap();
+        let other = d.path().join("notes.tmp~");
+        std::fs::write(&other, "old").unwrap();
+        super::write_atomic(&d.path().join("notes.md"), "new").unwrap();
+        assert_eq!(std::fs::read_to_string(other).unwrap(), "old");
+    }
 
     #[test]
     fn natural_order() {

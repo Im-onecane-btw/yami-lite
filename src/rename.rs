@@ -55,7 +55,7 @@ pub fn migrate() -> bool {
         if m.file_type().is_symlink() {
             // ссылка от пробной сборки — больше не нужна
             let _ = std::fs::remove_file(&old);
-        } else if m.is_dir() && std::fs::symlink_metadata(&new).is_err() && std::fs::rename(&old, &new).is_ok() {
+        } else if m.is_dir() && crate::fileops::rename_new(&old, &new).is_ok() {
             moved = true;
         }
     }
@@ -98,26 +98,30 @@ pub fn cleanup() -> bool {
             }
         }
     }
-    // тема значков: была системной — переезжает под новым именем, иначе просто уходит
+    // Переносим только активную тему. При конфликте обе папки остаются на месте.
     let icons = paths::data_dir().join("icons");
     let (old, new) = (icons.join("yami-icons"), icons.join(crate::icontheme::THEME));
-    if old.is_dir() {
-        if crate::icons::system_theme() == "yami-icons" && !new.exists() && std::fs::rename(&old, &new).is_ok() {
-            let idx = new.join("index.theme");
-            if let Ok(t) = std::fs::read_to_string(&idx) {
-                let _ = std::fs::write(&idx, t.replace("Name=yami icons", "Name=hikari icons"));
+    if old.is_dir() && crate::icons::system_theme() == "yami-icons" {
+        match crate::fileops::rename_new(&old, &new) {
+            Ok(()) => {
+                let idx = new.join("index.theme");
+                if let Ok(t) = std::fs::read_to_string(&idx) {
+                    let _ = paths::write_atomic(
+                        &idx,
+                        &t.replace("Name=yami icons", "Name=hikari icons"),
+                    );
+                }
+                crate::icontheme::set_system_theme(crate::icontheme::THEME);
+                did = true;
             }
-            crate::icontheme::set_system_theme(crate::icontheme::THEME);
-        } else {
-            let _ = std::fs::remove_dir_all(&old);
+            Err(e) => eprintln!("hikari: {} → {}: {e}", old.display(), new.display()),
         }
-        did = true;
     }
     did |= clean_settings();
     did
 }
 
-/// yami-* внутри папки (на два уровня) → hikari-*; если новое уже есть — старое удаляется
+/// yami-* внутри папки (на два уровня) → hikari-*; при конфликте оставляем оба
 fn rename_entries(dir: &Path, depth: u32) -> bool {
     let mut did = false;
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -125,12 +129,10 @@ fn rename_entries(dir: &Path, depth: u32) -> bool {
         let name = e.file_name().to_string_lossy().into_owned();
         if let Some(rest) = name.strip_prefix("yami-") {
             let to = dir.join(format!("{NEW}-{rest}"));
-            if to.exists() {
-                let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
-            } else {
-                let _ = std::fs::rename(&p, &to);
+            match crate::fileops::rename_new(&p, &to) {
+                Ok(()) => did = true,
+                Err(e) => eprintln!("hikari: {} → {}: {e}", p.display(), to.display()),
             }
-            did = true;
         } else if depth < 2 && e.file_type().is_ok_and(|t| t.is_dir()) && !p.join(".git").exists() {
             // копию репозитория для обновления (cache/hikari/src) не трогаем: это git
             did |= rename_entries(&p, depth + 1);
@@ -285,6 +287,18 @@ pub fn report() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn conflict_keeps_both() {
+        let dir = tempfile::tempdir().unwrap();
+        for n in ["hikari-test", "yami-test"] {
+            std::fs::write(dir.path().join(n), n).unwrap();
+        }
+        assert!(!super::rename_entries(dir.path(), 0));
+        for n in ["hikari-test", "yami-test"] {
+            assert_eq!(std::fs::read_to_string(dir.path().join(n)).unwrap(), n);
+        }
+    }
+
     #[test]
     fn report_lists_lines() {
         let f = vec![(

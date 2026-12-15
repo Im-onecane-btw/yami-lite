@@ -8,14 +8,14 @@ use super::{
     units::{self, Unit},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Thing {
-    Cur(&'static str),
+    Cur(std::borrow::Cow<'static, str>),
     Unit(&'static Unit),
 }
 
 impl Thing {
-    fn compatible(self, other: Thing) -> bool {
+    fn compatible(&self, other: &Thing) -> bool {
         match (self, other) {
             (Thing::Cur(a), Thing::Cur(b)) => a != b,
             (Thing::Unit(a), Thing::Unit(b)) => a.cat == b.cat && a.id != b.id,
@@ -58,7 +58,7 @@ impl Lookup<'_> {
     fn things(&self, word: &str) -> Vec<Thing> {
         let mut out = Vec::new();
         if let Some(c) = currency::lookup(word, self.known_code) {
-            out.push(Thing::Cur(if word == "¥" { self.yen } else { c }));
+            out.push(Thing::Cur(if word == "¥" { self.yen.into() } else { c }));
         }
         if let Some(u) = units::lookup(word) {
             out.push(Thing::Unit(u));
@@ -73,9 +73,9 @@ impl Lookup<'_> {
         if let Some(next) = t.get(i + 1) {
             for base in self.things(next) {
                 if let Thing::Cur(code) = base
-                    && let Some(c) = currency::adjective(w, code)
+                    && let Some(c) = currency::adjective(w, &code)
                 {
-                    return Some((vec![Thing::Cur(c)], 2));
+                    return Some((vec![Thing::Cur(c.into())], 2));
                 }
             }
             if w == "fl" && (next == "oz" || next == "oz.") {
@@ -174,7 +174,11 @@ pub fn parse(q: &str, look: &Lookup) -> Option<Parsed> {
         && let Some(c) = currency::lookup(w, look.known_code)
         && t.get(i + 1).and_then(|n| number(n)).is_some()
     {
-        from = Some(vec![Thing::Cur(if w == "¥" { look.yen } else { c })]);
+        from = Some(vec![Thing::Cur(if w == "¥" {
+            look.yen.into()
+        } else {
+            c
+        })]);
         i += 1;
     }
 
@@ -261,8 +265,8 @@ pub fn parse(q: &str, look: &Lookup) -> Option<Parsed> {
             .filter_map(|f| {
                 let to: Vec<Thing> = targets
                     .iter()
-                    .copied()
-                    .filter(|t| f.compatible(*t))
+                    .filter(|t| f.compatible(t))
+                    .cloned()
                     .collect();
                 (!to.is_empty()).then_some((f, to))
             })
@@ -286,7 +290,7 @@ mod tests {
     fn p(q: &str) -> Option<String> {
         let r = parse(q, &look())?;
         let name = |t: &Thing| match t {
-            Thing::Cur(c) => (*c).to_owned(),
+            Thing::Cur(c) => c.to_string(),
             Thing::Unit(u) => u.id.to_owned(),
         };
         let pairs: Vec<String> = r

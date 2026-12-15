@@ -132,9 +132,7 @@ fn write_file(path: &Path, data: &[u8]) -> std::io::Result<()> {
     if path.exists() {
         return Ok(());
     }
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, data)?;
-    std::fs::rename(&tmp, path)
+    hikari_px::paths::write_bytes(path, data)
 }
 
 /// начало текста в PREVIEW знаков; None — текст короче и хранится целиком
@@ -210,6 +208,7 @@ pub fn prepare(
 }
 
 pub struct Store {
+    cleanup: bool,
     dir: PathBuf,
     blobs: PathBuf,
     next: u64,
@@ -219,45 +218,37 @@ pub struct Store {
 
 impl Store {
     /// открыть историю; нет её, а есть Vortex — перенести оттуда
-    pub fn open(dir: &Path) -> Store {
-        let blobs = blobs_dir(dir);
-        let _ = std::fs::create_dir_all(&blobs);
-        let index = dir.join("index.json");
-        let fresh = !index.exists();
-        let ix: Index = std::fs::read_to_string(&index)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
-        let mut s = Store {
-            dir: dir.to_path_buf(),
-            blobs,
-            next: ix.next.max(1),
-            items: ix.items,
-        };
-        s.sort();
+    pub fn open(dir: &Path) -> std::io::Result<Store> {
+        let (mut s, fresh) = Self::load(dir)?;
+        std::fs::create_dir_all(&s.blobs)?;
         if fresh {
             if let Some(n) = s.import_vortex() {
                 eprintln!("clipboard: {n} items imported from Vortex");
             }
-            s.save();
+            s.save()?;
         }
-        s
+        Ok(s)
     }
 
-    /// только прочитать (hikari clipboard list), ничего не создавая
-    pub fn read(dir: &Path) -> Store {
-        let ix: Index = std::fs::read_to_string(dir.join("index.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+    pub fn read(dir: &Path) -> std::io::Result<Store> {
+        Self::load(dir).map(|(s, _)| s)
+    }
+
+    fn load(dir: &Path) -> std::io::Result<(Store, bool)> {
+        let (ix, fresh) = match std::fs::read(dir.join("index.json")) {
+            Ok(raw) => (serde_json::from_slice::<Index>(&raw)?, false),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Index::default(), true),
+            Err(e) => return Err(e),
+        };
         let mut s = Store {
             dir: dir.to_path_buf(),
             blobs: blobs_dir(dir),
             next: ix.next.max(1),
             items: ix.items,
+            cleanup: false,
         };
         s.sort();
-        s
+        Ok((s, fresh))
     }
 
     pub fn blobs(&self) -> &Path {
@@ -269,12 +260,14 @@ impl Store {
             .sort_by(|a, b| b.used.cmp(&a.used).then(b.id.cmp(&a.id)));
     }
 
-    pub fn save(&self) {
+    pub fn save(&mut self) -> std::io::Result<()> {
         let ix = serde_json::json!({ "next": self.next, "items": self.items });
-        if let Err(e) = hikari_px::paths::write_atomic(&self.dir.join("index.json"), &ix.to_string())
-        {
-            eprintln!("clipboard: saving history: {e}");
+        hikari_px::paths::write_atomic(&self.dir.join("index.json"), &ix.to_string())?;
+        if self.cleanup {
+            self.remove_orphans();
+            self.cleanup = false;
         }
+        Ok(())
     }
 
     pub fn items(&self) -> &[Entry] {
@@ -337,7 +330,7 @@ impl Store {
 
     pub fn delete(&mut self, id: u64) {
         self.items.retain(|e| e.id != id);
-        self.remove_orphans();
+        self.cleanup = true;
     }
 
     /// оставить limit последних незакреплённых
@@ -353,14 +346,14 @@ impl Store {
         });
         // смотреть папку стоит, только когда что-то ушло
         if self.items.len() != before {
-            self.remove_orphans();
+            self.cleanup = true;
         }
     }
 
     /// убрать незакреплённые; all — всё
     pub fn clear(&mut self, all: bool) {
         self.items.retain(|e| !all && e.pinned);
-        self.remove_orphans();
+        self.cleanup = true;
     }
 
     fn remove_orphans(&self) {
@@ -952,9 +945,33 @@ mod tests {
     }
 
     #[test]
+    fn broken_index_keeps_blobs() {
+        let d = tempfile::tempdir().unwrap();
+        let index = d.path().join("index.json");
+        std::fs::write(&index, "{").unwrap();
+        assert!(Store::open(d.path()).is_err());
+        assert_eq!(std::fs::read_to_string(&index).unwrap(), "{");
+        std::fs::remove_file(&index).unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        let blob = s.blobs().join("test");
+        std::fs::File::create(&blob)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+        std::fs::remove_file(&index).unwrap();
+        std::fs::create_dir(&index).unwrap();
+        s.clear(true);
+        assert!(s.save().is_err());
+        assert!(blob.exists());
+        std::fs::remove_dir(&index).unwrap();
+        s.save().unwrap();
+        assert!(!blob.exists());
+    }
+
+    #[test]
     fn store_dedup_limit_pins() {
         let d = tmp();
-        let mut s = Store::read(&d);
+        let mut s = Store::read(&d).unwrap();
         let _ = std::fs::create_dir_all(s.blobs());
         let b = s.blobs().to_path_buf();
         let p = |t: &str, at| {
@@ -981,7 +998,7 @@ mod tests {
     #[test]
     fn long_text_goes_to_blob() {
         let d = tmp();
-        let mut s = Store::read(&d);
+        let mut s = Store::read(&d).unwrap();
         let _ = std::fs::create_dir_all(s.blobs());
         let long = "ж".repeat(PREVIEW + 10);
         let id = s.add(

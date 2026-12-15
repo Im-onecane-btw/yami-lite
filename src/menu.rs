@@ -15,7 +15,8 @@ pub enum MAct {
     WidgetDel(u32),
     /// редактор виджетов: вид для «+»
     WidgetAdd(&'static str),
-    Dock(&'static str, &'static str),
+    MoveToWs(u64, u64),
+    Dock(String, &'static str),
     /// смешанный трей: закрепить или открепить программу (ключ — popups::tray_key)
     TrayPin(String),
     /// список трея из островка: открыть программу, как щелчком по значку
@@ -451,6 +452,12 @@ impl App {
                 self.st.add_kind = k;
                 self.dirty(&crate::app::SKind::EditBar);
             }
+            MAct::MoveToWs(id, target) => {
+                let wm = &self.st.wm;
+                if let Some(ws) = wm.ws.iter().find(|x| x.id == target) {
+                    wm.act(crate::wm::Do::MoveToWs(id, ws.clone()));
+                }
+            }
             MAct::Win(id, op) => self.window_op(id, op),
             MAct::Tray(svc, path, item) => {
                 crate::dbus::tray_menu_click(&svc, &path, item);
@@ -581,7 +588,7 @@ impl App {
                 }
                 self.settings_changed();
             }
-            MAct::Dock(id, op) => self.dock_op(id, op),
+            MAct::Dock(id, op) => self.dock_op(&id, op),
             MAct::Desk(op, arg) => self.desk_op(op, arg),
             MAct::TrayOpen(svc) => {
                 if let Some(it) = self.st.tray.iter().find(|t| t.service == svc) {
@@ -731,11 +738,7 @@ impl App {
                 .name
                 .clone()
                 .unwrap_or_else(|| crate::tf!("стол {}", "workspace {}", ws.idx));
-            wsm.push(MItem::new(
-                &name,
-                "right",
-                MAct::Win(id, Box::leak(format!("ws{}", ws.id).into_boxed_str())),
-            ));
+            wsm.push(MItem::new(&name, "right", MAct::MoveToWs(id, ws.id)));
         }
         if !wsm.is_empty() {
             items.push(MItem::sub("на стол", "right", wsm));
@@ -769,17 +772,6 @@ impl App {
                     n.restore(id);
                 } else {
                     n.focus(id);
-                }
-            }
-            // ws<id стола>
-            o if o.starts_with("ws") => {
-                if let Some(ws) = o[2..]
-                    .parse::<u64>()
-                    .ok()
-                    .and_then(|w| n.ws.iter().find(|x| x.id == w))
-                    .cloned()
-                {
-                    n.act(Do::MoveToWs(id, ws));
                 }
             }
             _ => {}

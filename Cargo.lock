@@ -536,9 +536,11 @@ dependencies = [
  "libc",
  "nucleo-matcher",
  "ort",
+ "rustix",
  "serde",
  "serde_json",
  "smithay-client-toolkit",
+ "tempfile",
  "toml",
  "unicode-segmentation",
  "wayland-client",
@@ -556,6 +558,7 @@ dependencies = [
  "nucleo-matcher",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -566,8 +569,8 @@ dependencies = [
  "image",
  "libc",
  "resvg",
- "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

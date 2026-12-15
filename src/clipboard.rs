@@ -1228,7 +1228,13 @@ impl App {
             return;
         }
         let dir = clipstore::dir();
-        let store = Store::open(&dir);
+        let store = match Store::open(&dir) {
+            Ok(s) => s,
+            Err(e) => {
+                self.toast_note("не вышло", &format!("clipboard: {e}"));
+                return;
+            }
+        };
         self.st.clip.store = Some(store);
         self.clip_spawn_watch();
     }
@@ -1256,7 +1262,9 @@ impl App {
                 };
                 s.add(p);
                 s.trim(limit);
-                s.save();
+                if let Err(e) = s.save() {
+                    self.toast_note("не вышло", &e.to_string());
+                }
                 self.clip_refresh();
             }
             // программы часто чистят выбор и тут же ставят новый: даём им время, а нить Wayland
@@ -1506,7 +1514,9 @@ impl App {
             }
         }
         s.touch(id);
-        s.save();
+        if let Err(e) = s.save() {
+            self.toast_note("не вышло", &e.to_string());
+        }
         self.close_modal();
     }
 
@@ -1517,7 +1527,9 @@ impl App {
         };
         let on = !s.get(id).is_some_and(|e| e.pinned);
         s.set_pinned(id, on);
-        s.save();
+        if let Err(e) = s.save() {
+            self.toast_note("не вышло", &e.to_string());
+        }
         self.clip_filter_keep(i);
     }
 
@@ -1531,7 +1543,9 @@ impl App {
             return;
         }
         s.delete(id);
-        s.save();
+        if let Err(e) = s.save() {
+            self.toast_note("не вышло", &e.to_string());
+        }
         self.clip_filter_keep(i);
     }
 
@@ -1558,7 +1572,9 @@ impl App {
     pub fn clip_clear(&mut self, all: bool) {
         if let Some(s) = self.st.clip.store.as_mut() {
             s.clear(all);
-            s.save();
+            if let Err(e) = s.save() {
+                self.toast_note("не вышло", &e.to_string());
+            }
         }
         if self.st.modal == Some(Modal::Clipboard) {
             self.clip_filter();
@@ -1751,7 +1767,13 @@ pub fn cmd_ok(mut w: std::str::SplitWhitespace) -> bool {
 
 /// `hikari clipboard list`: история с диска, без шелла
 pub fn print_list() -> i32 {
-    let s = Store::read(&clipstore::dir());
+    let s = match Store::read(&clipstore::dir()) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
     for e in s.items() {
         let pin = if e.pinned { "📌" } else { "  " };
         let body = match &e.text {
@@ -1775,9 +1797,18 @@ pub fn print_list() -> i32 {
 /// `hikari clipboard clear [--all]` без шелла: прямо в файле
 pub fn clear_offline(all: bool) -> i32 {
     let dir = clipstore::dir();
-    let mut s = Store::read(&dir);
+    let mut s = match Store::read(&dir) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
     s.clear(all);
-    s.save();
+    if let Err(e) = s.save() {
+        eprintln!("{e}");
+        return 1;
+    }
     0
 }
 

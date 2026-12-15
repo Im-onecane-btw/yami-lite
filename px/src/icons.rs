@@ -1275,7 +1275,8 @@ mod tests {
     #[test]
     fn tray_file_replaces_previous_version() {
         let mut icons = super::Icons::new("hicolor");
-        let path = std::path::Path::new("../assets/hikari.svg");
+        let path =
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/hikari.svg"));
         let first = icons.file(path, 16).unwrap();
         let key = (path.to_path_buf(), 16);
         icons.files.get_mut(&key).unwrap().modified = std::time::UNIX_EPOCH;

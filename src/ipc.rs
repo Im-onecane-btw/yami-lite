@@ -4,7 +4,6 @@
 // строка не длиннее 4 КБ и ждём её не дольше 2 с — зависший клиент не заткнёт шелл.
 
 use crate::app::{Modal, Msg, SKind};
-use crate::config::Settings;
 use calloop::channel::Sender;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -181,7 +180,24 @@ impl crate::app::App {
                 self.set_editing(!self.st.editing);
             }
             "reload" => {
-                self.st.set = Settings::load();
+                if self.save_now().is_err() {
+                    return;
+                }
+                let mtime = crate::config::settings_path()
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok();
+                match crate::config::Settings::read() {
+                    Ok(s) => {
+                        self.set_mtime = mtime;
+                        self.set_saved = s.clone();
+                        self.st.set = s;
+                    }
+                    Err(e) => {
+                        self.toast_note("не вышло", &e.to_string());
+                        return;
+                    }
+                }
                 self.st.apps = crate::icons::load_apps();
                 self.settings_changed();
             }

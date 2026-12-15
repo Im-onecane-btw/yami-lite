@@ -10,6 +10,39 @@ use smithay_client_toolkit::{compositor::Region, shm::slot::SlotPool};
 use std::time::Instant;
 use wayland_client::protocol::wl_shm;
 
+impl Surf {
+    pub(crate) fn pass_through(
+        &mut self,
+        compositor: &smithay_client_toolkit::compositor::CompositorState,
+    ) {
+        self.input = Some(Vec::new());
+        self.apply_input(compositor);
+    }
+
+    pub(crate) fn apply_input(
+        &mut self,
+        compositor: &smithay_client_toolkit::compositor::CompositorState,
+    ) {
+        if self.input == self.input_set {
+            return;
+        }
+        let surf = self.layer.wl_surface();
+        if let Some(rects) = &self.input {
+            let Ok(r) = Region::new(compositor) else {
+                self.dirty = true;
+                return;
+            };
+            for q in rects {
+                r.add(q.x, q.y, q.w, q.h);
+            }
+            surf.set_input_region(Some(r.wl_region()));
+        } else {
+            surf.set_input_region(None);
+        }
+        self.input_set.clone_from(&self.input);
+    }
+}
+
 impl App {
     // ── рисование ───────────────────────────────────────────────────────────
     pub fn flush(&mut self) {
@@ -91,7 +124,6 @@ impl App {
                 self.draw_lock(i);
             }
         }
-        self.save_settings_if_changed();
         let _ = self.conn.flush();
     }
 
@@ -481,33 +513,29 @@ impl App {
         }
         surf.damage_buffer(0, 0, pw, ph);
         // поверхность ввода (заголовки окон: только видимые куски)
-        if s.input != s.input_set {
-            if let Ok(r) = Region::new(&self.compositor) {
-                if let Some(rects) = &s.input {
-                    for q in rects {
-                        r.add(q.x, q.y, q.w, q.h);
-                    }
-                    surf.set_input_region(Some(r.wl_region()));
-                } else {
-                    surf.set_input_region(None);
-                }
-            }
-            s.input_set = s.input.clone();
+        if s.closing {
+            s.input = Some(Vec::new());
         }
+        s.apply_input(&self.compositor);
         if blur != s.blur_set {
             if let Some(mgr) = &self.fx_mgr {
                 let fx =
                     s.fx.get_or_insert_with(|| mgr.get_background_effect(&surf, &self.qh, ()));
                 if blur.is_empty() {
                     fx.set_blur_region(None);
+                    s.blur_set.clear();
                 } else if let Ok(r) = Region::new(&self.compositor) {
                     for q in &blur {
                         r.add(q.x, q.y, q.w, q.h);
                     }
                     fx.set_blur_region(Some(r.wl_region()));
+                    s.blur_set = blur;
+                } else {
+                    s.dirty = true;
                 }
+            } else {
+                s.blur_set = blur;
             }
-            s.blur_set = blur;
         }
         let wants_frame = s.anim
             || s.kind == SKind::Wall
@@ -664,9 +692,7 @@ impl App {
         s.dirty = false;
         s.layer
             .set_keyboard_interactivity(smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity::None);
-        if let Ok(r) = Region::new(&self.compositor) {
-            s.layer.wl_surface().set_input_region(Some(r.wl_region()));
-        }
+        s.pass_through(&self.compositor);
         s.layer.commit();
         self.st.holds.retain(|x| x.sid != sid);
         self.st.holds.push(Hold {

@@ -350,7 +350,20 @@ fn send(y: &Sty, cmd: &str) -> i32 {
 }
 
 fn palette(y: &Sty, args: &[&str]) -> i32 {
-    let mut s = Settings::load();
+    let _guard = match crate::config::settings_lock() {
+        Ok(lock) => lock,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
+    let mut s = match Settings::read() {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
     match args.first() {
         None => {
             y.section(&crate::tf!("палитры", "palettes"));

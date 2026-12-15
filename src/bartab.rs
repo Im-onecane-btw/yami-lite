@@ -47,7 +47,7 @@ pub(crate) fn mod_name(m: &str) -> &str {
         .unwrap_or(m)
 }
 
-pub(crate) fn chip(ui: &mut Ui, r: R, m: &str, lifted: bool) {
+pub(crate) fn chip_frame(ui: &mut Ui, r: R, lifted: bool) {
     let t = ui.t;
     let hov = ui.hover(r) && !lifted;
     let st = BoxStyle::new(
@@ -74,6 +74,11 @@ pub(crate) fn chip(ui: &mut Ui, r: R, m: &str, lifted: bool) {
                 .fill(R::new(r.x + 5 + j * 4, r.cy() - 5 + i * 4, 2, 2), gc);
         }
     }
+}
+
+pub(crate) fn chip(ui: &mut Ui, r: R, m: &str, lifted: bool) {
+    chip_frame(ui, r, lifted);
+    let t = ui.t;
     if m == "sep" {
         ui.cv.sep(r.x + 20, r.cy(), t.text_dim);
     } else {

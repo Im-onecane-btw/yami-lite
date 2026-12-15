@@ -14,7 +14,6 @@
 use crate::app::{App, SKind, State};
 use crate::gfx::{Img, C};
 use crate::ui::Ui;
-use smithay_client_toolkit::compositor::Region;
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 use std::rc::Rc;
 
@@ -212,11 +211,7 @@ impl App {
                 );
                 if let Some(s) = self.surfs.get_mut(&id) {
                     // мышь — сквозь, к столу
-                    if let Ok(reg) = Region::new(&self.compositor) {
-                        s.layer.wl_surface().set_input_region(Some(reg.wl_region()));
-                    }
-                    s.input = Some(vec![]);
-                    s.input_set = s.input.clone();
+                    s.pass_through(&self.compositor);
                     s.layer.commit();
                 }
                 self.restack_above(&SKind::WallObj);

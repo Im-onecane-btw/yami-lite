@@ -9,6 +9,16 @@ impl App {
     // ── сообщения нитей ─────────────────────────────────────────────────────
     pub(crate) fn on_msg(&mut self, m: Msg) {
         match m {
+            Msg::Backups(entries, result, reload) => {
+                self.st.backups = entries;
+                self.st.bak_busy = false;
+                self.st.bak_msg =
+                    result.unwrap_or_else(|e| crate::tf!("не вышло: {}", "failed: {}", e));
+                if reload {
+                    self.ipc("reload");
+                }
+                self.dirty_panels();
+            }
             Msg::Wm(v) => {
                 let layout_only = wm::layout_only(&v);
                 let overview = self.st.wm.overview;
@@ -190,13 +200,12 @@ impl App {
                 }
                 let old = std::mem::replace(&mut self.st.leds, l);
                 if self.st.started.elapsed() > Duration::from_millis(2500) {
-                    if old.caps != l.caps {
-                        self.show_osd("caps");
-                    } else if old.num != l.num {
-                        self.show_osd("num");
-                    } else if let Some(kind) = event {
-                        self.show_osd(kind);
+                    for kind in event.events(old, l) {
+                        if !self.st.pending_leds.contains(&kind) {
+                            self.st.pending_leds.push_back(kind);
+                        }
                     }
+                    self.next_led_osd();
                 }
             }
             Msg::Wall(n, img, accent) => self.wall_ready(n, img, accent),

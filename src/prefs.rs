@@ -108,75 +108,62 @@ impl App {
     }
 
     /// записать настройки сейчас (перед перезапуском), даже посреди перетаскивания
-    pub fn save_now(&mut self) {
-        let j = self.st.set.to_json();
-        if j != self.set_saved {
-            let _ = config::write_atomic(&config::settings_path(), &j);
-            self.set_saved = j;
+    pub fn save_now(&mut self) -> std::io::Result<()> {
+        if self.st.set == self.set_saved && self.set_mtime.is_some() {
+            self.save_failed = None;
+            return Ok(());
         }
+        let result = self.commit_settings();
+        if let Err(e) = &result {
+            if self.save_failed.is_none() {
+                eprintln!("hikari: {e}");
+                self.toast_note("не вышло", &e.to_string());
+            }
+            self.save_failed = Some(std::time::Instant::now());
+        }
+        result
+    }
+
+    fn commit_settings(&mut self) -> std::io::Result<()> {
+        let guard = config::settings_lock()?;
+        let path = config::settings_path();
+        let file = config::current_object()?;
+        let merged = merge_settings(&self.set_saved, &self.st.set, file)?;
+        config::write_atomic(&path, &merged.to_json())?;
+        self.set_mtime = path.metadata()?.modified().ok();
+        drop(guard);
+        self.save_failed = None;
+        self.set_saved = merged.clone();
+        if merged != self.st.set {
+            self.st.set = merged;
+            self.settings_changed();
+        }
+        Ok(())
     }
 
     pub(crate) fn save_settings_if_changed(&mut self) {
-        if self.press.is_some() || self.st.set == self.set_seen {
-            return;
+        if !self.st.bak_busy
+            && self.press.is_none()
+            && !self.save_failed.is_some_and(|t| t.elapsed().as_secs() < 2)
+        {
+            let _ = self.save_now();
         }
-        self.set_seen = self.st.set.clone();
-        let mut j = self.st.set.to_json();
-        if j != self.set_saved {
-            // файл поменяли снаружи (hikari config set), а шелл его ещё не перечитал (раз в
-            // секунду): не затирать — поверх свежего файла только то, что поменяли здесь
-            let m = std::fs::metadata(config::settings_path())
-                .and_then(|m| m.modified())
-                .ok();
-            if m != self.set_mtime {
-                j = self.merge_settings(&j);
-            }
-            let _ = config::write_atomic(&config::settings_path(), &j);
-            self.set_saved = j;
-            self.set_mtime = std::fs::metadata(config::settings_path())
-                .and_then(|m| m.modified())
-                .ok();
-        }
-    }
-
-    /// ключи, что шелл поменял с прошлой записи (против set_saved), — поверх файла как он есть
-    /// сейчас; остальное — из файла. Итог — и в памяти, и в файл
-    fn merge_settings(&mut self, mine: &str) -> String {
-        use serde_json::Value;
-        let obj = |t: &str| match serde_json::from_str::<Value>(t) {
-            Ok(Value::Object(m)) => Some(m),
-            _ => None,
-        };
-        let disk = std::fs::read_to_string(config::settings_path()).unwrap_or_default();
-        let (Some(base), Some(mem), Some(mut file)) = (obj(&self.set_saved), obj(mine), obj(&disk))
-        else {
-            return mine.to_string();
-        };
-        for (k, v) in mem {
-            if base.get(&k) != Some(&v) {
-                file.insert(k, v);
-            }
-        }
-        let merged = Settings::lenient(&Value::Object(file).to_string());
-        let changed = merged != self.st.set;
-        self.st.set = merged;
-        self.set_seen = self.st.set.clone();
-        if changed {
-            self.settings_changed();
-        }
-        self.st.set.to_json()
     }
 
     pub(crate) fn check_settings_file(&mut self) {
-        let m = std::fs::metadata(config::settings_path())
+        if self.st.bak_busy || self.st.set != self.set_saved || self.press.is_some() {
+            return;
+        }
+        let m = config::settings_path()
+            .metadata()
             .and_then(|m| m.modified())
             .ok();
         if m != self.set_mtime {
+            let Ok(s) = Settings::read() else { return };
             self.set_mtime = m;
-            let s = Settings::load();
             if s != self.st.set {
+                self.set_saved = s.clone();
                 self.st.set = s;
-                self.set_saved = self.st.set.to_json();
                 self.settings_changed();
             }
         }
@@ -308,5 +295,43 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "wall_dim" => s.wall_dim,
         "upd_threads" => s.upd_threads as f32,
         _ => 0.0,
+    }
+}
+
+/// К актуальному файлу применяем только локальные изменения.
+fn merge_settings(
+    base: &Settings,
+    mine: &Settings,
+    mut file: serde_json::Map<String, serde_json::Value>,
+) -> std::io::Result<Settings> {
+    let base = serde_json::to_value(base)?;
+    if let serde_json::Value::Object(mem) = serde_json::to_value(mine)? {
+        for (k, v) in mem {
+            if base.get(&k) != Some(&v) {
+                file.insert(k, v);
+            }
+        }
+    }
+    Ok(Settings::from_disk(file))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn independent_edits_survive() {
+        let base = Settings::default();
+        let mut local = base.clone();
+        local.dock = !base.dock;
+        let mut disk = base.clone();
+        disk.light = !base.light;
+        let merged = merge_settings(
+            &base,
+            &local,
+            serde_json::from_str(&disk.to_json()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(merged.light, disk.light);
+        assert_eq!(merged.dock, local.dock);
     }
 }

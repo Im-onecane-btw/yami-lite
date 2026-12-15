@@ -86,21 +86,23 @@ static ADJECTIVES: &[(&str, &str, &str)] = &[
 pub static CRYPTO: &[(&str, &str)] = &[("BTC", "bitcoin"), ("ETH", "ethereum")];
 
 /// The currency a word names: a symbol, an ISO code, an alias or a stem.
-pub fn lookup(word: &str, known_codes: &dyn Fn(&str) -> bool) -> Option<&'static str> {
+pub fn lookup(
+    word: &str,
+    known_codes: &dyn Fn(&str) -> bool,
+) -> Option<std::borrow::Cow<'static, str>> {
     if let Some(c) = CURRENCIES
         .iter()
         .find(|c| c.symbols.contains(&word) || c.exact.contains(&word))
     {
-        return Some(c.code);
+        return Some(c.code.into());
     }
     if word.len() == 3 && word.chars().all(|c| c.is_ascii_alphabetic()) {
         let up = word.to_ascii_uppercase();
         if let Some(c) = CURRENCIES.iter().find(|c| c.code == up) {
-            return Some(c.code);
+            return Some(c.code.into());
         }
         if known_codes(&up) {
-            // A code only the rate sources know (SEK, NOK, …): leak one static string per code.
-            return Some(Box::leak(up.into_boxed_str()));
+            return Some(up.into());
         }
     }
     CURRENCIES
@@ -108,7 +110,7 @@ pub fn lookup(word: &str, known_codes: &dyn Fn(&str) -> bool) -> Option<&'static
         .flat_map(|c| c.stems.iter().map(move |s| (s, c)))
         .filter(|(s, _)| word.starts_with(**s))
         .max_by_key(|(s, _)| s.chars().count())
-        .map(|(_, c)| c.code)
+        .map(|(_, c)| c.code.into())
 }
 
 /// `канадских` + USD → CAD.
@@ -358,9 +360,9 @@ mod tests {
             ("биткоинов", "BTC"),
             ("фунтов", "GBP"),
         ] {
-            assert_eq!(lookup(w, &none), Some(c), "{w}");
+            assert_eq!(lookup(w, &none).as_deref(), Some(c), "{w}");
         }
-        assert_eq!(lookup("sek", &|c| c == "SEK"), Some("SEK"));
+        assert_eq!(lookup("sek", &|c| c == "SEK").as_deref(), Some("SEK"));
         assert_eq!(lookup("abc", &none), None);
         assert_eq!(lookup("мир", &none), None);
         assert_eq!(adjective("канадских", "USD"), Some("CAD"));

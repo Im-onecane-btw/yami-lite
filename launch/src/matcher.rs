@@ -307,7 +307,7 @@ mod tests {
 
     use super::*;
 
-    struct Fixed(Vec<&'static str>);
+    struct Fixed<T>(Vec<T>);
 
     /// Lower weight, a fallback row, and items that may duplicate `Fixed` ones.
     struct Low(Vec<&'static str>);
@@ -333,7 +333,7 @@ mod tests {
         }
     }
 
-    impl Provider for Fixed {
+    impl<T: AsRef<str> + Send + Sync + 'static> Provider for Fixed<T> {
         fn id(&self) -> &'static str {
             "fixed"
         }
@@ -341,6 +341,7 @@ mod tests {
             self.0
                 .iter()
                 .map(|t| {
+                    let t = t.as_ref();
                     let (title, kw) = t.split_once('|').unwrap_or((t, ""));
                     let mut item = Item::new(title, title, "", Icon::None, Action::None);
                     item.keywords = kw.into();
@@ -481,8 +482,8 @@ mod tests {
     #[test]
     #[ignore]
     fn bench() {
-        let names: Vec<&'static str> = (0..4000)
-            .map(|i| &*Box::leak(format!("command-{i}-tool{}", i % 97).into_boxed_str()))
+        let names: Vec<String> = (0..4000)
+            .map(|i| format!("command-{i}-tool{}", i % 97))
             .collect();
         let mut e = Engine::new(vec![Box::new(Fixed(names))], 50);
         for q in ["c", "co", "tool5", "cmd 12", "zzz"] {

@@ -134,21 +134,34 @@ fn mimeapps_pick(texts: &[String], mime: &str) -> Vec<String> {
     out
 }
 
-/// свободное имя в папке: «имя», дальше «имя (2).ext», «имя (3).ext»…
-pub fn unique(dir: &Path, name: &str) -> PathBuf {
-    let p = dir.join(name);
-    if std::fs::symlink_metadata(&p).is_err() {
-        return p;
-    }
-    // расширение — после последней точки, но не у скрытого «.config»
+/// Выбираем имя самой операцией создания, без окна между проверкой и записью.
+pub fn with_free_name(
+    dir: &Path,
+    name: &str,
+    mut create: impl FnMut(&Path) -> std::io::Result<()>,
+) -> std::io::Result<PathBuf> {
     let (stem, ext) = match name.rfind('.') {
-        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        Some(i) if i > 0 => name.split_at(i),
         _ => (name, ""),
     };
-    (2..)
-        .map(|k| dir.join(format!("{stem} ({k}){ext}")))
-        .find(|p| std::fs::symlink_metadata(p).is_err())
-        .unwrap_or(p)
+    for i in 1u64.. {
+        let p = if i == 1 {
+            dir.join(name)
+        } else {
+            dir.join(format!("{stem} ({i}){ext}"))
+        };
+        match create(&p) {
+            Ok(()) => return Ok(p),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!()
+}
+
+pub fn rename_new(src: &Path, dst: &Path) -> std::io::Result<()> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    Ok(renameat_with(CWD, src, CWD, dst, RenameFlags::NOREPLACE)?)
 }
 
 fn copy_rec(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -178,9 +191,10 @@ pub fn copy_into(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     if dir.starts_with(src) {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
-    let dst = unique(dir, &name);
-    copy_rec(src, &dst)?;
-    Ok(dst)
+    let stage = tempfile::tempdir_in(dir)?;
+    let tmp = stage.path().join("item");
+    copy_rec(src, &tmp)?;
+    with_free_name(dir, &name, |dst| rename_new(&tmp, dst))
 }
 
 /// перенести в dir: на том же диске — переименованием, на другом — копией и удалением
@@ -196,11 +210,10 @@ pub fn move_into(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     if dir.starts_with(src) {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
-    let dst = unique(dir, &name);
-    match std::fs::rename(src, &dst) {
-        Ok(()) => Ok(dst),
+    match with_free_name(dir, &name, |dst| rename_new(src, dst)) {
+        Ok(dst) => Ok(dst),
         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
-            copy_rec(src, &dst)?;
+            let dst = copy_into(src, dir)?;
             if std::fs::symlink_metadata(src)?.is_dir() {
                 std::fs::remove_dir_all(src)?;
             } else {
@@ -286,15 +299,38 @@ mod tests {
     }
 
     #[test]
+    fn simultaneous_moves() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = ["a", "b"].map(|v| {
+            let dir = d.path().join(v);
+            std::fs::create_dir(&dir).unwrap();
+            let p = dir.join("note");
+            std::fs::write(&p, v).unwrap();
+            p
+        });
+        std::thread::scope(|scope| {
+            for path in &paths {
+                scope.spawn(|| move_into(path, d.path()).unwrap());
+            }
+        });
+        let mut contents =
+            ["note", "note (2)"].map(|n| std::fs::read_to_string(d.path().join(n)).unwrap());
+        contents.sort();
+        assert_eq!(contents, ["a", "b"]);
+    }
+
+    #[test]
     fn copies_get_numbered_names() {
         let d = std::env::temp_dir().join(format!("hikari-fileops-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("notes.txt"), "x").unwrap();
         std::fs::create_dir(d.join(".config")).unwrap();
-        assert_eq!(unique(&d, "notes.txt"), d.join("notes (2).txt"));
-        assert_eq!(unique(&d, ".config"), d.join(".config (2)"));
-        assert_eq!(unique(&d, "new.txt"), d.join("new.txt"));
+        let unique =
+            |name| with_free_name(&d, name, |p| std::fs::File::create_new(p).map(drop)).unwrap();
+        assert_eq!(unique("notes.txt"), d.join("notes (2).txt"));
+        assert_eq!(unique(".config"), d.join(".config (2)"));
+        assert_eq!(unique("new.txt"), d.join("new.txt"));
         let sub = d.join("sub");
         std::fs::create_dir(&sub).unwrap();
         assert_eq!(
@@ -303,7 +339,7 @@ mod tests {
         );
         assert_eq!(
             move_into(&sub.join("notes.txt"), &d).unwrap(),
-            d.join("notes (2).txt")
+            d.join("notes (3).txt")
         );
         // папку в саму себя — нельзя
         assert!(copy_into(&d, &sub).is_err());

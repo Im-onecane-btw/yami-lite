@@ -17,7 +17,6 @@ use crate::app::{App, SKind, State};
 use crate::config::{Settings, Widget};
 use crate::gfx::{C, R};
 use crate::ui::{Act, Cur, Ui};
-use smithay_client_toolkit::compositor::Region;
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 
 pub const SIZES: &[(&str, &str)] = &[("s", "небольшие"), ("m", "средние"), ("l", "крупные")];
@@ -410,16 +409,8 @@ impl App {
                         } else {
                             Layer::Background
                         });
-                        if edit {
-                            s.layer.wl_surface().set_input_region(None);
-                            s.input = None;
-                        } else {
-                            if let Ok(reg) = Region::new(&self.compositor) {
-                                s.layer.wl_surface().set_input_region(Some(reg.wl_region()));
-                            }
-                            s.input = Some(vec![]);
-                        }
-                        s.input_set = s.input.clone();
+                        s.input = (!edit).then(Vec::new);
+                        s.apply_input(&self.compositor);
                         // коммит до restack_above, чтобы новый слой вступил в силу раньше перестройки
                         s.layer.commit();
                         layer_changed = true;
@@ -477,11 +468,7 @@ impl App {
                     s.anchor_side = side.into();
                     if !edit {
                         // мышь — сквозь часы, к столу
-                        if let Ok(reg) = Region::new(&self.compositor) {
-                            s.layer.wl_surface().set_input_region(Some(reg.wl_region()));
-                        }
-                        s.input = Some(vec![]);
-                        s.input_set = s.input.clone();
+                        s.pass_through(&self.compositor);
                     }
                     s.layer.commit();
                 }

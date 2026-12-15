@@ -12,7 +12,6 @@ use crate::theme::{Theme, WHITE};
 use crate::ui::{Act, Cur, Tone, Ui};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
-use smithay_client_toolkit::compositor::Region;
 
 pub const KINDS: &[(&str, &str)] = &[
     ("clock", "часы"),
@@ -2551,11 +2550,7 @@ impl App {
         );
         if let Some(s) = self.surfs.get_mut(&id) {
             // до первого кадра — сквозь: иначе пустой слой во весь экран заберёт все щелчки
-            if let Ok(reg) = Region::new(&self.compositor) {
-                s.layer.wl_surface().set_input_region(Some(reg.wl_region()));
-            }
-            s.input = Some(vec![]);
-            s.input_set = s.input.clone();
+            s.pass_through(&self.compositor);
             s.layer.commit();
         }
     }

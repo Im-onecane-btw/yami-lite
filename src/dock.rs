@@ -1616,7 +1616,6 @@ impl App {
 
     fn dock_menu(&mut self, it: &Item, sid: u32, zone: R) {
         let (out, ox, oy, p) = self.dock_origin(sid);
-        let id: &'static str = Box::leak(it.id.clone().into_boxed_str());
         let mut items = vec![];
         for w in &it.wins {
             let t = if w.title.is_empty() {
@@ -1635,7 +1634,11 @@ impl App {
             items.push(MItem::sep());
         }
         if !it.exec.is_empty() {
-            items.push(MItem::new("новое окно", "plus", MAct::Dock(id, "new")));
+            items.push(MItem::new(
+                "новое окно",
+                "plus",
+                MAct::Dock(it.id.clone(), "new"),
+            ));
         }
         // запертый док: закрепить и открепить нельзя
         if !self.st.set.dock_locked {
@@ -1646,7 +1649,7 @@ impl App {
                     "закрепить"
                 },
                 "pin",
-                MAct::Dock(id, "pin"),
+                MAct::Dock(it.id.clone(), "pin"),
             ));
         }
         if !it.wins.is_empty() {
@@ -1659,7 +1662,7 @@ impl App {
                         "закрыть"
                     },
                     "close",
-                    MAct::Dock(id, "close"),
+                    MAct::Dock(it.id.clone(), "close"),
                 )
                 .danger(),
             );

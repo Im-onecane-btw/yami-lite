@@ -78,7 +78,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
             tab("dock", "док", "tile", tab_dock, "док, закреплённые, открытые программы, прыжок при запуске, подписи, кнопка лаунчера, корзина, прятать, при наведении, размер значков"),
             tab("ovm", "плеер в обзоре", "play", tab_ovm, "плеер в обзоре, обложка, перемотка, громкость, выбор плеера, на пустом столе, ширина плашки"),
             tab("notif", "уведомления", "bell", tab_notif, "уведомления, не беспокоить, тихо при демонстрации, время на экране, пауза под курсором, срочные, история, карточки, место, картинки"),
-            tab("osd", "OSD", "eye", tab_osd, "osd, громкость, микрофон, яркость, раскладка, caps lock, num lock, тачпад, touchpad, отступ"),
+            tab("osd", "OSD", "eye", tab_osd, "osd, громкость, микрофон, яркость, подсветка клавиш, kbd, раскладка, caps lock, num lock, тачпад, touchpad, отступ"),
         ],
     ),
     (
@@ -571,6 +571,9 @@ pub fn opt_btn(ui: &mut Ui, r: R, label: &str, val: &str, act: Act) {
 impl App {
     /// при открытии вкладки: свои темы читаются с диска
     pub fn tab_probe(&mut self) {
+        if self.st.stab == "backups" {
+            self.bak_refresh();
+        }
         if self.st.stab == "games" {
             self.st.game_field.set(&self.st.set.game_apps);
         }

@@ -85,13 +85,3 @@ pub fn shed_code() {
         }
     }
 }
-
-/// shed_code через secs секунд, из своей короткой нити (окна приложений: старт позади, окно открыто)
-pub fn shed_code_later(secs: u64) {
-    let _ = std::thread::Builder::new()
-        .name("shed".into())
-        .spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(secs));
-            shed_code();
-        });
-}

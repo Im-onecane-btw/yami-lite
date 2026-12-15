@@ -152,7 +152,6 @@ struct Parser<'a> {
     used: Used,
     /// Inside the argument list of a multi-argument function, where `,` separates.
     arg_depth: usize,
-    #[allow(dead_code)]
     src: &'a str,
 }
 

@@ -772,6 +772,18 @@ pub const OSD_KINDS: &[(&str, &str)] = &[
 ];
 
 impl App {
+    /// Одновременные изменения показываем по очереди, выключенные пропускаем сразу.
+    pub(crate) fn next_led_osd(&mut self) {
+        while let Some(kind) = self.st.pending_leds.pop_front() {
+            self.show_osd(kind);
+            if self.st.osd.is_some_and(|(k, _)| k == kind)
+                || matches!(&self.st.island.live, Some((crate::island::Live::Osd(k),_)) if *k == kind)
+            {
+                break;
+            }
+        }
+    }
+
     /// OSD выбранных событий (osdKinds, osdPos)
     pub fn show_osd(&mut self, kind: &'static str) {
         if self.st.locked {
@@ -822,10 +834,8 @@ impl App {
                 -1,
                 KeyboardInteractivity::None,
             );
-            if let Some(s) = self.surfs.get(&id) {
-                if let Ok(r) = smithay_client_toolkit::compositor::Region::new(&self.compositor) {
-                    s.layer.wl_surface().set_input_region(Some(r.wl_region()));
-                }
+            if let Some(s) = self.surfs.get_mut(&id) {
+                s.pass_through(&self.compositor);
             }
         }
         self.dirty(&SKind::Osd);

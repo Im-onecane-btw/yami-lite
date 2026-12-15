@@ -17,7 +17,7 @@ use calloop::{
 };
 use calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::{
-    compositor::{CompositorState, Region},
+    compositor::CompositorState,
     output::OutputState,
     registry::RegistryState,
     seat::{keyboard::Modifiers, pointer::cursor_shape::CursorShapeManager, SeatState},
@@ -194,6 +194,7 @@ pub struct LockSurf {
 }
 
 pub enum Msg {
+    Backups(Vec<crate::backups::Entry>, Result<String, String>, bool),
     Wm(wm::Raw),
     Ipc(String),
     Audio(audio::AudioState),
@@ -211,7 +212,7 @@ pub enum Msg {
     Bt(net::BtState),
     Pam(bool),
     /// яркость и лампочки клавиатуры (leds.rs)
-    Leds(crate::leds::Leds, Option<&'static str>),
+    Leds(crate::leds::Leds, crate::leds::Changes),
     Profiles(Option<crate::profiles::Profiles>, bool),
     /// кто держит камеру (camera.rs)
     Camera(Vec<String>),
@@ -379,6 +380,7 @@ pub struct State {
     /// выбор обоев открыт из модуля бара: под баром у курсора, без затемнения (закрывается ловцом)
     pub walls_anchored: bool,
     pub notifs: notif::Notifs,
+    pub pending_leds: std::collections::VecDeque<&'static str>,
     pub osd: Option<(&'static str, Instant)>,
     pub leds: crate::leds::Leds,
     pub touchpad_on: bool,
@@ -427,6 +429,8 @@ pub struct State {
     pub bt: net::BtState,
     /// итог последнего действия во вкладке «копии»
     pub bak_msg: String,
+    pub bak_busy: bool,
+    pub backups: Vec<crate::backups::Entry>,
     pub wifi_pass: Field,
     pub wifi_target: String,
     /// вкладка bluetooth: раскрытое устройство (путь BlueZ)
@@ -652,10 +656,8 @@ pub struct App {
     pub wdrag_vel: Option<(std::collections::VecDeque<(Instant, f64, f64)>, bool)>,
     pub res: Res,
     pub st: State,
-    pub set_saved: String,
-    /// настройки на момент последней сверки с файлом: пока они те же, JSON не собирается
-    /// (flush идёт на каждом проходе цикла — при эквалайзере 30 раз в секунду)
-    pub(crate) set_seen: Settings,
+    pub(crate) set_saved: Settings,
+    pub(crate) save_failed: Option<Instant>,
     pub(crate) set_mtime: Option<std::time::SystemTime>,
     pub(crate) last_sample: Instant,
     pub(crate) desk_drawn_at: Option<Instant>,
@@ -758,6 +760,7 @@ impl State {
             settings_shown: false,
             walls_anchored: false,
             notifs: notif::Notifs::default(),
+            pending_leds: Default::default(),
             osd: None,
             touchpad_on: true,
             leds: Default::default(),
@@ -789,6 +792,8 @@ impl State {
             net: net::NetState::default(),
             bt: net::BtState::default(),
             bak_msg: String::new(),
+            bak_busy: false,
+            backups: Vec::new(),
             wifi_pass: Field::default(),
             wifi_target: String::new(),
             bt_open: String::new(),
@@ -935,7 +940,10 @@ pub fn run() {
 
     let mut set = Settings::load();
     // настройки отдельного ysnap — один раз в свои (запишутся с первым кадром)
-    let imported = crate::features::SNAP && crate::snap::import_ysnap(&mut set);
+    let set_saved = set.clone();
+    if crate::features::SNAP {
+        crate::snap::import_ysnap(&mut set);
+    }
     crate::i18n::set(&set.lang);
     // исходники — из прежней темы, если системная уже наша (иначе стиль лёг бы дважды)
     let iset = crate::icontheme::source_theme(&set.icon_theme_prev);
@@ -954,7 +962,6 @@ pub fn run() {
         set.icon_tint,
     );
     icons.set_look(&set.icon_style, set.accent_rgb(), set.light);
-    let set_saved = set.to_json();
     let set_font = set.font_shell.clone();
     let set_wfont = if set.font_widgets.is_empty() {
         set.font_shell.clone()
@@ -1018,7 +1025,7 @@ pub fn run() {
         },
         st,
         set_saved,
-        set_seen: Settings::default(),
+        save_failed: None,
         set_mtime: std::fs::metadata(config::settings_path())
             .and_then(|m| m.modified())
             .ok(),
@@ -1051,9 +1058,6 @@ pub fn run() {
 
     app.res.fonts.set_ui_size(app.st.set.font_size);
     app.res.wfonts.set_ui_size(app.st.set.font_size);
-    if imported {
-        app.set_saved.clear();
-    }
     // нити: niri, IPC, D-Bus (уведомления, трей), звук, музыка
     {
         let tx = tx.clone();
@@ -1107,12 +1111,15 @@ pub fn run() {
             break;
         }
         app.flush();
+        if (app.quit || app.restart) && app.save_now().is_err() {
+            app.quit = false;
+            app.restart = false;
+        }
         if app.quit || app.restart {
             break;
         }
     }
     if app.restart {
-        app.save_now();
         // exec вместо выхода: петля автозапуска niri после чистого выхода не перезапускает
         use std::os::unix::process::CommandExt;
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -1392,10 +1399,7 @@ impl App {
                 s.layer
                     .set_keyboard_interactivity(KeyboardInteractivity::None);
                 // клики сквозь закрывающееся
-                let r = Region::new(&self.compositor).ok();
-                if let Some(r) = r {
-                    s.layer.wl_surface().set_input_region(Some(r.wl_region()));
-                }
+                s.pass_through(&self.compositor);
                 // уходящий бар места больше не держит: новый (поднятый над полноэкранным, островок
                 // вместо бара) встаёт у края, а не над ним
                 if s.kind == SKind::Bar {
