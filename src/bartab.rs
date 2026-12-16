@@ -24,6 +24,8 @@ pub struct BarEd {
     /// открытое окошко: настройки модуля (имя) или список «добавить» для колонки
     pub gear: Option<String>,
     pub add: Option<usize>,
+    /// открытая вкладка зоны: 0 — начало, 1 — центр, 2 — конец
+    pub zone: usize,
 }
 
 pub struct BDrag {
@@ -146,91 +148,117 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
         crate::island::tab(ui, st, b, y);
         return;
     }
+    let y = title(ui, b.x, y, b.w, "предпросмотр бара");
+    let y = live_preview(ui, st, b, y);
+    let y = title(ui, b.x, y, b.w, "форма бара");
+    let y = shape_presets(ui, st, b, y);
     let y0 = title(ui, b.x, y, b.w, "модули бара");
     let sides = [&s.bar_left, &s.bar_center, &s.bar_right];
-    let cw = (b.w - 24) / 3;
+    let zone = ed.zone.min(2);
+    let frame_w = b.w;
+    // вкладки зон: название и «включено / всего»; во время перетаскивания на чужую вкладку
+    // можно бросить — модуль уедет в конец той зоны
+    let tab_h = 34;
+    let tw = frame_w / 3;
     let mut areas = [R::new(0, 0, 0, 0); 3];
-    let mut hit = vec![];
-    let mut add_btn = [R::new(0, 0, 0, 0); 3];
+    let mut tabs = [R::new(0, 0, 0, 0); 3];
     for (si, list) in sides.iter().enumerate() {
-        let x = b.x + si as i32 * (cw + 12);
-        // строки без той, что в руке; щель там, куда её несут
-        let items: Vec<(usize, &String)> = list
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| drag.and_then(|d| d.from) != Some((si, *i)))
-            .collect();
-        let gap = drag
-            .and_then(|d| d.target)
-            .filter(|t| t.0 == si)
-            .map(|t| t.1.min(items.len()));
-        let n = items.len() + gap.is_some() as usize;
-        let col = R::new(x, y0, cw, 40 + n.max(1) as i32 * (ROW + 4) + 40);
-        let target_here = gap.is_some();
-        ui.cv.pxbox(
-            col,
-            &BoxStyle::new(t.code_bg, if target_here { t.red } else { t.border }),
-        );
-        ui.text_in(
-            PX,
-            R::new(col.x + 10, col.y + 8, cw - 90, 20),
-            side_name(si),
-            t.text,
-        );
-        ui.button(
-            R::new(col.right() - 82, col.y + 6, 74, 22),
-            "сбросить",
-            "",
-            Tone::Ghost,
-            false,
-            true,
-            Act::SBarReset(si),
-        );
-        let mut y = col.y + 36;
-        let mut k = 0;
-        for j in 0..n {
-            let r = R::new(col.x + 6, y, cw - 12, ROW);
-            if Some(j) == gap {
-                ui.cv.ants(r, t.ember, 2, 0);
+        let r = R::new(b.x + si as i32 * tw, y0, if si == 2 { frame_w - 2 * tw } else { tw }, tab_h);
+        tabs[si] = r;
+        let on = si == zone;
+        let drop_here = drag.is_some_and(|d| d.target.is_some_and(|t| t.0 == si)) && !on;
+        let hov = ui.hover(r);
+        ui.cv.fill(
+            r,
+            if on || drop_here {
+                t.surface_hi
+            } else if hov {
+                t.surface
             } else {
-                let (i, m) = items[k];
-                k += 1;
-                module_row(ui, st, r, si, i, m, drag.is_none());
-                hit.push((si, k - 1, r));
-            }
-            y += ROW + 4;
-        }
-        if n == 0 {
-            ui.text_in(
-                PX,
-                R::new(col.x + 12, y + 4, cw - 24, 20),
-                "пусто",
-                t.text_faint,
-            );
-            y += ROW + 4;
-        }
-        let ab = R::new(col.x + 6, y + 2, cw - 12, 26);
-        ui.button(
-            ab,
-            "добавить",
-            "plus",
-            Tone::Ghost,
-            ed.add == Some(si),
-            true,
-            Act::SBarAdd(si),
+                t.code_bg
+            },
         );
-        add_btn[si] = ab;
-        areas[si] = col;
+        if on || drop_here {
+            ui.cv
+                .fill(R::new(r.x, r.bottom() - 2, r.w, 2), if drop_here { t.ember } else { t.red });
+        }
+        let shown = list.iter().filter(|m| !s.bar_hidden.iter().any(|h| h == *m)).count();
+        let count = format!("{}/{}", shown, list.len());
+        let name = crate::i18n::tr(side_name(si));
+        let nw = ui.f.width(PX, name);
+        let cwid = ui.f.width(PX, &count) + 10;
+        let x0 = r.x + (r.w - nw - 8 - cwid) / 2;
+        ui.text_in(PX, R::new(x0, r.y, nw + 2, r.h), name, if on { t.text_hi } else { t.text_dim });
+        let cr = R::new(x0 + nw + 8, r.y + (r.h - 18) / 2, cwid, 18);
+        ui.cv.pxbox(cr, &BoxStyle::new(if on { t.surface } else { t.code_bg }, t.border));
+        ui.text_center(PX, cr, &count, if on { t.text } else { t.text_faint });
+        if drag.is_none() {
+            ui.zone(r, Act::SBarZone(si), Cur::Pointer);
+        }
+        if !on {
+            areas[si] = r;
+        }
     }
+    ui.cv
+        .fill(R::new(b.x, y0 + tab_h, frame_w, 1), t.border);
+    // строки открытой зоны во всю ширину
+    let list = sides[zone];
+    let items: Vec<(usize, &String)> = list
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| drag.and_then(|d| d.from) != Some((zone, *i)))
+        .collect();
+    let gap = drag
+        .and_then(|d| d.target)
+        .filter(|t| t.0 == zone)
+        .map(|t| t.1.min(items.len()));
+    let n = items.len() + gap.is_some() as usize;
+    let mut y = y0 + tab_h + 6;
+    let mut hit = vec![];
+    let mut k = 0;
+    for j in 0..n {
+        let r = R::new(b.x + 6, y, frame_w - 12, ROW);
+        if Some(j) == gap {
+            ui.cv.ants(r, t.ember, 2, 0);
+        } else {
+            let (i, m) = items[k];
+            k += 1;
+            module_row(ui, st, r, zone, i, m, drag.is_none());
+            hit.push((zone, k - 1, r));
+        }
+        y += ROW + 4;
+    }
+    if n == 0 {
+        ui.text_in(PX, R::new(b.x + 14, y + 4, frame_w - 28, 20), "в этой зоне нет модулей", t.text_faint);
+        y += ROW + 4;
+    }
+    let list_r = R::new(b.x, y0 + tab_h, frame_w, y - y0 - tab_h);
+    areas[zone] = list_r;
+    // низ: «добавить» слева, «сбросить» справа
+    ui.cv.fill(R::new(b.x, y + 2, frame_w, 1), t.border);
+    let ab = R::new(b.x + 6, y + 8, 120, 26);
+    ui.button(ab, "добавить", "plus", Tone::Ghost, ed.add == Some(zone), true, Act::SBarAdd(zone));
+    ui.button(
+        R::new(b.right() - 98, y + 8, 92, 26),
+        "сбросить",
+        "",
+        Tone::Ghost,
+        false,
+        true,
+        Act::SBarReset(zone),
+    );
+    let frame = R::new(b.x, y0, frame_w, y + 40 - y0);
+    ui.cv.outline(frame, t.border, 1);
     *ed.rects.borrow_mut() = hit;
     ed.areas.set(areas);
-    let low = areas.iter().map(|r| r.bottom()).max().unwrap_or(y0);
-    bar_layout(ui, st, b, low + 16);
+    let _ = tabs;
+    bar_layout(ui, st, b, frame.bottom() + 16);
     // строка в руке — поверх всего
     if let Some(d) = drag {
-        let r = R::new(d.x - d.off.0, d.y - d.off.1 - 2, cw - 12, ROW);
+        let r = R::new(d.x - d.off.0, d.y - d.off.1 - 2, (frame_w / 2).min(260), ROW);
         chip(ui, r, &d.name, true);
     }
+    let add_btn = [ab; 3];
     // окошки поверх вкладки: список «добавить» под кнопкой или настройки модуля по центру
     if let Some(si) = ed.add {
         add_list(ui, st, b, add_btn[si]);
@@ -260,16 +288,20 @@ fn module_row(ui: &mut Ui, st: &State, r: R, si: usize, i: usize, m: &str, live:
         }
     }
     let buttons = 3 * 22;
+    let name_w = ((r.w - buttons) * 2 / 5).min(230);
     if m == "sep" {
-        ui.cv.sep(r.x + 22, r.cy(), t.text_dim);
+        ui.text_in(PX, R::new(r.x + 22, r.y, name_w, r.h), "разделитель", t.text);
     } else {
         ui.text_in(
             PX,
-            R::new(r.x + 18, r.y, r.w - 22 - buttons, r.h),
+            R::new(r.x + 22, r.y, name_w - 8, r.h),
             mod_name(m),
             if hidden { t.text_faint } else { t.text },
         );
     }
+    // образец: модуль как в баре, тем же кодом
+    let sr = R::new(r.x + 22 + name_w, r.y + 1, r.w - 22 - name_w - buttons - 8, r.h - 2);
+    module_sample(ui, st, sr, m, hidden);
     ui.zone(
         R::new(r.x, r.y, r.w - buttons, r.h),
         Act::SModDrag(si, i),
@@ -294,6 +326,57 @@ fn module_row(ui: &mut Ui, st: &State, r: R, si: usize, i: usize, m: &str, live:
             Act::SModGear(m.to_string()),
         );
     }
+}
+
+/// образец модуля в строке: тот же bar::row, во временный холст высотой с бар и обрезанный по
+/// строке. Модуль без ширины (появляется по событию: камера, микрофон, обои) — подпись
+fn module_sample(ui: &mut Ui, st: &State, r: R, m: &str, hidden: bool) {
+    let t = ui.t;
+    if r.w <= 8 {
+        return;
+    }
+    if hidden {
+        ui.text_in(PX, r, "скрыт", t.text_faint);
+        return;
+    }
+    if m == "sep" {
+        ui.cv.sep(r.x + 4, r.cy(), t.text_dim);
+        return;
+    }
+    // монитор с фокусом: столы и окна рисуются для своего монитора
+    let out = st.wm.focused_output();
+    let one = [m.to_string()];
+    let h = crate::app::BAR_H;
+    let mut px = vec![0u32; (r.w.max(1) * h) as usize];
+    let w = {
+        let mut sub = Ui {
+            cv: crate::gfx::Canvas::new(&mut px, r.w.max(1), h),
+            f: &mut *ui.f,
+            ic: &mut *ui.ic,
+            t,
+            zones: vec![],
+            ptr: None,
+            down: false,
+            anim: false,
+            blink: false,
+            tr: crate::i18n::tr,
+        };
+        let w = crate::bar::row(&mut sub, st, &out, &mut one.iter(), 0, 1, false, 160);
+        if w > 0 {
+            sub.cv.oy = 1;
+            crate::bar::row(&mut sub, st, &out, &mut one.iter(), 0, 1, true, 160);
+        }
+        w
+    };
+    if w <= 0 {
+        ui.text_in(PX, r, "по событию", t.text_faint);
+        return;
+    }
+    let img = crate::gfx::Img { w: r.w.max(1), h, px };
+    ui.cv.push_clip(r);
+    ui.cv
+        .image_scaled(&img, R::new(r.x, r.cy() - h / 2, r.w.max(1), h), 1.0);
+    ui.cv.pop_clip();
 }
 
 /// «добавить»: всё, чего нет в баре (разделителей — сколько угодно), списком под кнопкой
@@ -633,6 +716,110 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
     let _ = y;
 }
 
+/// живое превью: настоящий бар (тот же bar::draw) на обоях, уменьшенный под ширину вкладки.
+/// Ширина «экрана» — по модулям с запасом, а не 1920: иначе текст сжимается в кашу
+fn live_preview(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
+    // монитор с фокусом: столы и окна рисуются для своего монитора
+    let out = st.wm.focused_output();
+    let frame = R::new(b.x, y, b.w, 118);
+    let inner = frame.inset(1);
+    ui.cv.pxbox(frame, &BoxStyle::new(t.bg, t.border));
+    ui.cv.push_clip(inner);
+    // обои — как на столе, по заполнению
+    if let Some(img) = &crate::wall::shown(st) {
+        let k = (inner.w as f32 / img.w.max(1) as f32).max(inner.h as f32 / img.h.max(1) as f32);
+        let (dw, dh) = (
+            (img.w as f32 * k).ceil() as i32,
+            (img.h as f32 * k).ceil() as i32,
+        );
+        ui.cv.image_scaled(
+            img,
+            R::new(inner.x + (inner.w - dw) / 2, inner.y + (inner.h - dh) / 2, dw, dh),
+            1.0,
+        );
+    }
+    // ширина «экрана»: модули бара с запасом, не меньше самого превью
+    let natural = {
+        let mut px = vec![0u32; 4];
+        let mut sub = Ui {
+            cv: crate::gfx::Canvas::new(&mut px, 2, 2),
+            f: &mut *ui.f,
+            ic: &mut *ui.ic,
+            t,
+            zones: vec![],
+            ptr: None,
+            down: false,
+            anim: false,
+            blink: false,
+            tr: crate::i18n::tr,
+        };
+        let mut w = 0;
+        for l in [&s.bar_left, &s.bar_center, &s.bar_right] {
+            w += crate::bar::row(&mut sub, st, &out, &mut l.iter(), 0, 1, false, 160);
+        }
+        w + s.num("bar_pad_l") + s.num("bar_pad_r") + 2 * s.num("bar_mid") + 40
+    };
+    // Масштаб — по самому бару, а не по «экрану»: бар почти во всю ширину превью, но не крупнее
+    // настоящего. Экран под ним может уходить за края рамки — его ширина в подписи ниже.
+    // «Экран» подобран так, чтобы бар в нём вышел шириной natural (или ширина превью)
+    let pc = s.num("bar_width_pc").clamp(10, 100);
+    let want = natural.max(inner.w - 16);
+    let vw = (want * 100 / pc + 2 * s.num("bar_margin")).clamp(inner.w, 4000);
+    let (top, side, sh) = crate::bar::geo(s, vw);
+    let bw = (vw - 2 * side).max(1);
+    let mut px = vec![0u32; (bw * sh) as usize];
+    {
+        let mut sub = Ui {
+            cv: crate::gfx::Canvas::new(&mut px, bw, sh),
+            f: &mut *ui.f,
+            ic: &mut *ui.ic,
+            t,
+            zones: vec![],
+            ptr: None,
+            down: false,
+            anim: false,
+            blink: false,
+            tr: crate::i18n::tr,
+        };
+        crate::bar::draw(&mut sub, st, &out, bw, sh);
+    }
+    // у полосы во всю ширину — край в край, у плашки — с полями, чтобы было видно, что она парит
+    let room = if side > 0 { inner.w - 24 } else { inner.w };
+    let k = (room as f32 / bw as f32).min(1.0);
+    let sc = |v: i32| (v as f32 * k).round() as i32;
+    let (dw, dh) = (sc(bw).max(1), sc(sh).max(1));
+    let low = crate::bar::low(s);
+    let dy = if low {
+        inner.bottom() - sc(top) - dh
+    } else {
+        inner.y + sc(top)
+    };
+    let img = crate::gfx::Img { w: bw, h: sh, px };
+    let dx = inner.x + (inner.w - dw) / 2;
+    if k >= 0.999 {
+        ui.cv.image_scaled(&img, R::new(dx, dy, dw, dh), 1.0);
+    } else {
+        ui.cv.image_smooth(&img, R::new(dx, dy, dw, dh), 1.0);
+    }
+    ui.cv.pop_clip();
+    // подпись под превью
+    let info = crate::tf!(
+        "{} · {}% ширины{}",
+        "{} · {}% wide{}",
+        crate::i18n::tr(if low { "снизу" } else { "сверху" }),
+        pc,
+        match s.bar_hide.as_str() {
+            "smart" => crate::i18n::tr(" · автоскрытие: умно"),
+            "always" => crate::i18n::tr(" · автоскрытие: всегда"),
+            _ => "",
+        }
+    );
+    ui.text_in(PX, R::new(b.x, frame.bottom() + 4, b.w, 18), &info, t.text_faint);
+    frame.bottom() + 28
+}
+
 /// пресеты формы: (подпись, плавает, ширина %, отступ, скругление). Только форма — модули и
 /// их порядок не трогаются. За ними — переключатель «раздельный» (три плашки вместо одной)
 pub const SHAPES: [(&str, bool, i32, i32, i32); 3] = [
@@ -742,197 +929,103 @@ fn shape_presets(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
 /// вкладка «бар» под модулями: форма бара, отступы, плитки панели управления и схема. Вид самих
 /// модулей — в их настройках (шестерёнка), здесь не повторяется
 fn bar_layout(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
-    let t = ui.t;
     let s = &st.set;
-    let mut y = title(ui, b.x, y, b.w, "форма бара");
-    y = shape_presets(ui, st, b, y);
-    let cw = (b.w - 24) / 3;
-    let col = |i: i32| b.x + i * (cw + 12);
+    let half = (b.w - 20) / 2;
+    let (lx, rx) = (b.x, b.x + half + 20);
+    // ползунок по числу из config::NUMS: пределы и шаг — те же, что у стрелок
+    let slider = |ui: &mut Ui, x: i32, y: i32, key: &'static str, label: &str, unit: &str| {
+        let (lo, hi, step) = crate::config::NUMS
+            .iter()
+            .find(|n| n.0 == key)
+            .map(|n| (n.1, n.2, n.3))
+            .unwrap_or((0, 32, 1));
+        let v = s.num(key);
+        let steps = ((hi - lo) / step.max(1)).clamp(4, 16);
+        ui.slider(
+            R::new(x, y, half, 40),
+            label,
+            (v - lo) as f32 / (hi - lo).max(1) as f32,
+            &format!("{v}{unit}"),
+            steps,
+            Act::SSlider(key, lo as f32, hi as f32, steps),
+        );
+    };
+
+    // где бар и как прячется — плитками
+    let mut y = title(ui, b.x, y, b.w, "расположение");
+    let yl = crate::dock_preview::pick_row(
+        ui,
+        R::new(lx, y, half, 46),
+        "край экрана",
+        "bar_pos",
+        if crate::bar::low(s) { "bottom" } else { "top" },
+        &[("top", "сверху"), ("bottom", "снизу")],
+    );
+    let yr = crate::dock_preview::pick_row(
+        ui,
+        R::new(rx, y, half, 46),
+        "автоскрытие",
+        "bar_hide",
+        &s.bar_hide,
+        &[("never", "никогда"), ("smart", "умно"), ("always", "всегда")],
+    );
+    y = yl.max(yr) + 10;
+    let yl = crate::dock_preview::pick_row(
+        ui,
+        R::new(lx, y, half, 46),
+        "середина",
+        "bar_center_align",
+        &s.bar_center_align,
+        &[
+            ("center", "по центру"),
+            ("clock", "часы ровно"),
+        ],
+    );
+    // справа от «середины» — галочки
     ui.toggle(
-        R::new(col(0), y, cw, 26),
+        R::new(rx, y + 20, half, 26),
         "плавает",
         "",
         s.bar_float,
         Act::SBool("bar_float"),
     );
-    num_btn(
-        ui,
-        R::new(col(1), y + 6, cw, 26),
-        "ширина, %",
-        s.num("bar_width_pc"),
-        "bar_width_pc",
-    );
-    num_btn(
-        ui,
-        R::new(col(2), y + 6, cw, 26),
-        "отступ",
-        s.num("bar_margin"),
-        "bar_margin",
-    );
-    y += 46;
-    let align = match s.bar_center_align.as_str() {
-        "after-left" => "за началом",
-        "clock" => "часы ровно по центру",
-        _ => "по центру",
-    };
-    opt_btn(
-        ui,
-        R::new(col(0), y, cw, 26),
-        "середина",
-        align,
-        Act::Drop("bar_center_align"),
-    );
-    let pos = if crate::bar::low(s) {
-        "снизу"
-    } else {
-        "сверху"
-    };
-    opt_btn(
-        ui,
-        R::new(col(1), y, cw, 26),
-        "край экрана",
-        pos,
-        Act::Drop("bar_pos"),
-    );
-    // у полосы во всю ширину углов нет — там подсказка вместо скругления
-    if crate::bar::strip(s) {
-        ui.text_in(
-            PX,
-            R::new(col(2) + 4, y, cw - 4, 26),
-            "полоса во всю ширину",
-            t.text_faint,
-        );
-    } else {
-        num_btn(
-            ui,
-            R::new(col(2), y, cw, 26),
-            "скругление",
-            s.num("bar_radius"),
-            "bar_radius",
-        );
-    }
-    y += 34;
+    let edge = if crate::bar::low(s) { "нижнего" } else { "верхнего" };
     ui.toggle(
-        R::new(b.x, y, b.w, 40),
+        R::new(rx, y + 52, half, 40),
         "поверх полноэкранного",
-        "подержать курсор у верхнего края секунду",
+        &crate::tf!(
+            "курсор у {} края секунду",
+            "pointer at the {} edge for a second",
+            crate::i18n::tr(edge)
+        ),
         s.bar_peek,
         Act::SBool("bar_peek"),
     );
-    y += 50;
-    opt_btn(
-        ui,
-        R::new(b.x, y, b.w, 26),
-        "автоскрытие",
-        crate::island::hide_name(&s.bar_hide),
-        Act::Drop("bar_hide"),
-    );
-    y += 40;
-    y = title(ui, b.x, y, b.w, "отступы");
-    for (i, (k, label)) in [
-        ("bar_pad_l", "край в начале"),
-        ("bar_pad_r", "край в конце"),
-        ("bar_gap", "между модулями"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        num_btn(ui, R::new(col(i as i32), y, cw, 26), label, s.num(k), k);
-    }
-    y += 32;
-    num_btn(
-        ui,
-        R::new(col(0), y, cw, 26),
-        "до середины",
-        s.num("bar_mid"),
-        "bar_mid",
-    );
-    y += 40;
-    y = title(ui, b.x, y, b.w, "как выглядит");
-    shape_preview(ui, st, R::new(b.x, y, b.w, 72));
-    y + 80
-}
+    y = yl.max(y + 96) + 10;
 
-/// схема края экрана 1920 px с баром (верх или низ): бар (полоса, плашка или плавающий), его
-/// модули и окна рядом — всё в масштабе, тем же расчётом, что у настоящего бара (bar::geo)
-fn shape_preview(ui: &mut Ui, st: &State, r: R) {
-    let t = ui.t;
-    let s = &st.set;
-    ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, t.border));
-    let inner = r.inset(3);
-    ui.cv.push_clip(inner);
-    ui.cv.fill(inner, t.bg);
-    let k = inner.w as f32 / 1920.0;
-    let sc = |v: i32| (v as f32 * k).round() as i32;
-    let (top, side, _) = crate::bar::geo(s, 1920);
+    // размеры: у полосы во всю ширину нет ни отступа, ни углов
+    y = title(ui, b.x, y, b.w, "размеры");
+    slider(ui, lx, y, "bar_width_pc", "ширина", "%");
     let strip = crate::bar::strip(s);
-    let bh = sc(crate::app::BAR_H).max(8);
-    let low = crate::bar::low(s);
-    let by = if low {
-        inner.bottom() - sc(top) - bh
-    } else {
-        inner.y + sc(top)
-    };
-    let bar = R::new(
-        inner.x + sc(side),
-        by,
-        sc(1920 - 2 * side - if strip { 0 } else { crate::bar::SHADE }),
-        bh,
-    );
-    // окна под баром (над нижним) — с отступами из «окон»
-    let gap = sc(s.num("win_top")).max(2);
-    let (wy, wb) = if low {
-        (inner.y - 4, bar.y - gap)
-    } else {
-        (bar.bottom() + gap, inner.bottom() + 4)
-    };
-    let (wl, wg) = (sc(s.num("win_left")).max(1), sc(s.num("win_gap")).max(1));
-    let ww = (inner.w - 2 * wl - wg) / 2;
-    for i in 0..2 {
-        let wr = R::new(inner.x + wl + i * (ww + wg), wy, ww, wb - wy);
-        ui.cv.fill(wr, t.surface);
-        ui.cv.fill(
-            R::new(wr.x, wr.y, wr.w, 1),
-            if i == 0 { t.red } else { t.border },
-        );
+    // отступ действует только у плавающего бара (bar::geo): без «плавает» он прижат к краю.
+    // Без отступа скругление встаёт на его место — справа от ширины, без пустой половины
+    if s.bar_float {
+        slider(ui, rx, y, "bar_margin", "отступ плавающего бара", " px");
+        y += 50;
+        slider(ui, lx, y, "bar_radius", "скругление", " px");
+    } else if !strip {
+        slider(ui, rx, y, "bar_radius", "скругление", " px");
     }
-    if strip {
-        ui.cv.fill(bar, t.panel);
-        ui.cv.fill(
-            R::new(bar.x, if low { bar.y } else { bar.bottom() - 1 }, bar.w, 1),
-            t.border,
-        );
-    } else {
-        ui.cv
-            .pxbox(bar, &BoxStyle::new(t.panel, t.border).shadow(1));
-    }
-    // модули: слева — акцентные клетки, справа — тусклые, в середине — часы или окна
-    let cy = bar.y + bar.h / 2 - 1;
-    for i in 0..3 {
-        ui.cv.fill(
-            R::new(bar.x + 4 + i * 6, cy - 1, 4, 4),
-            if i == 0 { t.red } else { t.dim },
-        );
-    }
-    for i in 0..4 {
-        ui.cv
-            .fill(R::new(bar.right() - 8 - i * 6, cy - 1, 4, 4), t.text_faint);
-    }
-    // середина — часы или окна (#28: окна — обычный модуль, стоят там же, где остальные)
-    if !s.bar_center.is_empty() {
-        let win = s.bar_center.iter().any(|m| m == "tasks");
-        let cw = if win { (bar.w / 6).max(18) } else { 18 };
-        let cx = if s.bar_center_align == "after-left" {
-            bar.x + 26
-        } else {
-            bar.x + bar.w / 2 - cw / 2
-        };
-        ui.cv.fill(
-            R::new(cx, cy - 1, cw, 4),
-            if win { t.text_dim } else { t.text },
-        );
-    }
-    ui.cv.pop_clip();
+    y += 50;
+
+    // отступы внутри бара
+    y = title(ui, b.x, y, b.w, "отступы");
+    slider(ui, lx, y, "bar_pad_l", "край в начале", " px");
+    slider(ui, rx, y, "bar_pad_r", "край в конце", " px");
+    y += 50;
+    slider(ui, lx, y, "bar_gap", "между модулями", " px");
+    slider(ui, rx, y, "bar_mid", "до середины", " px");
+    y + 50
 }
 
 impl App {
@@ -1003,8 +1096,11 @@ impl App {
                     l.remove(fi);
                 }
             }
+            let open = self.st.bar_ed.zone;
+            let s = &mut self.st.set;
             let l = s.side_mut(ts);
-            let ti = ti.min(l.len());
+            // на вкладку другой зоны — в её конец
+            let ti = if ts != open { l.len() } else { ti.min(l.len()) };
             l.insert(ti, d.name);
             self.settings_changed();
         }

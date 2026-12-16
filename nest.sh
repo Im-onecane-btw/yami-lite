@@ -41,6 +41,28 @@ sandbox_env() {
     export HIKARI_PREFIX="$nest/bin"
 }
 
+# все шеллы песочницы, и осиротевшие (их niri упал, shell.pid уже перезаписан): только процессы
+# нашего бинарника, у которых XDG_CONFIG_HOME — папка песочницы. Настоящий сеанс так не задеть,
+# даже если он запущен из той же сборки
+nest_shells() {
+    for d in /proc/[0-9]*; do
+        [ "$(readlink "$d/exe" 2>/dev/null)" = "$bin" ] || continue
+        tr '\0' '\n' <"$d/environ" 2>/dev/null | grep -qx "XDG_CONFIG_HOME=$nest/config" || continue
+        echo "${d#/proc/}"
+    done
+}
+
+kill_nest_shells() {
+    for p in $(nest_shells); do
+        kill "$p" 2>/dev/null || true
+    done
+    i=0
+    while [ -n "$(nest_shells)" ] && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+    for p in $(nest_shells); do
+        kill -9 "$p" 2>/dev/null || true
+    done
+}
+
 niri_sock() {
     ls "$run"/niri.*.sock 2>/dev/null | head -n1
 }
@@ -130,6 +152,8 @@ case "${1:-}" in
             echo "уже запущен: ./nest.sh reload"
             exit 0
         fi
+        # шелл от прошлого запуска мог пережить свой niri и копить память — убрать
+        kill_nest_shells
         rm -rf "$run"
         mkdir -p -m 700 "$run"
         mkdir -p "$nest/config" "$nest/state" "$nest/cache" "$nest/data"
@@ -240,7 +264,9 @@ EOF
             # без quit-команд компоновщику: только сигнал своей группе процессов (setsid при запуске)
             kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
         fi
-        rm -f "$nest/niri.pid" "$nest/wm"
+        # шелл запускает сам niri — он не в группе процессов выше и переживал остановку
+        kill_nest_shells
+        rm -f "$nest/niri.pid" "$nest/wm" "$nest/shell.pid"
         ;;
     *)
         sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'

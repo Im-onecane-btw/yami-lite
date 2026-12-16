@@ -270,6 +270,52 @@ fn sample(ui: &mut Ui, r: R, key: &str, v: &str, bg: Option<&Backdrop>) {
                 ui.cv.fill(d, dock_c);
             }
         }
+        // бар: маленький экран, полоса у верхнего или нижнего края; у автоскрытия — окно
+        "bar_pos" | "bar_hide" => {
+            let scr = r.inset(8);
+            ui.cv.outline(scr, t.border, 1);
+            let low = if key == "bar_pos" { v == "bottom" } else { false };
+            let bar = |y: i32| R::new(scr.x + 2, y, scr.w - 4, 3);
+            let top_bar = bar(scr.y + 2);
+            let bot_bar = bar(scr.bottom() - 5);
+            if key == "bar_pos" {
+                ui.cv.fill(if low { bot_bar } else { top_bar }, dock_c);
+            } else {
+                let win = R::new(scr.x + 6, scr.y + 8, scr.w - 12, scr.h - 12);
+                match v {
+                    "never" => {
+                        ui.cv.fill(top_bar, dock_c);
+                        ui.cv.fill(win, t.surface);
+                    }
+                    "always" => {
+                        ui.cv.fill(R::new(win.x, scr.y + 3, win.w, win.bottom() - scr.y - 3), t.surface);
+                        ui.cv.fill(R::new(top_bar.x, scr.y + 1, top_bar.w, 1), dock_c);
+                    }
+                    _ => ui.cv.fill(top_bar, dock_c),
+                }
+            }
+        }
+        // середина бара: где встают её модули (часы — светлый квадрат, прочее — тусклые)
+        "bar_center_align" => {
+            let bar = R::new(r.x + 8, r.y + (r.h - 10) / 2, r.w - 16, 10);
+            ui.cv.fill(bar, t.panel);
+            ui.cv.outline(bar, t.border, 1);
+            let cell = |ui: &mut Ui, x: i32, c| ui.cv.fill(R::new(x, bar.y + 3, 4, 4), c);
+            // начало
+            cell(ui, bar.x + 3, t.text_faint);
+            cell(ui, bar.x + 9, t.text_faint);
+            let mid = bar.x + bar.w / 2;
+            let (clock, extra) = match v {
+                "clock" => (mid - 2, mid + 4),
+                _ => (mid - 5, mid + 1),
+            };
+            cell(ui, clock, dock_c);
+            cell(ui, extra, t.text_dim);
+            // середина экрана — пунктир
+            for y in (r.y + 4..r.bottom() - 4).step_by(3) {
+                ui.cv.fill(R::new(mid, y, 1, 1), t.border);
+            }
+        }
         // фон панели: стекло, сплошной, без фона; на нём три значка
         "dock_bg" => {
             let p = R::new(r.x + 10, r.bottom() - 26, r.w - 20, 18);

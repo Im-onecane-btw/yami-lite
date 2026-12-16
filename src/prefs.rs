@@ -257,7 +257,14 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         "wall_pixel" => s.wall_pixel = v.round().max(1.0) as i32,
         "wall_dim" => s.wall_dim = (v * 20.0).round() / 20.0,
         "upd_threads" => s.upd_threads = (v.round() as u8).clamp(1, 3),
-        _ => {}
+        // числа со стрелками (config::NUMS) — и ползунком: с тем же шагом и пределами
+        k => {
+            if let Some(&(_, lo, hi, step)) = crate::config::NUMS.iter().find(|n| n.0 == k) {
+                let want = ((v / step as f32).round() as i32 * step).clamp(lo, hi);
+                let d = (want - s.num(k)) / step.max(1);
+                s.step_num(k, d);
+            }
+        }
     }
 }
 
@@ -294,7 +301,7 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "wall_pixel" => s.wall_pixel as f32,
         "wall_dim" => s.wall_dim,
         "upd_threads" => s.upd_threads as f32,
-        _ => 0.0,
+        k => s.num(k) as f32,
     }
 }
 

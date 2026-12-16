@@ -1116,6 +1116,14 @@ pub fn run() {
             break;
         }
         app.flush();
+        // компоновщика больше нет (упал, вышел, разорвал связь за ошибку протокола): без него
+        // шелл крутился вхолостую и рисовал в буферы, которые никто не вернёт, — пул рос до
+        // гигабайт, и памяти не хватало всему сеансу. Сохранить настройки и выйти
+        if let Some(why) = lost_wayland(&conn) {
+            eprintln!("hikari: связь с компоновщиком потеряна ({why}), выхожу");
+            let _ = app.save_now();
+            std::process::exit(1);
+        }
         if (app.quit || app.restart) && app.save_now().is_err() {
             app.quit = false;
             app.restart = false;
@@ -1141,6 +1149,27 @@ pub fn run() {
             .exec();
         eprintln!("restart: {e}");
         std::process::exit(1);
+    }
+}
+
+/// связь с компоновщиком оборвана: ошибка протокола или сокет закрыт
+fn lost_wayland(conn: &Connection) -> Option<String> {
+    if let Some(e) = conn.protocol_error() {
+        return Some(format!("ошибка протокола {} у {}", e.code, e.object_interface));
+    }
+    match conn.flush() {
+        Err(wayland_client::backend::WaylandError::Io(e))
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::BrokenPipe
+                    | std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::NotConnected
+            ) =>
+        {
+            Some(e.to_string())
+        }
+        Err(wayland_client::backend::WaylandError::Protocol(e)) => Some(e.to_string()),
+        _ => None,
     }
 }
 

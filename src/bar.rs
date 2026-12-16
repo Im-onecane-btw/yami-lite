@@ -286,10 +286,9 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
     let ctw = tw(1, tw_now);
     let gw = row(ui, st, out, &mut set.bar_center.iter(), 0, 1, false, ctw);
     // по центру бара, как часы в большинстве шеллов; длинная левая группа (трек в «музыке»)
-    // сдвигает середину ровно настолько, чтобы не наехать; after-left — сразу за левыми
+    // сдвигает середину ровно настолько, чтобы не наехать
     let clock_at = set.bar_center.iter().position(|m| m == "clock");
     let cx = match (set.bar_center_align.as_str(), clock_at) {
-        ("after-left", _) => x0,
         // часы ровно по центру бара, модули до них — левее, после — правее
         ("clock", Some(ci)) => {
             let upto = row(ui, st, out, &mut set.bar_center[..=ci].iter(), 0, 1, false, ctw);

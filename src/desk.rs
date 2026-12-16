@@ -1679,6 +1679,10 @@ impl App {
                     v.push(MItem::sub("открыть в", "menu", with));
                 }
             }
+            // предпросмотр (Sushi), только если он установлен и это файл
+            if sushi::available() && single.as_ref().is_some_and(|i| !i.dir && !app) {
+                v.push(op("предпросмотр", "eye", "preview"));
+            }
             v.push(MItem::sep());
             v.push(op("вырезать", "close", "cut"));
             v.push(op("копировать", "copy", "copy"));
@@ -1810,6 +1814,11 @@ impl App {
                 }
             }
             "trash" => self.desk_trash(paths),
+            "preview" => {
+                if let Some(p) = paths.first() {
+                    sushi::toggle(p);
+                }
+            }
             "copy_path" => self.clip_set_text(
                 paths
                     .iter()
@@ -1938,6 +1947,12 @@ impl App {
         match e.keysym {
             Keysym::Return | Keysym::KP_Enter if any => self.desk_op("open", String::new()),
             Keysym::Delete if any => self.desk_op("trash", String::new()),
+            // пробел — предпросмотр выделенного файла (Sushi), повторный — закрыть
+            Keysym::space if self.st.desk.sel.len() == 1 && sushi::available() => {
+                if let Some(it) = self.st.desk.selected().first().filter(|i| !i.dir && !i.launcher()) {
+                    sushi::toggle(&it.path);
+                }
+            }
             Keysym::F2 if self.st.desk.sel.len() == 1 => self.desk_op("rename", String::new()),
             Keysym::F5 => self.desk_watch(),
             Keysym::Escape => self.st.desk.sel.clear(),
@@ -2310,5 +2325,49 @@ mod tests {
                 (libc::IN_MOVED_TO, 7, "new.txt".into())
             ]
         );
+    }
+}
+
+/// предпросмотр файлов через GNOME Sushi (D-Bus org.gnome.NautilusPreviewer). Нет Sushi — нет и
+/// пункта, и клавиши: ни подсказок, ни ошибок
+mod sushi {
+    use std::path::Path;
+    use std::sync::OnceLock;
+
+    const NAME: &str = "org.gnome.NautilusPreviewer";
+    const OBJ: &str = "/org/gnome/NautilusPreviewer";
+
+    /// Sushi установлен: есть файл службы D-Bus (запускается по первому вызову)
+    pub fn available() -> bool {
+        static HAS: OnceLock<bool> = OnceLock::new();
+        *HAS.get_or_init(|| {
+            let file = format!("dbus-1/services/{NAME}.service");
+            std::iter::once(hikari_px::paths::data_dir())
+                .chain(hikari_px::paths::data_dirs())
+                .any(|d| d.join(&file).is_file())
+        })
+    }
+
+    /// показать файл; повторный вызов на том же файле закрывает окно (это умеет сам Sushi)
+    pub fn toggle(p: &Path) {
+        let uri = hikari_px::icons::file_uri(p);
+        // вызов в своей нити: первый запуск Sushi через D-Bus — доли секунды, стол не ждёт
+        std::thread::spawn(move || {
+            let Ok(bus) = zbus::blocking::Connection::session() else {
+                return;
+            };
+            // Sushi 3.38+: NautilusPreviewer2 (окно-родитель и токен активации — пустые)
+            let new = bus.call_method(
+                Some(NAME),
+                OBJ,
+                Some("org.gnome.NautilusPreviewer2"),
+                "ShowFile",
+                &(uri.as_str(), "", true, ""),
+            );
+            if new.is_err() {
+                // старые версии
+                let _ = bus.call_method(Some(NAME), OBJ, Some(NAME), "ShowFile", &(uri.as_str(), 0i32, false));
+            }
+        });
     }
 }

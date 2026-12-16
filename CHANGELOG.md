@@ -9,6 +9,21 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.5.2 — 2026-12-17
+
+### Бар · Bar
+- ru: Вкладка бара переделана: сверху живое превью настоящего бара на твоих обоях, модули по вкладкам «начало / центр / конец» с образцом каждого модуля | en: The bar tab is redone: a live preview of your real bar on your wallpaper at the top, modules in «start / centre / end» tabs with a sample of each module
+- ru: Модуль можно перетащить на вкладку другой зоны — он уедет в её конец | en: Drag a module onto another zone's tab to move it to the end of that zone
+- ru: Край, автоскрытие и середина выбираются плитками, размеры и отступы — ползунками | en: Edge, autohide and centre are picked with tiles, sizes and paddings with sliders
+- ru: Отступ показывается только у плавающего бара; вариант «за началом» убран | en: The margin is shown only for a floating bar; the «after start» option is gone
+
+### Рабочий стол · Desktop
+- ru: Пробел на файле открывает предпросмотр GNOME Sushi, если он установлен; есть и пункт в меню | en: Space on a file opens a GNOME Sushi preview when it is installed; there is a menu item too
+
+### Надёжность · Reliability
+- ru: Если компоновщик упал, шелл сразу выходит, а не копит память | en: If the compositor crashes, the shell exits right away instead of piling up memory
+- ru: Пока окна не на экране, буферы кадров больше не растут без предела | en: Frame buffers no longer grow without limit while nothing is on screen
+
 ## 1.5.1 — 2026-12-17
 
 ### Панель управления · Control panel

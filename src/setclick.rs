@@ -445,6 +445,11 @@ impl App {
                 self.st.bar_ed.gear = None;
                 self.st.field_focus = None;
             }
+            Act::SBarZone(z) => {
+                self.st.bar_ed.zone = (*z).min(2);
+                self.st.bar_ed.add = None;
+                self.dirty_panels();
+            }
             Act::SBarReset(si) => {
                 let d = crate::config::Settings::default();
                 *s.side_mut(*si) = [d.bar_left, d.bar_center, d.bar_right][*si].clone();

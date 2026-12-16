@@ -391,7 +391,7 @@ pub struct Settings {
     /// экраны с баром (имена niri: DP-2, eDP-1); пусто — все. Нет ни одного из них — тоже все (#8)
     pub bar_outputs: Vec<String>,
     /// модули середины: "center" — по центру бара, "clock" — часы ровно по центру экрана, а
-    /// остальные модули середины — по бокам от них, "after-left" — сразу за левыми
+    /// остальные модули середины — по бокам от них
     pub bar_center_align: String,
     /// край экрана с баром: "top" или "bottom"
     pub bar_pos: String,
@@ -1101,7 +1101,8 @@ impl Settings {
                 w.weather = false;
             }
         }
-        if !matches!(self.bar_center_align.as_str(), "after-left" | "clock") {
+        // «за началом» убран: был — станет «по центру»
+        if self.bar_center_align != "clock" {
             self.bar_center_align = "center".into();
         }
         if self.bar_pos != "bottom" {

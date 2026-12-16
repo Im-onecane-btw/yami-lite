@@ -127,7 +127,6 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
             list(&[
                 ("center", "по центру"),
                 ("clock", "часы ровно по центру"),
-                ("after-left", "за началом"),
             ]),
             s.bar_center_align.clone(),
         ),

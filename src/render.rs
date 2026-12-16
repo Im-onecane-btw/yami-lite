@@ -176,12 +176,31 @@ impl App {
             self.surfs.insert(id, s);
             return;
         };
+        let before = pool.len();
         let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888)
         else {
             self.surfs.insert(id, s);
             return;
         };
         let (out_ptr, out_len) = (bytes.as_mut_ptr() as *mut u32, bytes.len() / 4);
+        // Композитор не вернул прежние буферы (окно не на экране — niri не рисует и не отпускает
+        // их), а SlotPool растёт под каждый новый кадр. Без предела пул переваливал за 2 ГБ: размер
+        // не влезал в int протокола, niri рвал связь «invalid wl_shm_pool size» и падал сам.
+        // Кадр пропускаем и ждём frame callback — он придёт, когда поверхность снова покажут.
+        // У стола и обоев пулов два и они чередуются: в свободном прежний кадр уже отпущен, так что
+        // любой рост там — тот же признак, что композитор буферы не возвращает
+        if pool.len() > before && (split || pool.len() > need * 4) {
+            drop(buffer);
+            let surf = s.layer.wl_surface().clone();
+            if !s.frame_pending {
+                surf.frame(&self.qh, surf.clone());
+                surf.commit();
+                s.frame_pending = true;
+            }
+            s.dirty = true;
+            self.surfs.insert(id, s);
+            return;
+        }
         let mut scratch = std::mem::take(&mut self.scratch);
         let buf: &mut [u32] = if up {
             scratch.clear();
