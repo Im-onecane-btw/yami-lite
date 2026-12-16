@@ -29,7 +29,7 @@ pub const APPS: &[(&str, &str, &str)] = &[
     (
         "hyprland",
         "Hyprland",
-        "рамки окон: ~/.cache/ryoku/hypr-colors.lua",
+        "рамки окон: ~/.cache/hikari/hypr-colors.lua",
     ),
     (
         "icons",
@@ -657,7 +657,7 @@ fn fuzzel(p: &Pal, on: bool) {
 
 fn hyprland(p: &Pal, on: bool) {
     let Some(home) = std::env::var_os("HOME") else { return; };
-    let file = std::path::PathBuf::from(home).join(".cache/ryoku/hypr-colors.lua");
+    let file = std::path::PathBuf::from(home).join(".cache/hikari/hypr-colors.lua");
     if !on {
         if std::fs::read_to_string(&file).is_ok_and(|t| t.contains(MARK)) {
             let _ = std::fs::remove_file(&file);
