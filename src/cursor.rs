@@ -259,3 +259,91 @@ mod tests {
         );
     }
 }
+
+/// кадры курсоров для образца в настройках: (тема, имя, размер) → картинка (или её нет)
+type Shot = Option<std::sync::Arc<hikari_px::gfx::Img>>;
+static SHOTS: Mutex<Vec<((String, String, i32), Shot)>> = Mutex::new(Vec::new());
+
+/// файл курсора в теме, с переходом по Inherits (не глубже нескольких шагов)
+fn cursor_file(theme: &str, name: &str, depth: u32) -> Option<PathBuf> {
+    if depth > 4 {
+        return None;
+    }
+    for d in dirs() {
+        let f = d.join(theme).join("cursors").join(name);
+        if f.exists() {
+            return Some(f);
+        }
+    }
+    for d in dirs() {
+        let Ok(ix) = std::fs::read_to_string(d.join(theme).join("index.theme")) else {
+            continue;
+        };
+        for l in ix.lines() {
+            if let Some(v) = l.trim().strip_prefix("Inherits") {
+                let v = v.trim_start().trim_start_matches('=');
+                for p in v.split([',', ';']).map(str::trim).filter(|p| !p.is_empty()) {
+                    if p != theme {
+                        if let Some(f) = cursor_file(p, name, depth + 1) {
+                            return Some(f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// первый кадр Xcursor ближайшего к `size` размера (пиксели — предумноженный ARGB, как у Img)
+fn parse_xcursor(b: &[u8], size: i32) -> Option<hikari_px::gfx::Img> {
+    let u = |o: usize| -> Option<u32> {
+        Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?))
+    };
+    if b.get(0..4)? != b"Xcur" {
+        return None;
+    }
+    let ntoc = u(12)? as usize;
+    let mut best: Option<(u32, usize)> = None;
+    for i in 0..ntoc.min(256) {
+        let o = 16 + i * 12;
+        if u(o)? != 0xfffd_0002 {
+            continue;
+        }
+        let (nom, pos) = (u(o + 4)?, u(o + 8)? as usize);
+        let d = (nom as i32 - size).unsigned_abs();
+        if best.is_none_or(|(bn, _)| d < (bn as i32 - size).unsigned_abs()) {
+            best = Some((nom, pos));
+        }
+    }
+    let pos = best?.1;
+    let (w, h) = (u(pos + 16)? as i32, u(pos + 20)? as i32);
+    if !(1..=512).contains(&w) || !(1..=512).contains(&h) {
+        return None;
+    }
+    let start = pos + 36;
+    let px = (0..(w * h) as usize)
+        .map(|i| u(start + i * 4))
+        .collect::<Option<Vec<u32>>>()?;
+    Some(hikari_px::gfx::Img { w, h, px })
+}
+
+/// картинка курсора темы для образца: первое найденное из имён (новые и старые названия)
+pub fn shot(theme: &str, names: &[&str], size: i32) -> Shot {
+    let key = (theme.to_string(), names[0].to_string(), size);
+    if let Some((_, v)) = SHOTS.lock().ok()?.iter().find(|(k, _)| *k == key) {
+        return v.clone();
+    }
+    let img = names.iter().find_map(|n| {
+        let f = cursor_file(theme, n, 0)?;
+        parse_xcursor(&std::fs::read(f).ok()?, size)
+    });
+    let v = img.map(std::sync::Arc::new);
+    if let Ok(mut c) = SHOTS.lock() {
+        if c.len() > 64 {
+            c.clear();
+        }
+        c.push((key, v.clone()));
+    }
+    v
+}

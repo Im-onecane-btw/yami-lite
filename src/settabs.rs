@@ -353,34 +353,80 @@ pub(crate) fn desk_widgets(ui: &mut Ui, st: &State, b: R) -> i32 {
 
 pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
-    let half = (b.w - 20) / 2;
-    let mut y = title(ui, b.x, b.y, b.w, "шрифт и значки");
+    let mut y = title(ui, b.x, b.y, b.w, "шрифт");
     y += crate::fonttab::row(ui, st, R::new(b.x, y, b.w, 26), "font_shell", "шрифт шелла") + 8;
     ui.slider(
-        R::new(b.x, y, half, 40),
+        R::new(b.x, y, b.w, 40),
         "размер шрифта",
         (s.font_size as f32 - 12.0) / 8.0,
         &format!("{} px", s.font_size),
         8,
         Act::SSlider("font_size", 12.0, 20.0, 8),
     );
-    y += 48;
-    ui.toggle(
-        R::new(b.x, y, half, 26),
-        "пиксельные значки",
-        "",
-        s.icon_pixel,
-        Act::SBool("icon_pixel"),
-    );
-    ui.toggle(
-        R::new(b.x + half + 20, y, half, 26),
-        "значки в цвет палитры",
-        "",
-        s.icon_tint,
-        Act::SBool("icon_tint"),
-    );
-    y += 36;
-    // стиль значков на плитке (как Dux Icons) и живой образец на привычных программах
+    y += 58;
+
+    const GAP: i32 = 20;
+    if b.w >= 500 {
+        let w = (b.w - GAP) / 2;
+        look_icons(ui, st, R::new(b.x, y, w, 0));
+        look_cursor(ui, st, R::new(b.x + w + GAP, y, w, 0));
+    } else {
+        // При узком окне полям нужны полноразмерные подписи и значения.
+        let bottom = look_icons(ui, st, R::new(b.x, y, b.w, 0));
+        look_cursor(ui, st, R::new(b.x, bottom + GAP, b.w, 0));
+    }
+}
+
+// Обе витрины используют одинаковую сетку 3×2; свободные поля делятся поровну.
+fn look_preview(ui: &mut Ui, col: R, name: &str) -> (R, [R; 6]) {
+    let y = title(ui, col.x, col.y, col.w, name);
+    let cell = ((col.w - 16) / 3).clamp(0, 84);
+    let r = R::new(col.x, y, col.w, 2 * cell + 16);
+    let t = ui.t;
+    ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.border));
+    let x = r.x + (r.w - 3 * cell) / 2;
+    let cells = std::array::from_fn(|i| {
+        let i = i as i32;
+        R::new(x + (i % 3) * cell, r.y + 8 + (i / 3) * cell, cell, cell)
+    });
+    (r, cells)
+}
+
+fn look_icons(ui: &mut Ui, st: &State, col: R) -> i32 {
+    let s = &st.set;
+    let (preview, cells) = look_preview(ui, col, "значки");
+    // Значки из дока; если их мало, дополняем привычными программами.
+    let mut names = Vec::new();
+    for it in &st.dock_items {
+        let icon = it.icon.as_str();
+        if !icon.is_empty() && !names.contains(&icon) && names.len() < 6 {
+            names.push(icon);
+        }
+    }
+    for nm in [
+        "firefox",
+        "org.gnome.Nautilus",
+        "kitty",
+        "code",
+        "spotify",
+        "telegram",
+    ] {
+        if names.len() < 6 && !names.contains(&nm) {
+            names.push(nm);
+        }
+    }
+    for (c, nm) in cells.into_iter().zip(names) {
+        let size = (c.w - 16).max(0);
+        if size == 0 {
+            continue;
+        }
+        if let Some(img) = ui.ic.app(nm, size) {
+            ui.cv
+                .image(&img, c.x + (c.w - img.w) / 2, c.y + (c.h - img.h) / 2, 1.0);
+        }
+    }
+
+    let y = preview.bottom() + 8;
     let style = match s.icon_style.as_str() {
         "color" => "цветные",
         "tinted" => "два тона",
@@ -392,65 +438,95 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     };
     opt_btn(
         ui,
-        R::new(b.x, y, half, 26),
-        "стиль значков",
+        R::new(col.x, y, col.w, 26),
+        "стиль",
         style,
         Act::Drop("icon_style"),
     );
-    let mut ix = b.x + half + 20;
-    for nm in [
-        "firefox",
-        "org.gnome.Nautilus",
-        "kitty",
-        "code",
-        "spotify",
-        "telegram",
-    ] {
-        if let Some(img) = ui.ic.app(nm, 28) {
-            ui.cv.image(&img, ix, y - 1, 1.0);
-            ix += 34;
-        }
-    }
-    // где действует стиль: шелл и вся система (тема hikari-icons)
+    ui.toggle(
+        R::new(col.x, y + 32, col.w, 26),
+        "пиксельные значки",
+        "",
+        s.icon_pixel,
+        Act::SBool("icon_pixel"),
+    );
+    ui.toggle(
+        R::new(col.x, y + 58, col.w, 26),
+        "значки в цвет палитры",
+        "",
+        s.icon_tint,
+        Act::SBool("icon_tint"),
+    );
+    let y = y + 84;
     let hint = if st.icons_job.is_some() {
         "собираю тему значков для системы…"
+    } else if s.icon_pixel && s.icon_style != "orig" {
+        "пиксельные значки перекрывают выбранный стиль"
     } else {
-        ""
+        return y;
     };
-    if s.icon_pixel && s.icon_style != "orig" {
-        y += 30;
-        let dim = ui.t.text_dim;
-        ui.text(
-            hikari_px::font::px(12),
-            b.x,
-            y,
-            "пиксельные значки главнее стиля — выключите их, чтобы увидеть плитки",
-            dim,
-        );
-    } else if !hint.is_empty() {
-        y += 30;
-        let dim = ui.t.text_dim;
-        ui.text(hikari_px::font::px(12), b.x, y, hint, dim);
-    }
-    y += 36;
-    // курсор: тема и размер на всю систему (niri, GTK, X11, Flatpak — cursor.rs)
-    let (ct, cs) = if s.cursor_theme.is_empty() {
+    ui.wrap(
+        hikari_px::font::px(12),
+        R::new(col.x, y, col.w, 40),
+        hint,
+        ui.t.text_dim,
+        3,
+    );
+    y + 40
+}
+
+fn look_cursor(ui: &mut Ui, st: &State, col: R) {
+    let s = &st.set;
+    let (theme, size) = if s.cursor_theme.is_empty() {
         crate::cursor::current()
     } else {
         (s.cursor_theme.clone(), s.cursor_size)
     };
+    let (preview, cells) = look_preview(ui, col, "курсор");
+    const SHAPES: [&[&str]; 6] = [
+        &["default", "left_ptr", "arrow"],
+        &["pointer", "hand2", "hand1", "pointing_hand"],
+        &["text", "xterm", "ibeam"],
+        &["wait", "watch", "progress", "left_ptr_watch"],
+        &["move", "fleur", "all-scroll", "grabbing"],
+        &[
+            "nwse-resize",
+            "size_fdiag",
+            "bottom_right_corner",
+            "se-resize",
+        ],
+    ];
+    let sample_theme = if theme.is_empty() { "default" } else { &theme };
+    for (c, names) in cells.into_iter().zip(SHAPES) {
+        if let Some(img) = crate::cursor::shot(sample_theme, names, 48) {
+            // Крупно, но всегда с полями относительно соседних образцов.
+            let k = ((c.w - 32).max(0) as f32 / img.w.max(img.h) as f32).min(1.0);
+            let (w, h) = (
+                (img.w as f32 * k).round() as i32,
+                (img.h as f32 * k).round() as i32,
+            );
+            ui.cv.image_smooth(
+                &img,
+                R::new(c.x + (c.w - w) / 2, c.y + (c.h - h) / 2, w, h),
+                1.0,
+            );
+        } else {
+            ui.text_center(PX, c, "—", ui.t.text_faint);
+        }
+    }
+    let y = preview.bottom() + 8;
     opt_btn(
         ui,
-        R::new(b.x, y, half, 26),
-        "курсор",
-        if ct.is_empty() { "—" } else { &ct },
+        R::new(col.x, y, col.w, 26),
+        "тема",
+        if theme.is_empty() { "—" } else { &theme },
         Act::Drop("cursor_theme"),
     );
     num_btn(
         ui,
-        R::new(b.x + half + 20, y, half, 26),
-        "размер курсора",
-        cs,
+        R::new(col.x, y + 32, col.w, 26),
+        "размер",
+        size,
         "cursor_size",
     );
 }
@@ -942,224 +1018,12 @@ pub(crate) fn tab_osd(ui: &mut Ui, st: &State, b: R) {
 pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
     let half = (b.w - 20) / 2;
-    let mut y = title(ui, b.x, b.y, b.w, "док");
-    ui.toggle(
-        R::new(b.x, y, half, 26),
-        "показывать док",
-        "",
-        s.dock,
-        Act::SBool("dock"),
-    );
-    ui.toggle(
-        R::new(b.x + half + 20, y, half, 26),
-        "анимировать запуск",
-        "",
-        s.dock_bounce,
-        Act::SBool("dock_bounce"),
-    );
-    y += 34;
-    ui.toggle(
-        R::new(b.x, y, half, 26),
-        "открытые программы",
-        "",
-        s.dock_running,
-        Act::SBool("dock_running"),
-    );
-    ui.toggle(
-        R::new(b.x + half + 20, y, half, 26),
-        "названия",
-        "",
-        s.dock_labels,
-        Act::SBool("dock_labels"),
-    );
-    y += 34;
-    ui.toggle(
-        R::new(b.x, y, half, 26),
-        "кнопка лаунчера",
-        "",
-        s.dock_launcher,
-        Act::SBool("dock_launcher"),
-    );
-    ui.toggle(
-        R::new(b.x + half + 20, y, half, 26),
-        "корзина",
-        "",
-        s.dock_trash,
-        Act::SBool("dock_trash"),
-    );
-    y += 34;
-    ui.toggle(
-        R::new(b.x, y, half, 26),
-        "индикаторы открытых программ",
-        "",
-        s.dock_dots,
-        Act::SBool("dock_dots"),
-    );
-    y += 36;
-    let side = match s.dock_side.as_str() {
-        "top" => "сверху",
-        "left" => "слева",
-        "right" => "справа",
-        _ => "снизу",
-    };
-    let hide = match s.dock_hide.as_str() {
-        "never" => "никогда (занимает место)",
-        "always" => "всегда — выезжает у края",
-        _ => "умно — виден на пустом столе",
-    };
-    opt_btn(
-        ui,
-        R::new(b.x, y, b.w, 26),
-        "край экрана",
-        side,
-        Act::Drop("dock_side"),
-    );
-    y += 32;
-    opt_btn(
-        ui,
-        R::new(b.x, y, b.w, 26),
-        "прятать",
-        hide,
-        Act::Drop("dock_hide"),
-    );
-    y += 32;
-    let anim = match s.dock_anim.as_str() {
-        "none" => "нет",
-        _ => "увеличение под курсором",
-    };
-    opt_btn(
-        ui,
-        R::new(b.x, y, b.w, 26),
-        "при наведении",
-        anim,
-        Act::Drop("dock_anim"),
-    );
-    y += 34;
-    if s.dock_anim == "magnify" {
+    let (lx, rx) = (b.x, b.x + half + 20);
+    let y = crate::dock_preview::draw(ui, st, b);
+    // ползунок по половине ширины (10 делений)
+    let slider = |ui: &mut Ui, x: i32, y: i32, label: &str, v: f32, lo: f32, hi: f32, text: String, key: &'static str| {
         ui.slider(
-            R::new(b.x, y, b.w, 40),
-            "увеличение до",
-            (s.dock_magnify_size as f32 - 32.0) / 96.0,
-            &format!("{} px", s.dock_magnify_size),
-            12,
-            Act::SSlider("dock_magnify_size", 32.0, crate::config::MAG_MAX as f32, 12),
-        );
-        y += 50;
-    }
-    ui.slider(
-        R::new(b.x, y, b.w, 40),
-        "размер дока",
-        (s.dock_size as f32 - 24.0) / 40.0,
-        &format!("{} px", s.dock_size),
-        10,
-        Act::SSlider("dock_size", 24.0, 64.0, 10),
-    );
-    y += 50;
-    // вид самой панели: фон, углы, рамка, промежутки, огоньки и подпись
-    y = title(ui, b.x, y, b.w, "вид панели");
-    let name = |id: &str, ls: &[(&str, &'static str)]| -> &'static str {
-        ls.iter()
-            .find(|(k, _)| *k == id)
-            .map(|(_, v)| *v)
-            .unwrap_or(ls[0].1)
-    };
-    let bg = name(
-        &s.dock_bg,
-        &[
-            ("glass", "стекло темы"),
-            ("solid", "сплошной"),
-            ("none", "без фона"),
-        ],
-    );
-    let shape = name(
-        &s.dock_shape,
-        &[
-            ("pixel", "пиксельная фаска"),
-            ("steps", "ступенями"),
-            ("round", "гладкое"),
-        ],
-    );
-    opt_btn(
-        ui,
-        R::new(b.x, y, half, 26),
-        "фон",
-        bg,
-        Act::Drop("dock_bg"),
-    );
-    opt_btn(
-        ui,
-        R::new(b.x + half + 20, y, half, 26),
-        "углы",
-        shape,
-        Act::Drop("dock_shape"),
-    );
-    y += 32;
-    let dots = name(
-        &s.dock_dot_style,
-        &[
-            ("squares", "квадратики"),
-            ("dot", "точка"),
-            ("line", "черта"),
-        ],
-    );
-    let lab = name(
-        &s.dock_label_style,
-        &[
-            ("box", "плашка"),
-            ("round", "скруглённая"),
-            ("plain", "текст с тенью"),
-        ],
-    );
-    opt_btn(
-        ui,
-        R::new(b.x, y, half, 26),
-        "",
-        dots,
-        Act::Drop("dock_dot_style"),
-    );
-    opt_btn(
-        ui,
-        R::new(b.x + half + 20, y, half, 26),
-        "подпись",
-        lab,
-        Act::Drop("dock_label_style"),
-    );
-    y += 34;
-    let third = (b.w - 40) / 3;
-    ui.toggle(
-        R::new(b.x, y, third, 40),
-        "размытие",
-        "как в «анимациях»",
-        s.dock_blur,
-        Act::SBool("dock_blur"),
-    );
-    ui.toggle(
-        R::new(b.x + third + 20, y, third, 40),
-        "рамка",
-        "",
-        s.dock_border,
-        Act::SBool("dock_border"),
-    );
-    ui.toggle(
-        R::new(b.x + 2 * (third + 20), y, third, 40),
-        "тень",
-        "",
-        s.dock_shadow,
-        Act::SBool("dock_shadow"),
-    );
-    y += 46;
-    let slider = |ui: &mut Ui,
-                  y: i32,
-                  x: i32,
-                  w: i32,
-                  label: &str,
-                  v: f32,
-                  lo: f32,
-                  hi: f32,
-                  text: String,
-                  key: &'static str| {
-        ui.slider(
-            R::new(x, y, w, 40),
+            R::new(x, y, half, 40),
             label,
             (v - lo) / (hi - lo),
             &text,
@@ -1167,36 +1031,79 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
             Act::SSlider(key, lo, hi, 10),
         );
     };
+    let toggle = |ui: &mut Ui, x: i32, y: i32, label: &str, on: bool, act: Act| {
+        ui.toggle(R::new(x, y, half, 26), label, "", on, act);
+    };
+
+    // расположение: край и прятанье плитками, расстояние от края
+    let mut y = title(ui, b.x, y + 16, b.w, "расположение");
+    let yl = crate::dock_preview::pick_row(
+        ui,
+        R::new(lx, y, half, 46),
+        "край экрана",
+        "dock_side",
+        &s.dock_side,
+        &[("bottom", "снизу"), ("top", "сверху"), ("left", "слева"), ("right", "справа")],
+    );
+    let yr = crate::dock_preview::pick_row(
+        ui,
+        R::new(rx, y, half, 46),
+        "прятать",
+        "dock_hide",
+        &s.dock_hide,
+        &[("never", "никогда"), ("smart", "умно"), ("always", "всегда")],
+    );
+    y = yl.max(yr) + 10;
+    let edge = match s.dock_side.as_str() {
+        "top" => "расстояние сверху",
+        "left" => "расстояние слева",
+        "right" => "расстояние справа",
+        _ => "расстояние снизу",
+    };
+    // шаг 1 px: 16 делений на 0–16
+    ui.slider(
+        R::new(lx, y, half, 40),
+        edge,
+        s.dock_margin as f32 / 16.0,
+        &format!("{} px", s.dock_margin),
+        16,
+        Act::SSlider("dock_margin", 0.0, 16.0, 16),
+    );
+    toggle(ui, rx, y + 10, "показывать док", s.dock, Act::SBool("dock"));
+    y += 52;
+
+    // значки: размер, увеличение, промежутки, анимации
+    y = title(ui, b.x, y, b.w, "значки");
     slider(
         ui,
+        lx,
         y,
-        b.x,
-        half,
-        "непрозрачность",
-        s.dock_opacity,
-        0.1,
-        1.0,
-        format!("{}%", (s.dock_opacity * 100.0).round()),
-        "dock_opacity",
+        "размер",
+        s.dock_size as f32,
+        24.0,
+        64.0,
+        format!("{} px", s.dock_size),
+        "dock_size",
     );
-    slider(
-        ui,
-        y,
-        b.x + half + 20,
-        half,
-        "радиус углов",
-        s.dock_radius as f32,
-        0.0,
-        32.0,
-        format!("{} px", s.dock_radius),
-        "dock_radius",
-    );
+    let magnify = s.dock_anim == "magnify";
+    if magnify {
+        ui.slider(
+            R::new(rx, y, half, 40),
+            "увеличение до",
+            (s.dock_magnify_size as f32 - 32.0) / (crate::config::MAG_MAX as f32 - 32.0),
+            &format!("{} px", s.dock_magnify_size),
+            12,
+            Act::SSlider("dock_magnify_size", 32.0, crate::config::MAG_MAX as f32, 12),
+        );
+    } else {
+        let dim = ui.t.text_faint;
+        ui.text_in(PX, R::new(rx, y, half, 18), "увеличение выключено", dim);
+    }
     y += 50;
     slider(
         ui,
+        lx,
         y,
-        b.x,
-        half,
         "между значками",
         s.dock_gap as f32,
         0.0,
@@ -1206,9 +1113,8 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     );
     slider(
         ui,
+        rx,
         y,
-        b.x + half + 20,
-        half,
         "поля",
         s.dock_pad as f32,
         4.0,
@@ -1216,44 +1122,101 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
         format!("{} px", s.dock_pad),
         "dock_pad",
     );
-    y += 50;
-    // расстояние от края экрана (снизу, сверху или сбоку — по краю дока)
-    let edge = match s.dock_side.as_str() {
-        "top" => "расстояние сверху",
-        "left" => "расстояние слева",
-        "right" => "расстояние справа",
-        _ => "расстояние снизу",
-    };
-    // шаг 1 px: 16 делений на 0–16
-    ui.slider(
-        R::new(b.x, y, b.w, 40),
-        edge,
-        s.dock_margin as f32 / 16.0,
-        &format!("{} px", s.dock_margin),
-        16,
-        Act::SSlider("dock_margin", 0.0, 16.0, 16),
+    y += 52;
+    toggle(
+        ui,
+        lx,
+        y,
+        "увеличение под курсором",
+        magnify,
+        Act::SPick("dock_anim", if magnify { "none" } else { "magnify" }),
     );
-    y += 50;
-    ui.toggle(
-        R::new(b.x, y, half, 26),
-        "разделитель",
-        "",
-        s.dock_sep,
-        Act::SBool("dock_sep"),
-    );
-    ui.toggle(
-        R::new(b.x + half + 20, y, half, 26),
+    toggle(ui, rx, y, "названия", s.dock_labels, Act::SBool("dock_labels"));
+    y += 34;
+    toggle(ui, lx, y, "анимировать запуск", s.dock_bounce, Act::SBool("dock_bounce"));
+    toggle(
+        ui,
+        rx,
+        y,
         "прыжок при запросе внимания",
-        "",
         s.dock_urgent_bounce,
         Act::SBool("dock_urgent_bounce"),
     );
-    y += 36;
-    y = title(ui, b.x, y, b.w, "закреплённые");
-    ui.toggle(
-        R::new(b.x, y, half, 26),
-        "запретить изменения",
-        "",
+    y += 40;
+
+    // панель: фон и подпись плитками, непрозрачность, эффекты
+    y = title(ui, b.x, y, b.w, "панель");
+    let yl = crate::dock_preview::pick_row(
+        ui,
+        R::new(lx, y, half, 46),
+        "фон",
+        "dock_bg",
+        &s.dock_bg,
+        &[("glass", "стекло"), ("solid", "сплошной"), ("none", "без фона")],
+    );
+    let yr = crate::dock_preview::pick_row(
+        ui,
+        R::new(rx, y, half, 46),
+        "подпись",
+        "dock_label_style",
+        &s.dock_label_style,
+        &[("box", "плашка"), ("round", "круглая"), ("plain", "с тенью")],
+    );
+    y = yl.max(yr) + 10;
+    slider(
+        ui,
+        lx,
+        y,
+        "непрозрачность",
+        s.dock_opacity,
+        0.1,
+        1.0,
+        format!("{}%", (s.dock_opacity * 100.0).round()),
+        "dock_opacity",
+    );
+    if s.dock_shape == "pixel" {
+        // у фаски свой шаг, радиус на неё не действует
+        let dim = ui.t.text_faint;
+        ui.text_in(PX, R::new(rx, y, half, 18), "радиус — у гладких и ступеней", dim);
+    } else {
+        // шаг 1 px: 16 делений на 0–16; больше не нужно — док в 24 px уже капсула
+        ui.slider(
+            R::new(rx, y, half, 40),
+            "радиус углов",
+            s.dock_radius.min(16) as f32 / 16.0,
+            &format!("{} px", s.dock_radius),
+            16,
+            Act::SSlider("dock_radius", 0.0, 16.0, 16),
+        );
+    }
+    y += 52;
+    let third = (b.w - 40) / 3;
+    for (i, (label, on, key)) in [
+        ("размытие", s.dock_blur, "dock_blur"),
+        ("рамка", s.dock_border, "dock_border"),
+        ("тень", s.dock_shadow, "dock_shadow"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let x = b.x + i as i32 * (third + 20);
+        ui.toggle(R::new(x, y, third, 26), label, "", on, Act::SBool(key));
+    }
+    y += 40;
+
+    // что лежит в доке
+    y = title(ui, b.x, y, b.w, "содержимое");
+    toggle(ui, lx, y, "открытые программы", s.dock_running, Act::SBool("dock_running"));
+    toggle(ui, rx, y, "кнопка лаунчера", s.dock_launcher, Act::SBool("dock_launcher"));
+    y += 34;
+    toggle(ui, lx, y, "корзина", s.dock_trash, Act::SBool("dock_trash"));
+    toggle(ui, rx, y, "разделитель", s.dock_sep, Act::SBool("dock_sep"));
+    y += 34;
+    toggle(
+        ui,
+        lx,
+        y,
+        "закреплённые не менять",
         s.dock_locked,
         Act::SBool("dock_locked"),
     );

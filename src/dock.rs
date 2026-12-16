@@ -6,8 +6,10 @@
 // СКМ — новое окно, колесо — окна по кругу, ПКМ — меню: окна, закрепить, закрыть все.
 
 use crate::app::{App, SKind, State};
+use crate::config::Settings;
 use crate::font::PX;
-use crate::gfx::{BoxStyle, R};
+use crate::gfx::{BoxStyle, Canvas, C, R};
+use crate::theme::Theme;
 use crate::icons::{self, App as DApp};
 use crate::menu::{MAct, MItem, MenuState};
 use crate::ui::{Act, Cur, Ui};
@@ -235,14 +237,30 @@ pub fn vertical(st: &State) -> bool {
     matches!(st.set.dock_side.as_str(), "left" | "right")
 }
 
-/// место значка вдоль ряда: значок и промежуток (dockGap)
+/// размер значка с учётом ужатия: переполненный ряд (как в macOS) уменьшается целиком
+pub fn icon_px(st: &State) -> i32 {
+    ((st.set.dock_size as f32 * st.dock_fit).round() as i32).max(12)
+}
+
+/// место значка вдоль ряда: значок и промежуток (dockGap, ужимается вместе со значком)
 fn cell(st: &State) -> i32 {
-    st.set.dock_size + st.set.dock_gap
+    icon_px(st) + (st.set.dock_gap as f32 * st.dock_fit).round() as i32
+}
+
+/// насколько ужать док, чтобы ряд без увеличения поместился в `avail` px вдоль края
+fn fit_for(st: &State, list: &[Item], avail: i32) -> f32 {
+    let full = st.set.dock_size + st.set.dock_gap;
+    let n = slots(st, list.len()).max(1);
+    let extra = base_len_with(st, list, 0);
+    if n * full + extra <= avail {
+        return 1.0;
+    }
+    ((avail - extra).max(1) as f32 / (n * full) as f32).clamp(0.3, 1.0)
 }
 
 /// толщина панели: значок и поля (dockPad) с обеих сторон
 fn thick(st: &State) -> i32 {
-    st.set.dock_size + 2 * st.set.dock_pad
+    icon_px(st) + 2 * st.set.dock_pad
 }
 
 /// число мест: запуск, программы, корзина
@@ -253,7 +271,7 @@ fn slots(st: &State, n: usize) -> i32 {
 /// во сколько раз растёт значок под курсором: до dockMagnifySize px (1 — без увеличения)
 fn mag_k(st: &State) -> f32 {
     if st.set.dock_anim == "magnify" {
-        (st.set.dock_magnify_size as f32 / st.set.dock_size.max(1) as f32).max(1.0)
+        (st.set.dock_magnify_size as f32 / icon_px(st).max(1) as f32).max(1.0)
     } else {
         1.0
     }
@@ -261,7 +279,11 @@ fn mag_k(st: &State) -> f32 {
 
 /// длина ряда без увеличения: поля, места, разделители
 fn base_len(st: &State, list: &[Item]) -> i32 {
-    slots(st, list.len()) * cell(st)
+    base_len_with(st, list, cell(st))
+}
+
+fn base_len_with(st: &State, list: &[Item], cell: i32) -> i32 {
+    slots(st, list.len()) * cell
         + 16
         + if launcher(st) { 9 } else { 0 }
         + if st.set.dock_trash { 9 } else { 0 }
@@ -283,7 +305,7 @@ fn pin_split(st: &State, list: &[Item]) -> Option<usize> {
 fn grow_room(st: &State) -> (i32, i32) {
     // запас — под самое сильное увеличение (MAG_MAX), а не под текущее: иначе на каждый сдвиг
     // ползунка поверхность меняет размер и niri заново центрирует док — он скачет по сторонам
-    let sz = st.set.dock_size as f32;
+    let sz = icon_px(st) as f32;
     let k = if st.set.dock_anim == "magnify" {
         (crate::config::MAG_MAX as f32 / sz.max(1.0)).max(1.0)
     } else {
@@ -404,7 +426,7 @@ fn bounce(st: &State, id: &str) -> f32 {
         return 0.0;
     }
     let ph = ms % 600.0;
-    let h = st.set.dock_size as f32 * 0.42;
+    let h = icon_px(st) as f32 * 0.42;
     if ph < 300.0 {
         h * out_quad(ph / 300.0)
     } else {
@@ -535,7 +557,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
     let list = &st.dock_items;
     let base = panel(st, w, h);
     let c = cell(st);
-    let sz = st.set.dock_size;
+    let sz = icon_px(st);
     let k = mag_k(st);
     let anim = st.set.anim();
     let speed = st.set.anim_speed.max(0.1);
@@ -734,7 +756,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
     } else {
         R::new(base.x + (base.w - live) / 2, base.y, live, base.h)
     };
-    panel_bg(ui, st, p);
+    panel_bg(
+        &mut ui.cv,
+        &ui.t,
+        &st.set,
+        p,
+        &st.set.dock_shape,
+        st.set.dock_radius,
+        None,
+    );
     ui.zone(p, Act::Block, Cur::Default);
     // подъём от края
     let side = st.set.dock_side.as_str();
@@ -923,7 +953,20 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, owner: bool) -> R {
                     ui.anim = true;
                 }
                 if n > 0 {
-                    dots(ui, st, p, mid.round() as i32, n, k, urgent, dim, vert);
+                    dots(
+                        &mut ui.cv,
+                        &ui.t,
+                        &st.set.dock_dot_style,
+                        &st.set.dock_side,
+                        st.set.dock_pad,
+                        p,
+                        mid.round() as i32,
+                        n,
+                        k,
+                        urgent,
+                        dim,
+                        vert,
+                    );
                 }
                 ui.zone(r, Act::DockItem(*j), Cur::Pointer);
                 if hov && st.set.dock_labels {
@@ -1025,7 +1068,7 @@ pub fn draw_drag(ui: &mut Ui, st: &State, _w: i32, _h: i32) {
     let isz = d.size.clamp(8.0, n);
     // в поверхности со значок: низ значка и курсор — там же, где у самого крупного
     let (x0, y0) = ((n - isz) / 2.0, (n - isz) * 0.85);
-    let src = ((st.set.dock_size as f32 * mag_k(st).max(1.2)).ceil() as i32).max(st.set.dock_size);
+    let src = ((icon_px(st) as f32 * mag_k(st).max(1.2)).ceil() as i32).max(icon_px(st));
     if let Some(img) = ui.ic.app(&d.icon, src) {
         if st.set.icon_pixel {
             let k = isz.round() as i32;
@@ -1042,14 +1085,20 @@ pub fn draw_drag(ui: &mut Ui, st: &State, _w: i32, _h: i32) {
 
 /// сторона поверхности перетаскиваемого значка: значок под самым сильным увеличением
 fn drag_box(st: &State) -> i32 {
-    (st.set.dock_size as f32 * mag_k(st)).ceil() as i32 + 2
+    (icon_px(st) as f32 * mag_k(st)).ceil() as i32 + 2
 }
 
 /// фон панели по настройкам: стекло темы / сплошной / без фона, прозрачность, размытие под ней,
 /// углы (пиксельная фаска, ступени или гладкое скругление), рамка и тень
-fn panel_bg(ui: &mut Ui, st: &State, p: R) {
-    let t = ui.t;
-    let s = &st.set;
+pub(crate) fn panel_bg(
+    cv: &mut Canvas,
+    t: &Theme,
+    s: &Settings,
+    p: R,
+    shape: &str,
+    radius: i32,
+    guide: Option<C>,
+) {
     let fill = match s.dock_bg.as_str() {
         "none" => crate::theme::CLEAR,
         "solid" => t.panel.fade(if s.opaque { 1.0 } else { s.dock_opacity }),
@@ -1057,25 +1106,25 @@ fn panel_bg(ui: &mut Ui, st: &State, p: R) {
             .glass_bg()
             .fade(if s.opaque { 1.0 } else { s.dock_opacity }),
     };
-    let line = if s.dock_border {
+    let line = guide.unwrap_or(if s.dock_border {
         t.border
     } else {
         crate::theme::CLEAR
-    };
-    let rad = s.dock_radius.min(p.h.min(p.w) / 2);
+    });
+    let rad = radius.min(p.h.min(p.w) / 2).max(0);
     // Размытие за прямоугольными полями круглого дока просвечивало обоями поверх окон.
     let blur = s.dock_blur && s.blur_on() && fill.a() > 0 && fill.a() < 255;
-    let before = ui.cv.blur.len();
-    match s.dock_shape.as_str() {
+    let before = cv.blur.len();
+    match shape {
         "round" => {
             if blur {
-                ui.cv.blur_rounded(p, rad);
+                cv.blur_rounded(p, rad);
             }
             if s.dock_shadow {
                 // мягкая тень: несколько всё более широких полупрозрачных слоёв ниже панели
                 for k in 1..=4 {
                     let sh = R::new(p.x - k + 2, p.y + k + 1, p.w + 2 * k - 4, p.h);
-                    ui.cv.smooth_rect(
+                    cv.smooth_rect(
                         sh,
                         (rad + k) as f32,
                         crate::gfx::C(0x000000).alpha(0.05),
@@ -1084,12 +1133,12 @@ fn panel_bg(ui: &mut Ui, st: &State, p: R) {
                     );
                 }
             }
-            ui.cv.smooth_rect(
+            cv.smooth_rect(
                 p,
                 rad as f32,
                 fill,
                 line,
-                if s.dock_border { 1.0 } else { 0.0 },
+                if line.a() > 0 { 1.0 } else { 0.0 },
             );
         }
         "steps" => {
@@ -1103,24 +1152,24 @@ fn panel_bg(ui: &mut Ui, st: &State, p: R) {
                 shadow: if s.dock_shadow { 4 } else { 0 },
             };
             if blur && b.shadow == 0 {
-                ui.cv.blur_steps(p, &b);
+                cv.blur_steps(p, &b);
             }
-            ui.cv.round_box(p, &b);
+            cv.round_box(p, &b);
         }
         _ => {
             let mut b = BoxStyle::new(fill, line);
             if blur && !s.dock_shadow {
-                ui.cv.blur_rect(p, b.notch);
+                cv.blur_rect(p, b.notch);
             }
             if s.dock_shadow {
                 b = b.shadow(4);
             }
-            ui.cv.pxbox(p, &b);
+            cv.pxbox(p, &b);
         }
     }
     // pxbox и round_box автоматически добавляют регион под полупрозрачной панелью с тенью.
     if !blur {
-        ui.cv.blur.truncate(before);
+        cv.blur.truncate(before);
     }
 }
 
@@ -1180,7 +1229,7 @@ fn urgent_hop(st: &State, id: &str, urgent: bool, owner: bool) -> f32 {
         return 0.0;
     }
     let ms = (t.elapsed().as_secs_f32() * 1000.0 / st.set.anim_speed.max(0.1)) % 1400.0;
-    let sz = st.set.dock_size as f32;
+    let sz = icon_px(st) as f32;
     let arc = |x: f32| (x.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
     if ms < 320.0 {
         sz * 0.2 * arc(ms / 320.0)
@@ -1194,9 +1243,12 @@ fn urgent_hop(st: &State, id: &str, urgent: bool, owner: bool) -> f32 {
 /// огоньки окон программы: квадратики по окну (фокус — черта), одна точка или черта. k — сила
 /// фокуса 0..1 (форма и цвет перетекают), urgent — просит внимания (свой цвет)
 #[allow(clippy::too_many_arguments)]
-fn dots(
-    ui: &mut Ui,
-    st: &State,
+pub(crate) fn dots(
+    cv: &mut Canvas,
+    t: &Theme,
+    style: &str,
+    side: &str,
+    pad: i32,
     p: R,
     mid: i32,
     n: i32,
@@ -1205,8 +1257,6 @@ fn dots(
     dim: bool,
     vert: bool,
 ) {
-    let t = ui.t;
-    let side = st.set.dock_side.as_str();
     let base = if dim { t.text_faint } else { t.red };
     let col = if urgent {
         t.warn
@@ -1215,9 +1265,9 @@ fn dots(
     };
     let lerp = |a: f32, b: f32| (a + (b - a) * k).round() as i32;
     // от края панели: поле (dockPad) делит место со значком; огоньки — в его нижней трети
-    let edge = (st.set.dock_pad / 2 - 2).max(2);
+    let edge = (pad / 2 - 2).max(2);
     let sq_total = n * 4 + (n - 1) * 3;
-    let (len, th) = match st.set.dock_dot_style.as_str() {
+    let (len, th) = match style {
         "dot" => (lerp(4.0, 10.0), 4),
         "line" => (lerp(10.0, 16.0), 3),
         _ => (lerp(sq_total as f32, 14.0), 4),
@@ -1236,20 +1286,18 @@ fn dots(
             R::new(dx + o, dy, w, th)
         }
     };
-    match st.set.dock_dot_style.as_str() {
-        "dot" => ui
-            .cv
-            .smooth_rect(rect(len, 0, len), 2.0, col, crate::theme::CLEAR, 0.0),
-        "line" => ui.cv.fill(rect(len, 0, len), col),
+    match style {
+        "dot" => cv.smooth_rect(rect(len, 0, len), 2.0, col, crate::theme::CLEAR, 0.0),
+        "line" => cv.fill(rect(len, 0, len), col),
         _ => {
             // квадратики тают, черта фокуса растёт из них
             if k < 1.0 {
                 for q in 0..n {
-                    ui.cv.fill(rect(sq_total, q * 7, 4), col.fade(1.0 - k));
+                    cv.fill(rect(sq_total, q * 7, 4), col.fade(1.0 - k));
                 }
             }
             if k > 0.0 {
-                ui.cv.fill(rect(len, 0, len), col.fade(k));
+                cv.fill(rect(len, 0, len), col.fade(k));
             }
         }
     }
@@ -1257,8 +1305,13 @@ fn dots(
 
 /// подпись над значком: плашка с рамкой, скруглённая или текст с тенью; a — непрозрачность
 fn label(ui: &mut Ui, st: &State, tr: R, s: &str, a: f32) {
+    label_in(ui, &st.set.dock_label_style, tr, s, a);
+}
+
+/// подпись значка в заданном стиле (и для образца в настройках)
+pub fn label_in(ui: &mut Ui, style: &str, tr: R, s: &str, a: f32) {
     let t = ui.t;
-    match st.set.dock_label_style.as_str() {
+    match style {
         "plain" => {
             let r = R::new(tr.x + 9, tr.y, tr.w - 14, tr.h);
             ui.text_in(
@@ -1353,9 +1406,19 @@ impl App {
         let present = |id: &String| list.iter().any(|it| it.id == *id);
         self.st.dock_focus.get_mut().retain(|id, _| present(id));
         self.st.dock_urgent.get_mut().retain(|id, _| present(id));
+        // переполненный ряд ужимается целиком, чтобы поместиться на экран
+        let (ow, oh) = self.output_size(&out);
+        let avail = if vertical(&self.st) { oh } else { ow } - 32;
+        self.st.dock_fit = fit_for(&self.st, &list, avail);
         self.st.dock_items = list;
         let show = self.dock_shown(&out);
         let (w, h) = size(&self.st);
+        // запас под увеличение не должен вылезать за экран
+        let (w, h) = if vertical(&self.st) {
+            (w, h.min(oh))
+        } else {
+            (w.min(ow), h)
+        };
         let anchor = self.dock_anchor();
         let vert = vertical(&self.st);
         // сверху — под баром (он может плавать с отступом), снизу — над нижним баром
@@ -1699,7 +1762,7 @@ impl App {
             let key: Slot = (next.map(|n| n.id.clone()), it.pinned);
             let (id, icon) = (it.id.clone(), it.icon.clone());
             let (out, ox, oy, _) = self.dock_origin(sid);
-            let size = self.st.set.dock_size as f32;
+            let size = icon_px(&self.st) as f32;
             *self.st.dock_drag.borrow_mut() = Some(Drag {
                 id,
                 icon,

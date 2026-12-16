@@ -390,7 +390,8 @@ pub struct Settings {
     pub bar_split: bool,
     /// экраны с баром (имена niri: DP-2, eDP-1); пусто — все. Нет ни одного из них — тоже все (#8)
     pub bar_outputs: Vec<String>,
-    /// модули середины: "center" — по центру бара, "after-left" — сразу за левыми
+    /// модули середины: "center" — по центру бара, "clock" — часы ровно по центру экрана, а
+    /// остальные модули середины — по бокам от них, "after-left" — сразу за левыми
     pub bar_center_align: String,
     /// край экрана с баром: "top" или "bottom"
     pub bar_pos: String,
@@ -501,6 +502,15 @@ pub struct Settings {
     pub launcher: serde_json::Value,
     /// плитки панели управления (control::TILES), от 1 до 6
     pub control_tiles: Vec<String>,
+    /// страницы ленты панели управления (control::TABS без «control» — она есть всегда)
+    pub control_pages: Vec<String>,
+    /// ползунки внизу панели: vol | bright | mic, по порядку
+    pub control_sliders: Vec<String>,
+    /// главная страница панели: секунды, дата, аптайм, кнопка «кофеин»
+    pub control_seconds: bool,
+    pub control_date: bool,
+    pub control_uptime: bool,
+    pub control_coffee: bool,
     pub dock_trash: bool,
     pub dock_pins: Vec<String>,
 
@@ -899,6 +909,14 @@ impl Default for Settings {
             dock_launcher: true,
             launcher_cmd: String::new(),
             launcher: serde_json::json!({}),
+            control_pages: ["net", "bt", "media", "sys", "weather", "cal", "calc", "clock"]
+                .map(String::from)
+                .to_vec(),
+            control_sliders: vec!["vol".into(), "bright".into()],
+            control_seconds: true,
+            control_date: true,
+            control_uptime: true,
+            control_coffee: true,
             control_tiles: ["wifi", "bt", "dnd", "night", "theme"]
                 .map(String::from)
                 .to_vec(),
@@ -1083,7 +1101,7 @@ impl Settings {
                 w.weather = false;
             }
         }
-        if self.bar_center_align != "after-left" {
+        if !matches!(self.bar_center_align.as_str(), "after-left" | "clock") {
             self.bar_center_align = "center".into();
         }
         if self.bar_pos != "bottom" {
@@ -1100,6 +1118,13 @@ impl Settings {
         if self.control_tiles.is_empty() {
             self.control_tiles.push("dnd".into());
         }
+        // страницы — только известные, без «control» (главная есть всегда)
+        self.control_pages
+            .retain(|k| k != "control" && crate::control::TABS.iter().any(|t| t.0 == k));
+        self.control_pages.dedup();
+        self.control_sliders
+            .retain(|k| crate::control::SLIDERS.iter().any(|t| t.0 == k));
+        self.control_sliders.dedup();
         if !crate::wall::FADES.iter().any(|f| f.0 == self.wall_fade) {
             self.wall_fade = "dither".into();
         }

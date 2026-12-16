@@ -167,6 +167,7 @@ impl App {
             Act::NightToggle => self.night_toggle(),
             Act::BarWalls => self.walls_at(&out, ax),
             Act::CtlTile(k) => self.control_tile(&k),
+            Act::CtlSettings => self.control_settings(),
             Act::CtlTab(k) => self.switch_tab(k),
             Act::CalcKey(k) => self.calc_key(k),
             Act::CalcHist(i) => self.calc_hist(i),
@@ -546,9 +547,9 @@ impl App {
             Act::Popup("sound" | "media") | Act::VolSlider | Act::VolMute => {
                 audio::step_volume(if up { 1 } else { -1 })
             }
-            Act::CtlBright => self
+            Act::CtlBright | Act::CtlBrightH => self
                 .ctl_brightness(self.st.leds.bright.unwrap_or(0.5) + if up { 0.05 } else { -0.05 }),
-            Act::CtlVol => self
+            Act::CtlVol | Act::CtlVolH => self
                 .ctl_volume((self.st.audio.volume + if up { 0.05 } else { -0.05 }).clamp(0.0, 1.0)),
             Act::Popup("fan") | Act::FanLevel => {
                 self.st.fan.step(up);
@@ -627,7 +628,7 @@ impl App {
                     .st
                     .popup
                     .as_ref()
-                    .map(|p| crate::control::tab_step(p.kind, up))
+                    .map(|p| crate::control::tab_step(&self.st.set, p.kind, up))
                 {
                     self.switch_tab(k);
                 }

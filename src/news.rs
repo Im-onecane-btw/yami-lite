@@ -215,6 +215,8 @@ pub fn flash_on(st: &State) -> bool {
 pub fn act_key(a: &Act) -> Option<&'static str> {
     match a {
         Act::SBool(k) | Act::Drop(k) | Act::SNum(k, _) | Act::SCycle(k) | Act::SField(k) => Some(k),
+        Act::SDockShape(_) => Some("dock_shape"),
+        Act::SDockMark(_) => Some("dock_dot_style"),
         _ => None,
     }
 }

@@ -287,10 +287,17 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> Option<R> {
     let gw = row(ui, st, out, &mut set.bar_center.iter(), 0, 1, false, ctw);
     // по центру бара, как часы в большинстве шеллов; длинная левая группа (трек в «музыке»)
     // сдвигает середину ровно настолько, чтобы не наехать; after-left — сразу за левыми
-    let cx = if set.bar_center_align == "after-left" {
-        x0
-    } else {
-        (w / 2 - gw / 2).clamp(x0, (x1 - gw).max(x0))
+    let clock_at = set.bar_center.iter().position(|m| m == "clock");
+    let cx = match (set.bar_center_align.as_str(), clock_at) {
+        ("after-left", _) => x0,
+        // часы ровно по центру бара, модули до них — левее, после — правее
+        ("clock", Some(ci)) => {
+            let upto = row(ui, st, out, &mut set.bar_center[..=ci].iter(), 0, 1, false, ctw);
+            let clock_w = row(ui, st, out, &mut set.bar_center[ci..=ci].iter(), 0, 1, false, ctw);
+            let before = upto - clock_w;
+            (w / 2 - clock_w / 2 - before).clamp(x0, (x1 - gw).max(x0))
+        }
+        _ => (w / 2 - gw / 2).clamp(x0, (x1 - gw).max(x0)),
     };
     if split {
         // плашки частей; пустая часть — без плашки. Поля внутри — как у краёв бара
@@ -1392,7 +1399,7 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
         "settings" => {
             if !measure {
                 ui.button(
-                    R::new(x - 6, cy - 11, 26, 22),
+                    R::new(x, cy - 11, 26, 22),
                     "",
                     "gear",
                     Tone::Ghost,
@@ -1401,12 +1408,13 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
                     Act::Settings,
                 );
             }
-            14
+            // кнопка шириной 26: столько и занимает, чтобы соседние не слипались
+            26
         }
         "power" => {
             if !measure {
                 ui.button(
-                    R::new(x - 6, cy - 11, 26, 22),
+                    R::new(x, cy - 11, 26, 22),
                     "",
                     "power",
                     Tone::Danger,
@@ -1415,7 +1423,8 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
                     Act::Power,
                 );
             }
-            14
+            // кнопка шириной 26: столько и занимает, чтобы соседние не слипались
+            26
         }
         _ => 0,
     }

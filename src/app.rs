@@ -358,6 +358,7 @@ pub struct State {
     pub hex: Field,
     pub field_focus: Option<&'static str>,
     pub bar_ed: crate::settings::BarEd,
+    pub ctl_ed: crate::ctltab::CtlEd,
     pub sel_widget: u32,
     pub editing: bool,
     /// старые сетки EditGrid, удерживающие затемнение до первого кадра новой после restack
@@ -553,6 +554,8 @@ pub struct State {
     pub icons_built: Option<crate::icontheme::Want>,
     /// Программы и их окна на момент последнего sync_dock.
     pub dock_items: Vec<crate::dock::Item>,
+    /// во сколько раз ужат док, чтобы ряд поместился на экран (1 — не ужат)
+    pub dock_fit: f32,
     /// значок дока, который тащат курсором: куда встанет, щель между соседями
     pub dock_drag: std::cell::RefCell<Option<crate::dock::Drag>>,
     /// увеличение под курсором (dock.rs Mag): наведён ли, с какого момента, с какой силы, где курсор
@@ -748,6 +751,7 @@ impl State {
             hex: Field::default(),
             field_focus: None,
             bar_ed: Default::default(),
+            ctl_ed: Default::default(),
             sel_widget: 0,
             wresize_from: None,
             add_kind: "clock",
@@ -867,6 +871,7 @@ impl State {
             dock_bounce: vec![],
             dock_pop: None,
             dock_items: vec![],
+            dock_fit: 1.0,
             dock_drag: std::cell::RefCell::new(None),
             dock_focus: Default::default(),
             dock_urgent: Default::default(),

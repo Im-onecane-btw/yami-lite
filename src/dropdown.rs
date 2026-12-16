@@ -111,22 +111,6 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
             ]),
             s.dock_bg.clone(),
         ),
-        "dock_shape" => (
-            list(&[
-                ("pixel", "пиксельная фаска"),
-                ("steps", "скругление ступенями"),
-                ("round", "гладкое скругление"),
-            ]),
-            s.dock_shape.clone(),
-        ),
-        "dock_dot_style" => (
-            list(&[
-                ("squares", "квадратики по окну"),
-                ("dot", "одна точка"),
-                ("line", "черта"),
-            ]),
-            s.dock_dot_style.clone(),
-        ),
         "dock_label_style" => (
             list(&[
                 ("box", "плашка с рамкой"),
@@ -140,7 +124,11 @@ pub fn spec(st: &State, key: &str) -> Option<(Opts, String)> {
             s.dock_anim.clone(),
         ),
         "bar_center_align" => (
-            list(&[("center", "по центру"), ("after-left", "за началом")]),
+            list(&[
+                ("center", "по центру"),
+                ("clock", "часы ровно по центру"),
+                ("after-left", "за началом"),
+            ]),
             s.bar_center_align.clone(),
         ),
         "bar_pos" => (
@@ -407,8 +395,6 @@ impl App {
             "island_edge" => s.island_edge = v,
             "dock_anim" => s.dock_anim = v,
             "dock_bg" => s.dock_bg = v,
-            "dock_shape" => s.dock_shape = v,
-            "dock_dot_style" => s.dock_dot_style = v,
             "dock_label_style" => s.dock_label_style = v,
             "bar_center_align" => s.bar_center_align = v,
             "bar_pos" => s.bar_pos = v,

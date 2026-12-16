@@ -128,7 +128,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let tab = crate::control::is_tab(p.kind) && !crate::island::on(&st.set);
     let rail = if tab { crate::control::RAIL } else { 0 };
     if tab {
-        crate::control::rail(ui, p.kind, R::new(12, 12, rail - 8, h - 30));
+        crate::control::rail(ui, &st.set, p.kind, R::new(12, 12, rail - 8, h - 30));
     }
     let body = R::new(16 + rail, 12, w - 38 - rail, h - 30);
     match p.kind {

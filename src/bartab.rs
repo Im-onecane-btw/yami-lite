@@ -770,10 +770,10 @@ fn bar_layout(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         "bar_margin",
     );
     y += 46;
-    let align = if s.bar_center_align == "after-left" {
-        "за началом"
-    } else {
-        "по центру"
+    let align = match s.bar_center_align.as_str() {
+        "after-left" => "за началом",
+        "clock" => "часы ровно по центру",
+        _ => "по центру",
     };
     opt_btn(
         ui,
@@ -848,31 +848,6 @@ fn bar_layout(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
         "bar_mid",
     );
     y += 40;
-    // панель управления открывается правым щелчком по бару
-    y = title(ui, b.x, y, b.w, "панель управления");
-    ui.text_in(
-        PX,
-        R::new(b.x, y - 6, b.w, 18),
-        &crate::tf!(
-            "открывается правым щелчком по бару · плиток: {} из {}",
-            "opens with a right click on the bar · tiles: {} of {}",
-            s.control_tiles.len(),
-            crate::control::MAX_TILES
-        ),
-        t.text_faint,
-    );
-    y += 18;
-    for (i, (k, name, _)) in crate::control::TILES.iter().enumerate() {
-        let on = s.control_tiles.iter().any(|x| x == k);
-        ui.toggle(
-            R::new(col(i as i32 % 3), y + (i as i32 / 3) * 32, cw, 26),
-            name,
-            "",
-            on,
-            Act::SCtlTile(k),
-        );
-    }
-    y += (crate::control::TILES.len() as i32 + 2) / 3 * 32 + 8;
     y = title(ui, b.x, y, b.w, "как выглядит");
     shape_preview(ui, st, R::new(b.x, y, b.w, 72));
     y + 80

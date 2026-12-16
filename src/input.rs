@@ -341,6 +341,14 @@ impl App {
                 self.ctl_brightness(vfrac as f32);
                 return;
             }
+            Act::CtlVolH => {
+                self.ctl_volume(frac as f64);
+                return;
+            }
+            Act::CtlBrightH => {
+                self.ctl_brightness(frac);
+                return;
+            }
             Act::FanLevel => {
                 let c = crate::fan::cell_at(y - zone.y as f64, zone.h);
                 if c != self.st.fan.cell() {
@@ -412,6 +420,13 @@ impl App {
                 if p.moved {
                     let press = (p.x, p.y);
                     self.bar_drag(&act, zone, press, x, y);
+                }
+                return;
+            }
+            Act::SCtlDrag(..) => {
+                if p.moved {
+                    let press = (p.x, p.y);
+                    self.ctl_drag(&act, zone, press, x, y);
                 }
                 return;
             }
@@ -644,6 +659,9 @@ impl App {
         }
         if matches!(p.act, Act::SModDrag(..) | Act::SModNew(_)) {
             self.bar_drop();
+        }
+        if matches!(p.act, Act::SCtlDrag(..)) {
+            self.ctl_drop();
         }
         if matches!(
             p.act,

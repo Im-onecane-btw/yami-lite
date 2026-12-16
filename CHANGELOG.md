@@ -9,6 +9,26 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.5.1 — 2026-12-17
+
+### Панель управления · Control panel
+- ru: Часы во всю ширину, внизу толстые ползунки звука и яркости со значком внутри и плитки | en: Full-width clock, with thick volume and brightness sliders (icon inside) and tiles below
+- ru: Шестерёнка в углу открывает настройки, а если они открыты — переводит на них фокус | en: The gear in the corner opens settings, or focuses them if they are already open
+- ru: Своя вкладка в настройках: живое превью, плитки перетаскиваются мышью, выбор страниц, ползунков и того, что показывать на главной | en: Its own settings tab: live preview, drag tiles with the mouse, pick pages, sliders and what the main page shows
+- ru: У ночного света свой значок — лампочка | en: Night light has its own icon — a bulb
+
+### Док · Dock
+- ru: Переполненный док уменьшается целиком и всегда помещается на экран | en: An overflowing dock shrinks as a whole and always fits on screen
+- ru: Вкладка дока переделана: плитки-образцы для края, прятанья, фона и подписи, разделы по смыслу | en: The dock tab is redone: sample tiles for edge, hiding, background and label, sections that make sense
+- ru: Радиус углов — от 0 до 16 px, образцы углов показывают его без преувеличения | en: Corner radius is 0–16 px, and the corner samples show it without exaggeration
+
+### Бар · Bar
+- ru: Часы можно поставить ровно по центру экрана, остальные модули середины встают по бокам | en: The clock can sit exactly at the screen centre, with the other centre modules on its sides
+- ru: Шестерёнка и кнопка питания больше не слипаются | en: The gear and power buttons no longer stick together
+
+### Значки и курсор · Icons and cursor
+- ru: Во вкладке «шрифт и значки» крупные образцы значков из дока и шести курсоров темы | en: The «font and icons» tab shows large samples of your dock icons and six cursors of the theme
+
 ## 1.5.0 — 2026-12-15
 
 ### Экран · Display

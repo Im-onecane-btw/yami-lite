@@ -33,21 +33,34 @@ pub fn is_tab(kind: &str) -> bool {
     TABS.iter().any(|t| t.0 == kind)
 }
 
+/// страницы ленты по настройкам: главная всегда первая, остальные — выбранные, в порядке TABS
+pub fn pages(set: &crate::config::Settings) -> Vec<&'static (&'static str, &'static str, &'static str)> {
+    TABS.iter()
+        .filter(|t| t.0 == "control" || set.control_pages.iter().any(|p| p == t.0))
+        .collect()
+}
+
 /// соседняя вкладка (колесо над столбиком)
-pub fn tab_step(kind: &str, up: bool) -> &'static str {
-    let i = TABS.iter().position(|t| t.0 == kind).unwrap_or(0);
-    let n = TABS.len();
-    TABS[if up { (i + n - 1) % n } else { (i + 1) % n }].0
+pub fn tab_step(set: &crate::config::Settings, kind: &str, up: bool) -> &'static str {
+    let v = pages(set);
+    let i = v.iter().position(|t| t.0 == kind).unwrap_or(0);
+    let n = v.len();
+    v[if up { (i + n - 1) % n } else { (i + 1) % n }].0
 }
 
 /// столбик вкладок: значки сверху вниз, открытая — на плашке акцента
-pub fn rail(ui: &mut Ui, kind: &str, r: R) {
+pub fn rail(ui: &mut Ui, set: &crate::config::Settings, kind: &str, r: R) {
     let t = ui.t;
-    let n = TABS.len() as i32;
-    // во всю высоту, ровными промежутками: первая — у верха, последняя — у низа
-    let cell = ((r.h - (n - 1) * 4) / n).min(36);
-    let gap = if n > 1 { (r.h - n * cell) / (n - 1) } else { 0 };
-    for (i, (k, icon, _)) in TABS.iter().enumerate() {
+    let tabs = pages(set);
+    let n = tabs.len() as i32;
+    // сверху вниз ровными клетками; мало страниц — не растягиваем на всю высоту
+    let cell = ((r.h - (n - 1) * 4) / n.max(1)).min(36);
+    let gap = if n > 1 {
+        ((r.h - n * cell) / (n - 1)).min(14)
+    } else {
+        0
+    };
+    for (i, (k, icon, _)) in tabs.into_iter().enumerate() {
         let c = R::new(r.x, r.y + i as i32 * (cell + gap), r.w, cell);
         let on = *k == kind;
         let hov = ui.hover(c);
@@ -75,14 +88,16 @@ pub const TILES: &[(&str, &str, &str)] = &[
     ("wifi", "Wi-Fi", "wifi"),
     ("bt", "Bluetooth", "bt"),
     ("dnd", "не беспокоить", "bellx"),
-    ("night", "ночной свет", "moon"),
+    ("night", "ночной свет", "bulb"),
     ("mic", "микрофон", "mic"),
     ("theme", "светлая тема", "sun"),
     ("mute", "звук", "speaker"),
-    ("settings", "настройки", "gear"),
     ("lock", "заблокировать", "lock"),
     ("power", "питание", "power"),
 ];
+
+/// ползунки внизу панели: ключ, подпись
+pub const SLIDERS: &[(&str, &str)] = &[("vol", "звук"), ("bright", "яркость"), ("mic", "микрофон")];
 
 /// плитка включена (горит)
 fn on(st: &State, k: &str) -> bool {
@@ -118,63 +133,66 @@ fn uptime() -> String {
     }
 }
 
-/// вертикальный ползунок: клетки снизу вверх, значок и процент под ними
-fn vslider(ui: &mut Ui, r: R, icon: &str, v: f32, off: bool, act: Act, foot: Option<Act>) {
+/// толстый ползунок: плашка, заливка идёт от значка внутри, процент — справа внутри.
+/// `foot` — своё действие у значка (у громкости: выходы и микрофон)
+fn hslider(ui: &mut Ui, r: R, icon: &str, v: f32, off: bool, act: Act, foot: Option<Act>) {
     let t = ui.t;
     let hov = ui.hover(r);
     ui.cv.pxbox(
         r,
         &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true),
     );
-    let track = R::new(r.x + 10, r.y + 10, r.w - 20, r.h - 64);
-    let cells = 12;
-    let ch = (track.h - (cells - 1) * 2) / cells;
-    let lit = if off {
+    let inner = r.inset(2);
+    // заливка не короче значка: значок всегда на ней, как в iOS
+    let icon_w = 30;
+    let fw = if off {
         0
     } else {
-        (v.clamp(0.0, 1.0) * cells as f32).round() as i32
+        (icon_w + ((inner.w - icon_w) as f32 * v.clamp(0.0, 1.0)).round() as i32).min(inner.w)
     };
-    for i in 0..cells {
-        let y = track.bottom() - (i + 1) * ch - i * 2;
-        ui.cv.fill(
-            R::new(track.x, y, track.w, ch),
-            if i < lit {
-                t.red
-            } else {
-                t.surface_hi.lerp(t.border, 0.45)
-            },
-        );
+    if fw > 0 {
+        ui.cv.fill(R::new(inner.x, inner.y, fw, inner.h), t.red);
     }
+    let lit = fw >= icon_w;
     ui.cv.icon(
         icon,
-        r.x + r.w / 2 - 7,
-        r.bottom() - 48,
+        inner.x + 8,
+        inner.y + (inner.h - 14) / 2,
         2,
-        if off { t.text_faint } else { t.red },
+        if off {
+            t.text_faint
+        } else if lit {
+            t.on_accent
+        } else {
+            t.red
+        },
     );
     let pct = if off {
         "—".to_string()
     } else {
         format!("{}%", (v * 100.0).round())
     };
-    ui.text_center(
-        PX,
-        R::new(r.x, r.bottom() - 28, r.w, 20),
+    // процент над заливкой — цветом на акценте, над пустым — обычным
+    let pr = R::new(inner.right() - 52, inner.y, 46, inner.h);
+    let over = fw >= pr.right() - 8;
+    let face = font::px(12);
+    let pw = ui.f.width(face, &pct);
+    ui.text(
+        face,
+        pr.right() - pw,
+        inner.y + (inner.h - ui.f.line(face)) / 2,
         &pct,
-        if off { t.text_faint } else { t.text },
+        if off {
+            t.text_faint
+        } else if over {
+            t.on_accent
+        } else {
+            t.text
+        },
     );
-    ui.zone(
-        R::new(track.x - 6, track.y, track.w + 12, track.h),
-        act,
-        Cur::Pointer,
-    );
-    // значок с процентом под клетками — своё действие (у громкости: следующий выход)
+    ui.zone(r, act, Cur::Pointer);
     if let Some(f) = foot {
-        ui.zone(
-            R::new(r.x, track.bottom() + 2, r.w, r.bottom() - track.bottom() - 2),
-            f,
-            Cur::Pointer,
-        );
+        ui.zone(R::new(r.x, r.y, icon_w + 2, r.h), f, Cur::Pointer);
     }
 }
 
@@ -200,12 +218,11 @@ pub const MAX_TILES: usize = 5;
 
 pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
-    // снизу полоса квадратных плиток, над ней слева часы на обоях, справа два ползунка
+    let set = &st.set;
+    // сверху часы на обоях во всю ширину, снизу полоса: ползунки слева, плитки справа
     const GAP: i32 = 10;
-    let side = (b.w - (MAX_TILES as i32 - 1) * GAP) / MAX_TILES as i32;
-    let top_h = b.h - side - 12;
-    let sw = 64;
-    let card = R::new(b.x, b.y, b.w - 2 * sw - GAP - 12, top_h);
+    const STRIP: i32 = 70;
+    let card = R::new(b.x, b.y, b.w, b.h - STRIP - GAP);
     ui.cv.pxbox(card, &BoxStyle::new(t.code_bg, t.border));
     let inner = card.inset(2);
     ui.cv.push_clip(inner);
@@ -228,128 +245,193 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     }
     ui.cv.fill(inner, hikari_px::face::veil(&t, Some(0.45)));
     ui.cv.pop_clip();
-    // щелчок по обоям — выбор обоев
+    // щелчок по обоям — выбор обоев; шестерёнка и кофеин — свои кнопки поверх
+    let gear = R::new(card.right() - 38, card.y + 10, 28, 28);
     let coffee = R::new(card.right() - 118, card.bottom() - 40, 106, 28);
-    if ui.hover(card) && !ui.hover(coffee) {
+    let on_btn = ui.hover(gear) || (set.control_coffee && ui.hover(coffee));
+    if ui.hover(card) && !on_btn {
         ui.cv.outline(card, t.red, 2);
-        ui.cv
-            .icon("image", card.right() - 26, card.y + 10, 2, t.text);
     }
     ui.zone(card, Act::CtlWall, Cur::Pointer);
     let tm = local_now();
     let face = font::px(64);
-    // формат — как у часов бара (настройки → бар → вид: часы с секундами)
-    let time = hikari_px::time::hm(&tm, st.set.clock_seconds);
+    let time = hikari_px::time::hm(&tm, set.control_seconds);
     let (lx, ty) = (card.x + 18, card.y + 16);
     ui.text(face, lx, ty, &time, t.text_hi);
-    let date = crate::tf!(
-        "{}, {} {}",
-        "{}, {} {}",
-        crate::i18n::tr(crate::clock::RU_DAY_FULL[tm.wday as usize]),
-        tm.day,
-        crate::i18n::tr(crate::clock::RU_MON[(tm.mon - 1) as usize])
-    );
-    let ly = ty + ui.f.line(face) + 4;
-    ui.text_in(PX, R::new(lx, ly, card.w - 36, 18), &date, t.text);
-    // заметнее тусклого, но не как основной текст
-    ui.text_in(
-        PX,
-        R::new(lx, card.bottom() - 34, (coffee.x - lx - 8).max(0), 18),
-        &uptime(),
-        t.text_dim.lerp(t.text, 0.5),
-    );
-    ui.button(
-        coffee,
-        "кофеин",
-        "coffee",
-        if st.caffeine.on {
-            crate::ui::Tone::Primary
-        } else {
-            crate::ui::Tone::Plain
-        },
-        false,
-        true,
-        Act::Caffeine,
-    );
-    // ползунки во всю высоту часов
-    let sx = card.right() + 12;
-    let a = &st.audio;
-    vslider(
-        ui,
-        R::new(sx, b.y, sw, top_h),
-        if a.muted { "mute" } else { "speaker" },
-        a.volume as f32,
-        a.muted,
-        Act::CtlVol,
-        Some(Act::CtlOut(!st.ctl_out)),
-    );
-    match st.leds.bright {
-        Some(v) => vslider(
-            ui,
-            R::new(sx + sw + GAP, b.y, sw, top_h),
-            "sun",
-            v,
-            false,
-            Act::CtlBright,
-            None,
-        ),
-        None => vslider(
-            ui,
-            R::new(sx + sw + GAP, b.y, sw, top_h),
-            "sun",
-            0.0,
-            true,
-            Act::Block,
-            None,
-        ),
+    if set.control_date {
+        let date = crate::tf!(
+            "{}, {} {}",
+            "{}, {} {}",
+            crate::i18n::tr(crate::clock::RU_DAY_FULL[tm.wday as usize]),
+            tm.day,
+            crate::i18n::tr(crate::clock::RU_MON[(tm.mon - 1) as usize])
+        );
+        let ly = ty + ui.f.line(face) + 4;
+        ui.text_in(PX, R::new(lx, ly, card.w - 80, 18), &date, t.text);
     }
-    // плитки — квадраты по центру полосы, одни значки
-    let tiles: Vec<(&String, &str, &str)> = st
-        .set
+    if set.control_uptime {
+        // заметнее тусклого, но не как основной текст
+        let right = if set.control_coffee { coffee.x - 8 } else { card.right() - 12 };
+        ui.text_in(
+            PX,
+            R::new(lx, card.bottom() - 34, (right - lx).max(0), 18),
+            &uptime(),
+            t.text_dim.lerp(t.text, 0.5),
+        );
+    }
+    if set.control_coffee {
+        ui.button(
+            coffee,
+            "кофеин",
+            "coffee",
+            if st.caffeine.on {
+                crate::ui::Tone::Primary
+            } else {
+                crate::ui::Tone::Plain
+            },
+            false,
+            true,
+            Act::Caffeine,
+        );
+    }
+    // шестерёнка: настройки закрыты — открыть, открыты — перевести на них фокус
+    let gh = ui.hover(gear);
+    if gh {
+        ui.cv
+            .pxbox(gear, &BoxStyle::new(t.surface_hi, t.red).bevel(true));
+    }
+    ui.cv.icon(
+        "gear",
+        gear.x + (gear.w - 14) / 2,
+        gear.y + (gear.h - 14) / 2,
+        2,
+        if gh { t.text_hi } else { t.text },
+    );
+    ui.zone(gear, Act::CtlSettings, Cur::Pointer);
+
+    // полоса снизу
+    let strip = R::new(b.x, card.bottom() + GAP, b.w, STRIP);
+    ui.cv.pxbox(strip, &BoxStyle::new(t.surface.alpha(0.6), t.border));
+    let sl: Vec<&str> = set
+        .control_sliders
+        .iter()
+        .filter_map(|k| SLIDERS.iter().find(|x| x.0 == k).map(|x| x.0))
+        .collect();
+    let tiles: Vec<(&String, &str, &str)> = set
         .control_tiles
         .iter()
         .filter_map(|k| TILES.iter().find(|x| x.0 == k).map(|x| (k, x.1, x.2)))
         .collect();
-    let n = tiles.len().min(MAX_TILES) as i32;
-    let x0 = b.x + (b.w - n * side - (n - 1).max(0) * GAP) / 2;
-    let ty = b.bottom() - side;
+    let side = STRIP - 16;
+    let nt = tiles.len().min(MAX_TILES) as i32;
+    // место под плитки всегда на все пять: ползунки не растягиваются, когда плиток мало
+    let slots = MAX_TILES as i32;
+    let tiles_w = slots * side + (slots - 1) * GAP;
+    let used_w = if nt > 0 { nt * side + (nt - 1) * GAP } else { 0 };
+    // ползунки занимают всё, что слева от плиток
+    let sx = strip.x + 8;
+    let sw = if sl.is_empty() {
+        0
+    } else if nt > 0 {
+        strip.w - 16 - tiles_w - 2 * GAP - 1
+    } else {
+        strip.w - 16
+    };
+    let a = &st.audio;
+    if !sl.is_empty() {
+        let n = sl.len() as i32;
+        let gap = 6;
+        let sh = ((strip.h - 16 - (n - 1) * gap) / n).clamp(14, 30);
+        let total = n * sh + (n - 1) * gap;
+        let mut y = strip.y + (strip.h - total) / 2;
+        for k in sl {
+            let r = R::new(sx, y, sw, sh);
+            match k {
+                "vol" => hslider(
+                    ui,
+                    r,
+                    if a.muted { "mute" } else { "speaker" },
+                    a.volume as f32,
+                    a.muted,
+                    Act::CtlVolH,
+                    Some(Act::CtlOut(!st.ctl_out)),
+                ),
+                "mic" => hslider(
+                    ui,
+                    r,
+                    if a.mic_muted { "mute" } else { "mic" },
+                    a.mic as f32,
+                    a.mic_muted,
+                    Act::MicSlider,
+                    Some(Act::MicMute),
+                ),
+                _ => match st.leds.bright {
+                    Some(v) => hslider(ui, r, "sun", v, false, Act::CtlBrightH, None),
+                    None => hslider(ui, r, "sun", 0.0, true, Act::Block, None),
+                },
+            }
+            y += sh + gap;
+        }
+        if nt > 0 {
+            ui.cv.fill(
+                R::new(sx + sw + GAP, strip.y + 10, 1, strip.h - 20),
+                t.border,
+            );
+        }
+    }
+    // плитки — квадраты, одни значки; без ползунков — по центру полосы
+    // плитки — по центру своего места (без ползунков — по центру полосы)
+    let x0 = if sw > 0 {
+        strip.right() - 8 - tiles_w + (tiles_w - used_w) / 2
+    } else {
+        strip.x + (strip.w - used_w) / 2
+    };
+    let ty = strip.y + 8;
     for (i, (k, name, icon)) in tiles.into_iter().take(MAX_TILES).enumerate() {
         let rr = R::new(x0 + i as i32 * (side + GAP), ty, side, side);
-        let (icon, _) = face_of(st, k, name, icon);
-        let lit = on(st, k);
-        let hov = ui.hover(rr);
-        ui.cv.pxbox(
-            rr,
-            &BoxStyle::new(
-                if lit {
-                    t.red
-                } else if hov {
-                    t.surface_hi
-                } else {
-                    t.surface
-                },
-                if lit {
-                    t.ember
-                } else if hov {
-                    t.red
-                } else {
-                    t.border
-                },
-            )
-            .bevel(true),
-        );
-        ui.cv.icon(
-            icon,
-            rr.x + (rr.w - 28) / 2,
-            rr.y + (rr.h - 28) / 2,
-            4,
-            if lit { t.on_accent } else { t.text },
-        );
+        tile_face(ui, st, rr, k, name, icon);
         ui.zone(rr, Act::CtlTile(k.clone()), Cur::Pointer);
     }
     if st.ctl_out {
-        out_cards(ui, st, b, R::new(sx, b.y, sw, top_h));
+        out_cards(ui, st, b, R::new(sx, strip.y, 0, strip.h));
     }
+}
+
+/// плитка панели: квадрат со значком, горящая — на акценте (и для образца в настройках)
+pub fn tile_face(ui: &mut Ui, st: &State, rr: R, k: &str, name: &'static str, icon: &'static str) {
+    let t = ui.t;
+    let (icon, _) = face_of(st, k, name, icon);
+    let lit = on(st, k);
+    let hov = ui.hover(rr);
+    ui.cv.pxbox(
+        rr,
+        &BoxStyle::new(
+            if lit {
+                t.red
+            } else if hov {
+                t.surface_hi
+            } else {
+                t.surface
+            },
+            if lit {
+                t.ember
+            } else if hov {
+                t.red
+            } else {
+                t.border
+            },
+        )
+        .bevel(true),
+    );
+    let k_icon = if rr.w >= 44 { 4 } else { 2 };
+    let isz = 7 * k_icon;
+    ui.cv.icon(
+        icon,
+        rr.x + (rr.w - isz) / 2,
+        rr.y + (rr.h - isz) / 2,
+        k_icon,
+        if lit { t.on_accent } else { t.text },
+    );
 }
 
 /// карточки поверх панели у ползунка громкости: внизу «выход» (устройства, разъёмы карты), над
@@ -389,13 +471,14 @@ fn out_cards(ui: &mut Ui, st: &State, b: R, vol: R) {
         .collect();
     const ROW: i32 = 24;
     let w = 230;
-    let x = vol.x - 8 - w;
+    // над полосой ползунков, от её левого края
+    let x = vol.x;
     let rows = |n: usize| n.min(4) as i32;
     let out_n = rows(sink_rows.len()).max(1) + rows(port_rows.len());
     let out_h = 34 + out_n * ROW + if port_rows.is_empty() { 0 } else { 8 } + 8;
     let mic_h = 34 + rows(src_rows.len()).max(1) * ROW + 8;
     // низ «выхода» — у значка громкости, «микрофон» — над ним
-    let out_r = R::new(x, (vol.bottom() - out_h).max(b.y + mic_h + 6), w, out_h);
+    let out_r = R::new(x, (vol.y - 6 - out_h).max(b.y + mic_h + 6), w, out_h);
     let mic_r = R::new(x, out_r.y - 6 - mic_h, w, mic_h);
     card(ui, mic_r, if a.mic_muted { "mute" } else { "mic" }, "микрофон", Some(Act::MicMute));
     let mut y = mic_r.y + 34;
@@ -484,6 +567,18 @@ impl App {
             .is_some_and(|t| std::time::Instant::now() < t)
     }
 
+    /// шестерёнка панели: настройки закрыты — открыть, открыты — фокус на их окно
+    pub fn control_settings(&mut self) {
+        self.close_popup();
+        if !self.st.settings_shown {
+            self.open_settings();
+            return;
+        }
+        if let Some(w) = self.st.wm.wins.iter().find(|w| w.app_id == "hikari-settings") {
+            self.st.wm.focus(w.id);
+        }
+    }
+
     pub fn control_tile(&mut self, k: &str) {
         match k {
             "wifi" => {
@@ -515,10 +610,6 @@ impl App {
                 self.settings_changed();
             }
             // как кнопка в баре: открыто — закрыть
-            "settings" => {
-                self.close_popup();
-                self.toggle_settings();
-            }
             "lock" => {
                 self.close_popup();
                 self.lock_now();

@@ -67,17 +67,37 @@ impl App {
                 self.settings_changed();
                 return true;
             }
-            Act::SCtlTile(k) => {
-                match s.control_tiles.iter().position(|x| x == k) {
-                    // хоть одна плитка остаётся
-                    Some(i) if s.control_tiles.len() > 1 => {
-                        s.control_tiles.remove(i);
+            Act::SCtlDrag(from, k) => {
+                // щелчок без перетаскивания: с полки — в первое свободное место
+                if from.is_none()
+                    && s.control_tiles.len() < crate::control::MAX_TILES
+                    && !s.control_tiles.iter().any(|x| x == k)
+                {
+                    s.control_tiles.push(k.to_string());
+                    self.settings_changed();
+                }
+            }
+            Act::SCtlPage(k) => {
+                match s.control_pages.iter().position(|x| x == k) {
+                    Some(i) => {
+                        s.control_pages.remove(i);
                     }
-                    Some(_) => {}
-                    None if s.control_tiles.len() < crate::control::MAX_TILES => {
-                        s.control_tiles.push(k.to_string())
+                    None => s.control_pages.push(k.to_string()),
+                }
+                self.settings_changed();
+            }
+            Act::SCtlSlider(k) => {
+                match s.control_sliders.iter().position(|x| x == k) {
+                    Some(i) => {
+                        s.control_sliders.remove(i);
                     }
-                    None => {}
+                    None => {
+                        // по порядку SLIDERS, а не по порядку включения
+                        s.control_sliders.push(k.to_string());
+                        s.control_sliders.sort_by_key(|x| {
+                            crate::control::SLIDERS.iter().position(|t| t.0 == x)
+                        });
+                    }
                 }
                 self.settings_changed();
             }
@@ -99,6 +119,35 @@ impl App {
                     None => s.osd_kinds.push(k.to_string()),
                 }
                 self.settings_changed();
+            }
+            Act::SDockShape(shape) => {
+                let (shape, radius) = crate::dock_preview::corner(shape, s.dock_radius);
+                if s.dock_shape != shape || s.dock_radius != radius {
+                    s.dock_shape = shape.into();
+                    s.dock_radius = radius;
+                    self.settings_changed();
+                }
+            }
+            Act::SPick(key, v) => {
+                let (key, v) = (*key, *v);
+                self.st.drop = Some(crate::dropdown::Drop {
+                    key,
+                    at: crate::gfx::R::new(0, 0, 0, 0),
+                    kind: SKind::Settings,
+                    top: 0,
+                });
+                self.drop_pick(v.to_string());
+            }
+            Act::SDockMark(mark) => {
+                let changed = s.dock_dots != mark.is_some()
+                    || mark.is_some_and(|style| s.dock_dot_style != style);
+                if changed {
+                    s.dock_dots = mark.is_some();
+                    if let Some(style) = mark {
+                        s.dock_dot_style = (*style).into();
+                    }
+                    self.settings_changed();
+                }
             }
             Act::SBool(k) => {
                 match *k {
@@ -135,7 +184,6 @@ impl App {
                     "notif_app_timeout" => s.notif_app_timeout = !s.notif_app_timeout,
                     "dock" => s.dock = !s.dock,
                     "dock_bounce" => s.dock_bounce = !s.dock_bounce,
-                    "dock_dots" => s.dock_dots = !s.dock_dots,
                     "dock_blur" => s.dock_blur = !s.dock_blur,
                     "dock_border" => s.dock_border = !s.dock_border,
                     "dock_shadow" => s.dock_shadow = !s.dock_shadow,
@@ -146,6 +194,10 @@ impl App {
                     "dock_labels" => s.dock_labels = !s.dock_labels,
                     "dock_launcher" => s.dock_launcher = !s.dock_launcher,
                     "dock_trash" => s.dock_trash = !s.dock_trash,
+                    "control_seconds" => s.control_seconds = !s.control_seconds,
+                    "control_date" => s.control_date = !s.control_date,
+                    "control_uptime" => s.control_uptime = !s.control_uptime,
+                    "control_coffee" => s.control_coffee = !s.control_coffee,
                     "ovm" => s.ovm = !s.ovm,
                     "ovm_art" => s.ovm_art = !s.ovm_art,
                     "ovm_seek" => s.ovm_seek = !s.ovm_seek,

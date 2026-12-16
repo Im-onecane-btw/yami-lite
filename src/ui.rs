@@ -109,6 +109,10 @@ pub enum Act {
     /// вкладка цвета: акцент — i-й цвет обоев
     SWallPick(usize),
     SBool(&'static str),
+    SDockShape(&'static str),
+    SDockMark(Option<&'static str>),
+    /// значение из списка плиткой, тем же путём, что и выпадающий список: (ключ, значение)
+    SPick(&'static str, &'static str),
     /// выпадающий список (dropdown.rs): открыть по ключу, выбрать значение, закрыть, листать
     Drop(&'static str),
     DropPick(String),
@@ -157,6 +161,11 @@ pub enum Act {
     /// панель управления: ползунки громкости и яркости (вертикальные), плитка
     CtlVol,
     CtlBright,
+    /// горизонтальные ползунки панели управления
+    CtlVolH,
+    CtlBrightH,
+    /// шестерёнка панели: открыть настройки или перевести на них фокус
+    CtlSettings,
     CtlTile(String),
     CtlWall,
     /// вкладка панели управления
@@ -217,7 +226,10 @@ pub enum Act {
     WhPage(i32),
     WhPick(String),
     /// настройки → бар: плитка панели управления вкл/выкл
-    SCtlTile(&'static str),
+    /// плитка панели во вкладке: (номер места или с полки, ключ)
+    SCtlDrag(Option<usize>, &'static str),
+    SCtlPage(&'static str),
+    SCtlSlider(&'static str),
     /// индикатор приватности в баре: «mic», «screen», «cam» (наведение — кто)
     Privacy(&'static str),
     ReplySend,
@@ -328,6 +340,8 @@ impl Act {
             Act::SSlider(..)
                 | Act::CtlVol
                 | Act::CtlBright
+                | Act::CtlVolH
+                | Act::CtlBrightH
                 | Act::FanLevel
                 | Act::VolSlider
                 | Act::MicSlider
@@ -338,6 +352,7 @@ impl Act {
                 | Act::WResize(..)
                 | Act::SModDrag(..)
                 | Act::SModNew(_)
+                | Act::SCtlDrag(..)
                 | Act::IslVol
                 | Act::IslBright
                 | Act::IslTile(_)
