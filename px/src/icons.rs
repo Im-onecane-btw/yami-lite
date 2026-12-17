@@ -198,6 +198,9 @@ impl Icons {
                         | "Actions"
                         | "Panel"
                         | "Categories"
+                        // значки типов файлов: стол показывает их у файлов без миниатюры
+                        | "MimeTypes"
+                        | "Mimetypes"
                         | ""
                 ) {
                     continue;
