@@ -9,6 +9,26 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.5.3 — 2026-12-17
+
+### Эффекты обоев · Wallpaper effects
+- ru: Вкладка переделана: сверху живое превью эффекта на твоих обоях, тем же движком, что на столе | en: The tab is redone: a live preview of the effect on your wallpaper at the top, drawn by the same engine as the desktop
+- ru: Каждая подвкладка показывает в кадре свой эффект, даже если он сейчас не идёт | en: Each subtab shows its own effect in the preview, even if it is not running now
+- ru: Значки на кадре: найденный объект и глубина, кадр без эффекта, пауза | en: Buttons on the frame: the found object and depth, the frame without the effect, pause
+- ru: Редкие настройки спрятаны под «ещё настройки», лишние подписи убраны | en: Rare settings are tucked under «more settings», extra captions are gone
+
+### Бар · Bar
+- ru: Спрятанный бар выезжает по наведению на край за четверть секунды, а не почти за секунду | en: A hidden bar slides out a quarter second after you touch the edge, not almost a second
+- ru: Нижний бар тоже выезжает по наведению на край; если там же док — выезжают оба | en: A bottom bar slides out from the edge too; if the dock is there as well, both appear
+
+### Док · Dock
+- ru: Полоска показа скрытого дока следует за его размером и отступом и не теряет курсор на пути к доку | en: The hidden dock's trigger strip follows its size and margin and keeps the pointer on the way to the dock
+- ru: На стыке заливки и рамки гладкого дока больше не просвечивают обои | en: The wallpaper no longer shows through where the smooth dock's fill meets its border
+
+### Надёжность · Reliability
+- ru: Шелл держит меньше памяти: миниатюры стола, выключенные эффекты, снег под окнами, история буфера обмена, размытие в скриншотах | en: The shell holds less memory: desktop thumbnails, disabled effects, snow under windows, clipboard history, screenshot blur
+- ru: Меньше лишней перерисовки: секундный тик и мигание курсора на замке будят только то, что меняется | en: Less needless redrawing: the per-second tick and the lock screen cursor blink wake only what changes
+
 ## 1.5.2 — 2026-12-17
 
 ### Бар · Bar
