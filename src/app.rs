@@ -214,6 +214,8 @@ pub enum Msg {
     /// яркость и лампочки клавиатуры (leds.rs)
     Leds(crate::leds::Leds, crate::leds::Changes),
     Profiles(Option<crate::profiles::Profiles>, bool),
+    /// предел заряда записан: что теперь в файле, не вышло ли
+    BatLimit(Option<u8>, bool),
     /// кто держит камеру (camera.rs)
     Camera(Vec<String>),
     /// Wallhaven: страница найденного (номер запроса), миниатюра, скачанная и поставленная картинка
@@ -454,6 +456,9 @@ pub struct State {
     pub bat_warn: u8,
     pub profiles: Option<crate::profiles::Profiles>,
     pub profiles_busy: bool,
+    /// предел заряда батареи, % (batlimit.rs); None — ноутбук его не умеет. Пишется — busy
+    pub bat_limit: Option<u8>,
+    pub bat_limit_busy: bool,
     pub tray: Vec<dbus::TrayItem>,
     pub locked: bool,
     /// раскладка до блокировки: на экране пароля включается английская, после — эта
@@ -812,6 +817,8 @@ impl State {
             bat_warn: 0,
             profiles: None,
             profiles_busy: false,
+            bat_limit: None,
+            bat_limit_busy: false,
             tray: vec![],
             locked: false,
             lock_kb: None,

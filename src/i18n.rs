@@ -1155,4 +1155,6 @@ const PAIRS: &[(&str, &str)] = &[
     ("ещё настройки", "more settings"),
     ("включено", "on"),
     ("выключено", "off"),
+    ("предел заряда", "charge limit"),
+    ("предел заряда не изменён", "charge limit not changed"),
 ];

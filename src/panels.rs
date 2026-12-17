@@ -296,7 +296,10 @@ impl App {
         // модули бара рисуют, открыта ли их всплывашка (стрелка трея, календарь)
         self.dirty(&SKind::Bar);
         match kind {
-            "bat" => self.power_profiles(None),
+            "bat" => {
+                self.power_profiles(None);
+                self.bat_limit_read();
+            }
             "net" => net::refresh_wifi(self.tx.clone()),
             "bt" => net::refresh_bt(self.tx.clone()),
             "cal" => {

@@ -201,6 +201,7 @@ impl App {
                     self.st.wm.focus_ws(&ws);
                 }
             }
+            Act::BatLimit(v) => self.bat_limit_set(v),
             Act::Task(id) => match button {
                 RMB => self.open_window_menu(id, &out, ax - 20, ay + 2),
                 MMB => self.st.wm.close_window(id),

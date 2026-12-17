@@ -194,6 +194,7 @@ impl App {
                     self.dirty(&SKind::Popup);
                 }
             }
+            Msg::BatLimit(now, failed) => self.bat_limit_done(now, failed),
             Msg::Leds(mut l, event) => {
                 if self.ctl_holding() {
                     l.bright = self.st.leds.bright;

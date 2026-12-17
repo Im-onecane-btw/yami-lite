@@ -14,6 +14,7 @@ mod audio;
 mod bttab;
 mod backups;
 mod bar;
+mod batlimit;
 mod bartab;
 mod ctltab;
 mod blur;

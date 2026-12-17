@@ -15,6 +15,8 @@ pub enum Act {
     CloseModal,
     // бар
     Launcher,
+    /// всплывашка батареи: предел заряда, %
+    BatLimit(u8),
     Power,
     Settings,
     Ws(u64),

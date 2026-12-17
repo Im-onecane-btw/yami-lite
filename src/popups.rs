@@ -102,6 +102,10 @@ fn base_size(kind: &str, st: &State) -> (i32, i32) {
                 40
             } else {
                 0
+            } + if st.bat_limit.is_some() && st.sys.bat.is_some() {
+                62
+            } else {
+                0
             },
         ),
         "wallhaven" => (crate::wallhaven::SIZE.0 + 38, crate::wallhaven::SIZE.1 + 30),
@@ -1572,8 +1576,29 @@ fn battery(ui: &mut Ui, st: &State, b: R) {
         };
         ui.text_right(PX, R::new(b.x, y, b.w, 20), &left, t.text_faint);
     }
+    let mut y = y + 32;
     if let Some(profiles) = &st.profiles {
-        profiles.draw(ui, R::new(b.x, y + 32, b.w, 28), st.profiles_busy);
+        profiles.draw(ui, R::new(b.x, y, b.w, 28), st.profiles_busy);
+        y += 40;
+    }
+    // предел заряда: только если ноутбук его умеет
+    if let Some(lim) = st.bat_limit {
+        // подпись строкой выше: рядом с кнопками ни она, ни «100%» не влезали
+        ui.text_in(PX, R::new(b.x, y, b.w, 20), "предел заряда", t.text_dim);
+        let y = y + 22;
+        let n = crate::batlimit::STEPS.len() as i32;
+        let bw = (b.w - 6 * (n - 1)) / n;
+        for (i, v) in crate::batlimit::STEPS.iter().enumerate() {
+            ui.button(
+                R::new(b.x + i as i32 * (bw + 6), y, bw, 26),
+                &format!("{v}%"),
+                "",
+                Tone::Plain,
+                lim == *v,
+                !st.bat_limit_busy,
+                Act::BatLimit(*v),
+            );
+        }
     }
 }
 
