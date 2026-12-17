@@ -788,6 +788,18 @@ pub fn draw_tile(
             ui.cv
                 .icon("right", ir.right() - 9, ir.bottom() - 9, 1, t.text_hi);
         }
+    } else {
+        // в теме значков нет ни значка типа, ни общих (text-x-generic, unknown): свой пиксельный
+        // лист или папка, как базовые значки файловых менеджеров, — а не пустая плашка
+        let cell = (size / 8).max(1);
+        let g = cell * 7;
+        ui.cv.icon(
+            if it.dir { "folder" } else { "page" },
+            ix + (size - g) / 2,
+            iy + (size - g) / 2,
+            cell,
+            C::hex(0xe8e4e6),
+        );
     }
     let ty = iy + size + 4;
     if st.desk.rename.as_deref() == Some(&it.name) {
