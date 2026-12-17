@@ -441,19 +441,29 @@ fn add_list(ui: &mut Ui, st: &State, b: R, at: R) {
 /// настройки модуля: окошко по центру вкладки
 fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
     let t = ui.t;
-    let s = &st.set;
     ui.zone(
         R::new(b.x - 40, b.y - 40, b.w + 80, b.h + 400),
         Act::SBarClose,
         Cur::Default,
     );
     let w = 380.min(b.w);
-    // окошко — в видимой части вкладки, как бы её ни пролистали
-    // у задач настроек больше — окошко выше
-    let h = if m == "jobs" { 46 + 11 * 32 + 6 } else { 280 };
+    // высота — по содержимому: пробный проход без рисования меряет, где кончаются строки
+    let top = b.y + crate::settings::scroll_of(st);
+    let probe = R::new(b.x + (b.w - w) / 2, top, w, 0);
+    let (n0, bl) = (ui.zones.len(), ui.cv.blur.len());
+    ui.cv.probe = true;
+    ui.cv.push_clip(R::new(0, 0, 0, 0));
+    let end = gear_body(ui, st, probe, m);
+    ui.cv.pop_clip();
+    ui.cv.probe = false;
+    ui.zones.truncate(n0);
+    ui.cv.blur.truncate(bl);
+    let h = (end - top + 8).max(90);
+    // окошко — посередине видимой части вкладки, как бы её ни пролистали
+    let vis = st.sscroll_h.get().min(b.h).max(h);
     let d = R::new(
         b.x + (b.w - w) / 2,
-        b.y + crate::settings::scroll_of(st) + 40,
+        top + ((vis - h) / 3).max(24),
         w,
         h,
     );
@@ -473,6 +483,13 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
         Act::SBarClose,
     );
     ui.cv.fill(R::new(d.x + 1, d.y + 34, d.w - 2, 1), t.border);
+    gear_body(ui, st, d, m);
+}
+
+/// строки настроек модуля в окошке d; возвращает низ последней
+fn gear_body(ui: &mut Ui, st: &State, d: R, m: &str) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
     let (x, rw) = (d.x + 14, d.w - 28);
     let mut y = d.y + 46;
     let opt = |ui: &mut Ui, y: &mut i32, label: &str, val: &str, act: Act| {
@@ -713,7 +730,7 @@ fn gear_dialog(ui: &mut Ui, st: &State, b: R, m: &str) {
         }
         _ => {}
     }
-    let _ = y;
+    y
 }
 
 /// живое превью: настоящий бар (тот же bar::draw) на обоях, уменьшенный под ширину вкладки.

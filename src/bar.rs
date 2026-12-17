@@ -475,6 +475,53 @@ fn attention(ui: &mut Ui, x: i32, y: i32) {
     }
 }
 
+thread_local! {
+    /// обзор на каждом мониторе: был ли включён и когда сменился — для перехода квадрат ↔ тире
+    static OV_ANIM: std::cell::RefCell<std::collections::HashMap<String, (bool, std::time::Instant)>> =
+        Default::default();
+}
+
+/// насколько активный стол уже стал тире обзора: 0 — квадрат, 1 — тире; второе — идёт ли переход
+fn ov_k(st: &State, out: &str) -> (f32, bool) {
+    let on = st.wm.overview;
+    let at = OV_ANIM.with(|m| {
+        let mut m = m.borrow_mut();
+        match m.get(out) {
+            Some(&(was, at)) if was == on => at,
+            Some(_) => {
+                let now = std::time::Instant::now();
+                m.insert(out.to_owned(), (on, now));
+                now
+            }
+            // первый кадр — без перехода
+            None => {
+                m.insert(out.to_owned(), (on, st.started));
+                st.started
+            }
+        }
+    });
+    let dur = if st.set.anim() {
+        200.0 * st.set.anim_speed.max(0.1)
+    } else {
+        0.0
+    };
+    let k = if dur == 0.0 {
+        1.0
+    } else {
+        (at.elapsed().as_millis() as f32 / dur).min(1.0)
+    };
+    // плавно в начале и в конце
+    let e = k * k * (3.0 - 2.0 * k);
+    (if on { e } else { 1.0 - e }, k < 1.0)
+}
+
+/// прямоугольник между квадратом (w0×h0) и тире (w1×h1) вокруг (cx, cy) — ступенями по 2 px
+fn morph(cx: i32, cy: i32, (w0, h0): (i32, i32), (w1, h1): (i32, i32), k: f32) -> R {
+    let step = |a: i32, b: i32| a + (((b - a) as f32 * k / 2.0).round() as i32) * 2;
+    let (w, h) = (step(w0, w1), step(h0, h1));
+    R::new(cx - w / 2, cy - h / 2, w, h)
+}
+
 /// столы точками: пустой — тусклая точка, с окнами — светлая, активный — квадрат цвета акцента,
 /// в который точка вырастает ступенями по 2 px (и обратно у прошлого); в обзоре — тире
 pub(crate) fn workspace_dots(
@@ -522,8 +569,18 @@ pub(crate) fn workspace_dots(
             0.0
         };
         let (cx, cyy) = (r.x + 7, r.cy());
-        if ws.active && st.wm.overview {
-            ui.cv.fill(R::new(cx - 7, cyy - 2, 14, 4), t.red);
+        // обзор: квадрат активного стола сплющивается в тире и обратно
+        let (ov, moving) = if ws.active { ov_k(st, out) } else { (0.0, false) };
+        if moving {
+            ui.anim = true;
+        }
+        if ws.active && ov > 0.0 {
+            let sz = size(grow);
+            let rr = morph(cx, cyy, (sz, sz), (14, 4), ov);
+            ui.cv.fill(rr, t.red);
+            if ov < 1.0 {
+                ui.cv.fill(R::new(rr.x, rr.y, rr.w, 2.min(rr.h)), t.ember);
+            }
         } else {
             let sz = size(grow);
             let base = if hov {
@@ -593,9 +650,17 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
                     let r = R::new(wx, cy - 11, 22, 22);
                     let busy = st.wm.has_windows(ws.id);
                     let hov = ui.hover(r);
-                    if ws.active && st.wm.overview {
-                        // обзор: активный стол — пиксельное тире
-                        ui.cv.fill(R::new(r.x + 3, r.cy() - 2, 16, 4), t.red);
+                    let (ov, moving) = if ws.active { ov_k(st, out) } else { (0.0, false) };
+                    if moving {
+                        ui.anim = true;
+                    }
+                    if ws.active && ov > 0.0 {
+                        // обзор: активный стол сплющивается в пиксельное тире (и обратно)
+                        let rr = morph(r.x + 11, r.cy(), (22, 22), (16, 4), ov);
+                        ui.cv.fill(rr, t.red);
+                        if ov < 1.0 {
+                            ui.cv.fill(R::new(rr.x, rr.y, rr.w, 2.min(rr.h)), t.ember);
+                        }
                     } else {
                         let fill = if ws.active {
                             t.red
@@ -1039,16 +1104,19 @@ pub(crate) fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measur
                 // маленький эквалайзер: 5 столбиков (mediaViz = off — без него, #13)
                 let eq = st.set.media_viz != "off";
                 if eq {
-                    for i in 0..5 {
-                        let v = st.viz.get(i * 4 + 2).copied().unwrap_or(0.0);
-                        let hh = if me.playing() {
-                            (2.0 + v * 12.0).round() as i32
-                        } else {
-                            2
-                        };
-                        ui.cv
-                            .fill(R::new(x + i as i32 * 3, cy + 7 - hh, 2, hh), t.red);
-                    }
+                    // тем же видом, что выбран (столбики, линия, клетки, волна, точки) — общий
+                    // рисовальщик виджета и всплывашки, только 5 полос в клетке 15×14
+                    let bands: Vec<f32> = (0..5)
+                        .map(|i| st.viz.get(i * 4 + 2).copied().unwrap_or(0.0))
+                        .collect();
+                    crate::widgets::viz(
+                        ui,
+                        R::new(x, cy - 7, 15, 14),
+                        &bands,
+                        &st.set.media_viz,
+                        t.red,
+                        !me.playing(),
+                    );
                 } else {
                     ui.cv.icon(
                         "music",
