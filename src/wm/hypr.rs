@@ -54,6 +54,22 @@ fn query(what: &str) -> Option<Value> {
     serde_json::from_str(&request(&format!("j/{what}"))?).ok()
 }
 
+// Hyprland 0.55+ может работать как с Lua, так и с hyprlang. Версия сама
+// по себе не определяет диалект IPC. Проверка ничего не меняет в компоновщике.
+fn lua_dispatch(ipc: impl FnOnce(&str) -> Option<String>) -> Option<bool> {
+    let reply = ipc("/eval return true")?;
+    let reply = reply.trim();
+    if reply == "ok" {
+        Some(true)
+    } else if reply.eq_ignore_ascii_case("unknown request")
+        || reply.contains("only supported with the lua config manager")
+    {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 /// диспетчер Hyprland; ответ не «ok» — в журнал
 fn dispatch(args: &str) {
     if let Some(r) = request(&format!("dispatch {args}")) {
@@ -61,6 +77,24 @@ fn dispatch(args: &str) {
             eprintln!("hyprland: {args} → {}", r.trim());
         }
     }
+}
+
+// Lua-строка, не выражение: имена мониторов могут содержать кавычки и пробелы.
+fn lua_quote(s: &str) -> String {
+    let mut out = String::from('"');
+    for c in s.chars() {
+        if c == '"' || c == char::from(92) {
+            out.push(char::from(92));
+            out.push(c);
+        } else if c.is_ascii_control() {
+            out.push(char::from(92));
+            out.push_str(&format!("{:03}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn addr(v: &Value) -> u64 {
@@ -267,40 +301,119 @@ pub fn set_cursor(theme: &str, size: i32) {
     let _ = request(&format!("setcursor {theme} {size}"));
 }
 
+// Параллельные варианты одного действия: старый синтаксис сохраняется для
+// hyprlang, новый следует hl.dsp. Не повторяем действие при ошибке диспетчера.
+fn dispatches(a: &Do, lua: bool) -> Vec<String> {
+    let mut out = vec![];
+    let mut add = |legacy: String, modern: String| {
+        out.push(if lua { modern } else { legacy });
+    };
+    let quoted_win = |id: &u64| lua_quote(&win(id));
+    let focus = |id: &u64| {
+        (
+            format!("focuswindow {}", win(id)),
+            format!("hl.dsp.focus({{window={}}})", quoted_win(id)),
+        )
+    };
+    let move_to = |id: &u64, ws: &str| {
+        (
+            format!("movetoworkspacesilent {ws},{}", win(id)),
+            format!(
+                "hl.dsp.window.move({{window={},workspace={},follow=false}})",
+                quoted_win(id),
+                lua_quote(ws)
+            ),
+        )
+    };
+    match a {
+        Do::Focus(id) => {
+            let (l, m) = focus(id);
+            add(l, m);
+        }
+        Do::Close(id) => add(
+            format!("closewindow {}", win(id)),
+            format!("hl.dsp.window.close({{window={}}})", quoted_win(id)),
+        ),
+        Do::FocusOutput(o) => add(
+            format!("focusmonitor {o}"),
+            format!("hl.dsp.focus({{monitor={}}})", lua_quote(o)),
+        ),
+        Do::FocusWs(ws) => add(
+            format!("workspace {}", ws.id),
+            format!("hl.dsp.focus({{workspace={}}})", ws.id),
+        ),
+        Do::WsStep(up) => {
+            let ws = if *up { "m-1" } else { "m+1" };
+            add(
+                format!("workspace {ws}"),
+                format!("hl.dsp.focus({{workspace={}}})", lua_quote(ws)),
+            );
+        }
+        Do::MoveToWs(id, ws) => {
+            let (l, m) = move_to(id, &ws.id.to_string());
+            add(l, m);
+        }
+        Do::Minimize { id, .. } => {
+            let (l, m) = move_to(id, MIN_WS);
+            add(l, m);
+        }
+        Do::Restore { id, ws, .. } => {
+            if let Some(ws) = ws {
+                let (l, m) = move_to(id, &ws.id.to_string());
+                add(l, m);
+            }
+            let (l, m) = focus(id);
+            add(l, m);
+        }
+        // fullscreen 1 — «развернуть» (бар и отступы остаются), 0 — на весь экран
+        Do::Maximize { id, .. } | Do::Fullscreen(id) => {
+            let (l, m) = focus(id);
+            add(l, m);
+            let maximize = matches!(a, Do::Maximize { .. });
+            add(
+                if maximize {
+                    "fullscreen 1"
+                } else {
+                    "fullscreen 0"
+                }
+                .into(),
+                format!(
+                    "hl.dsp.window.fullscreen({{window={},mode={},action='toggle'}})",
+                    quoted_win(id),
+                    if maximize {
+                        "'maximized'"
+                    } else {
+                        "'fullscreen'"
+                    }
+                ),
+            );
+        }
+        Do::ToggleFloat(id) => add(
+            format!("togglefloating {}", win(id)),
+            format!(
+                "hl.dsp.window.float({{window={},action='toggle'}})",
+                quoted_win(id)
+            ),
+        ),
+        Do::Center(id) => {
+            let (l, m) = focus(id);
+            add(l, m);
+            add(
+                "centerwindow".into(),
+                format!("hl.dsp.window.center({{window={}}})", quoted_win(id)),
+            );
+        }
+        Do::Quit => add("exit".into(), "hl.dsp.exit()".into()),
+        Do::MonitorsOff => add("dpms off".into(), "hl.dsp.dpms({action='disable'})".into()),
+        Do::MonitorsOn => add("dpms on".into(), "hl.dsp.dpms({action='enable'})".into()),
+        Do::Kb(_) | Do::CloseOverview => {}
+    }
+    out
+}
+
 /// действие шелла — диспетчером Hyprland (зовётся из нити действий)
 pub fn exec(a: &Do) {
     match a {
-        Do::Focus(id) => dispatch(&format!("focuswindow {}", win(id))),
-        Do::Close(id) => dispatch(&format!("closewindow {}", win(id))),
-        Do::FocusOutput(o) => dispatch(&format!("focusmonitor {o}")),
-        Do::FocusWs(ws) => dispatch(&format!("workspace {}", ws.id)),
-        Do::WsStep(up) => dispatch(if *up {
-            "workspace m-1"
-        } else {
-            "workspace m+1"
-        }),
-        Do::MoveToWs(id, ws) => dispatch(&format!("movetoworkspacesilent {},{}", ws.id, win(id))),
-        Do::Minimize { id, .. } => dispatch(&format!("movetoworkspacesilent {MIN_WS},{}", win(id))),
-        Do::Restore { id, ws, .. } => {
-            if let Some(ws) = ws {
-                dispatch(&format!("movetoworkspacesilent {},{}", ws.id, win(id)));
-            }
-            dispatch(&format!("focuswindow {}", win(id)));
-        }
-        // fullscreen 1 — «развернуть» (бар и отступы остаются), 0 — на весь экран
-        Do::Maximize { id, .. } => {
-            dispatch(&format!("focuswindow {}", win(id)));
-            dispatch("fullscreen 1");
-        }
-        Do::Fullscreen(id) => {
-            dispatch(&format!("focuswindow {}", win(id)));
-            dispatch("fullscreen 0");
-        }
-        Do::ToggleFloat(id) => dispatch(&format!("togglefloating {}", win(id))),
-        Do::Center(id) => {
-            dispatch(&format!("focuswindow {}", win(id)));
-            dispatch("centerwindow");
-        }
         Do::Kb(k) => {
             let to = match k {
                 Kb::Next => "next".to_string(),
@@ -312,15 +425,109 @@ pub fn exec(a: &Do) {
                 .unwrap_or_else(|| "all".into());
             let _ = request(&format!("switchxkblayout {dev} {to}"));
         }
-        Do::Quit => dispatch("exit"),
-        Do::MonitorsOff => dispatch("dpms off"),
-        Do::MonitorsOn => dispatch("dpms on"),
         Do::CloseOverview => {}
+        _ => {
+            // На одну команду пользователя одна проверка; при смене конфига
+            // через full-reset не остаётся кеша старого диалекта.
+            let Some(lua) = lua_dispatch(request) else {
+                eprintln!("hyprland: cannot determine dispatcher syntax");
+                return;
+            };
+            for cmd in dispatches(a, lua) {
+                dispatch(&cmd);
+            }
+        }
     }
 }
 
 impl Wm {
     pub fn handle(&mut self, s: Raw) -> Vec<Ev> {
         self.apply(s)
+    }
+}
+
+#[cfg(test)]
+mod dispatcher_tests {
+    use super::*;
+
+    #[test]
+    fn detects_config_dialect_without_version_or_action() {
+        for (reply, expected) in [
+            ("ok\n", Some(true)),
+            ("unknown request", Some(false)),
+            (
+                "eval is only supported with the lua config manager",
+                Some(false),
+            ),
+            ("unexpected error", None),
+        ] {
+            assert_eq!(
+                lua_dispatch(|cmd| {
+                    assert_eq!(cmd, "/eval return true");
+                    Some(reply.into())
+                }),
+                expected
+            );
+        }
+        assert_eq!(lua_dispatch(|_| None), None);
+    }
+
+    #[test]
+    fn both_dialects_preserve_action_order_and_semantics() {
+        let ws = Ws {
+            id: 4,
+            ..Default::default()
+        };
+        let restore = Do::Restore {
+            id: 0xab,
+            ws: Some(ws.clone()),
+            floating: false,
+        };
+        assert_eq!(
+            dispatches(&restore, false),
+            [
+                "movetoworkspacesilent 4,address:0xab",
+                "focuswindow address:0xab",
+            ]
+        );
+        assert_eq!(
+            dispatches(&restore, true),
+            [
+                r#"hl.dsp.window.move({window="address:0xab",workspace="4",follow=false})"#,
+                r#"hl.dsp.focus({window="address:0xab"})"#,
+            ]
+        );
+        assert_eq!(dispatches(&Do::FocusWs(ws), false), ["workspace 4"]);
+        assert_eq!(
+            dispatches(&Do::WsStep(true), true),
+            [r#"hl.dsp.focus({workspace="m-1"})"#]
+        );
+        assert_eq!(
+            dispatches(&Do::Minimize { id: 1, last: 4 }, true),
+            [
+                r#"hl.dsp.window.move({window="address:0x1",workspace="special:hikari",follow=false})"#
+            ]
+        );
+        assert_eq!(
+            dispatches(&Do::MonitorsOff, true),
+            ["hl.dsp.dpms({action='disable'})"]
+        );
+        assert_eq!(dispatches(&Do::MonitorsOn, false), ["dpms on"]);
+        assert!(dispatches(&Do::CloseOverview, true).is_empty());
+        assert!(dispatches(&Do::Kb(Kb::Next), true).is_empty());
+    }
+
+    #[test]
+    fn lua_strings_quote_untrusted_monitor_names() {
+        use std::char::from_u32;
+        let slash = from_u32(92).unwrap();
+        let name = format!("DP-1{slash}\"\n9");
+        let quoted = lua_quote(&name);
+        let expected = format!("\"DP-1{slash}{slash}{slash}\"{slash}0109\"");
+        assert_eq!(quoted, expected);
+        assert_eq!(
+            dispatches(&Do::FocusOutput(name), true),
+            [format!("hl.dsp.focus({{monitor={quoted}}})")]
+        );
     }
 }
