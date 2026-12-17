@@ -9,6 +9,14 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.5.5 — 2026-12-18
+
+### Hyprland
+- ru: Hyprland с конфигом на Lua: окна, столы и мониторы снова слушаются шелла (спасибо Im-onecane-btw) | en: Hyprland with a Lua config: windows, workspaces and monitors obey the shell again (thanks to Im-onecane-btw)
+
+### Рабочий стол · Desktop
+- ru: Файлы без миниатюры показываются значком своего типа из темы, как в файловом менеджере | en: Files without a thumbnail show their type icon from your theme, like in a file manager
+
 ## 1.5.4 — 2026-12-18
 
 ### Батарея · Battery
