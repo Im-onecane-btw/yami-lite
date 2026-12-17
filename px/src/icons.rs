@@ -814,6 +814,14 @@ pub fn thumb(path: &Path, mtime: i64, size: i32) -> Option<image::RgbaImage> {
     if (w as u64) * (h as u64) > 40_000_000 {
         return None;
     }
+    // полное декодирование большого фото — сотня МиБ пикселей на время: не больше одного разом
+    // на весь шелл (стол, выбор обоев), иначе пики складываются
+    static DECODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = DECODE.lock().unwrap_or_else(|e| e.into_inner());
+    // пока ждали, миниатюру мог сделать другой
+    if let Ok(img) = image::open(&cp) {
+        return Some(img.into_rgba8());
+    }
     let mut rd = image::ImageReader::open(path)
         .ok()?
         .with_guessed_format()

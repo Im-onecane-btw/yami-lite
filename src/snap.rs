@@ -1093,6 +1093,8 @@ impl App {
                 "more" => sn.menu = !sn.menu,
                 "undo" => {
                     if let Some(m) = sn.marks.pop() {
+                        // отменённая метка — без готового размытия: при возврате пересчитается
+                        m.cache.take();
                         sn.redo.push(m);
                     }
                 }
@@ -1204,6 +1206,8 @@ impl App {
                             sn.marks.push(m);
                         }
                     } else if let Some(m) = sn.marks.pop() {
+                        // отменённая метка — без готового размытия: при возврате пересчитается
+                        m.cache.take();
                         sn.redo.push(m);
                     }
                 }

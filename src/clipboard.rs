@@ -111,6 +111,8 @@ pub struct Clip {
     /// прокрутка списка (px); follow — подвинуть так, чтобы выбранная была видна
     pub scroll: Cell<i32>,
     pub follow: Cell<bool>,
+    /// какие карточки видны (первая, за последней) — превью грузятся только для них
+    pub vis: Cell<(usize, usize)>,
     pub clear_armed: Option<Instant>,
     /// промежутки окон компоновщика (перечитываются при каждом открытии)
     pub gaps: i32,
@@ -563,6 +565,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
     c.scroll.set(scroll);
 
     ui.zone(lr, Act::ClipList, Cur::Default);
+    // видимые карточки: по ним грузятся превью (clip_request_previews)
+    let first = offs
+        .iter()
+        .position(|&o| o + if strip { STRIP_CARD_W } else { 0 } >= scroll)
+        .unwrap_or(0);
+    let last = offs
+        .iter()
+        .position(|&o| o > scroll + view)
+        .unwrap_or(offs.len());
+    c.vis.set((first, last));
     ui.cv.push_clip(lr);
     for (i, e) in entries.iter().enumerate() {
         let r = if strip {
@@ -1221,6 +1233,10 @@ fn file_thumb(p: &str) -> Option<Img> {
 
 // ── поведение ───────────────────────────────────────────────────────────────
 
+
+/// очередь превью истории: её задание (сменилось — нить бросает очередь)
+static CLIP_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 impl App {
     /// при старте шелла: история с диска и слежение за буфером
     pub fn clip_start(&mut self) {
@@ -1356,6 +1372,8 @@ impl App {
         c.field = LineEditor::default();
         c.clear_armed = None;
         c.job += 1;
+        c.vis.set((0, 0));
+        CLIP_JOB.store(c.job, std::sync::atomic::Ordering::SeqCst);
         hikari_px::trim_heap();
     }
 
@@ -1404,7 +1422,14 @@ impl App {
         let bw = body_w(c.pos);
         let mut images = vec![];
         let mut files = vec![];
-        for id in &c.shown {
+        // только видимые и по паре соседних; окно ещё не рисовалось — первые восемь
+        let (a, b) = match c.vis.get() {
+            (0, 0) => (0, 8),
+            (a, b) => (a.saturating_sub(2), b + 2),
+        };
+        let b = b.min(c.shown.len());
+        let a = a.min(b);
+        for id in &c.shown[a..b] {
             let Some(e) = s.get(*id) else { continue };
             match e.kind {
                 Kind::Image => {
@@ -1429,12 +1454,17 @@ impl App {
             return;
         }
         let job = c.job;
+        CLIP_JOB.store(job, std::sync::atomic::Ordering::SeqCst);
+        let live = move || CLIP_JOB.load(std::sync::atomic::Ordering::SeqCst) == job;
         let tx = self.tx.clone();
         let _ = std::thread::Builder::new()
             .name("clip-previews".into())
             .spawn(move || {
                 // сначала файлы (быстро), потом картинки
                 for p in files {
+                    if !live() {
+                        return;
+                    }
                     let info = file_info(&p);
                     let thumb = if info.exists && !info.is_dir {
                         file_thumb(&p)
@@ -1446,6 +1476,10 @@ impl App {
                     }
                 }
                 for (key, p) in images {
+                    // окно закрыли или открыли заново — очередь не нужна
+                    if !live() {
+                        return;
+                    }
                     let img = cover(&p, bw, IMG_H);
                     if tx.send(Msg::ClipThumb(job, key, img)).is_err() {
                         return;
@@ -1491,6 +1525,11 @@ impl App {
         let n = c.shown.len() as isize;
         c.sel = (c.sel as isize).saturating_add(d).clamp(0, (n - 1).max(0)) as usize;
         c.follow.set(true);
+        // выбор ушёл за край — дальше видно другие карточки
+        let (a, b) = c.vis.get();
+        let sel = c.sel;
+        c.vis.set((a.min(sel), b.max(sel + 1)));
+        self.clip_request_previews();
         self.dirty(&SKind::Modal);
     }
 
@@ -1607,6 +1646,10 @@ impl App {
         c.scroll
             .set((c.scroll.get() + if up { -60 } else { 60 }).max(0));
         c.follow.set(false);
+        // видимое сдвигается: превью наперёд — на пару карточек в сторону прокрутки
+        let (a, b) = c.vis.get();
+        c.vis.set(if up { (a.saturating_sub(2), b) } else { (a, b + 2) });
+        self.clip_request_previews();
         self.dirty(&SKind::Modal);
     }
 

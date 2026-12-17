@@ -210,28 +210,26 @@ fn blur(cv: &mut Canvas, m: &Mark, r: R, base: &Img, o: (i32, i32), k: f32, sb: 
     let mut cache = m.cache.borrow_mut();
     if cache.as_ref().map(|c| c.0) != Some(key) {
         let (w, h) = (full.w as usize, full.h as usize);
-        let mut ch = [vec![0f32; w * h], vec![0f32; w * h], vec![0f32; w * h]];
-        for y in 0..h {
-            for x in 0..w {
-                let bx =
-                    ((((full.x - cv.ox) as f32 + x as f32 + 0.5) / k + o.0 as f32) * sb) as i32;
-                let by =
-                    ((((full.y - cv.oy) as f32 + y as f32 + 0.5) / k + o.1 as f32) * sb) as i32;
-                let p =
-                    base.px[(by.clamp(0, base.h - 1) * base.w + bx.clamp(0, base.w - 1)) as usize];
-                ch[0][y * w + x] = ((p >> 16) & 255) as f32;
-                ch[1][y * w + x] = ((p >> 8) & 255) as f32;
-                ch[2][y * w + x] = (p & 255) as f32;
+        // по одному каналу: один массив f32 (и один временный в blur) вместо трёх разом
+        let mut px = vec![0xff00_0000u32; w * h];
+        let mut ch = vec![0f32; w * h];
+        for shift in [16u32, 8, 0] {
+            for y in 0..h {
+                for x in 0..w {
+                    let bx = ((((full.x - cv.ox) as f32 + x as f32 + 0.5) / k + o.0 as f32) * sb)
+                        as i32;
+                    let by = ((((full.y - cv.oy) as f32 + y as f32 + 0.5) / k + o.1 as f32) * sb)
+                        as i32;
+                    let p = base.px
+                        [(by.clamp(0, base.h - 1) * base.w + bx.clamp(0, base.w - 1)) as usize];
+                    ch[y * w + x] = ((p >> shift) & 255) as f32;
+                }
+            }
+            crate::blur::box3(&mut ch, w, h, rad as usize);
+            for (o, v) in px.iter_mut().zip(&ch) {
+                *o |= (*v as u32).min(255) << shift;
             }
         }
-        for c in ch.iter_mut() {
-            crate::blur::box3(c, w, h, rad as usize);
-        }
-        let px = (0..w * h)
-            .map(|i| {
-                0xff000000 | (ch[0][i] as u32) << 16 | (ch[1][i] as u32) << 8 | ch[2][i] as u32
-            })
-            .collect();
         *cache = Some((key, px));
     }
     let Some((_, px)) = cache.as_ref() else {

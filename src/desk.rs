@@ -450,6 +450,8 @@ fn list(dir: &Path, hidden: bool, mime: &crate::fileops::Mime) -> Vec<Item> {
 
 /// какая нить смотрит папку: прежние уходят при первом же событии
 static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// очередь миниатюр: новая (или выключенный стол) отменяет прошлую
+static THUMB_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// события inotify из буфера: (маска, cookie, имя)
 fn events(buf: &[u8]) -> Vec<(u32, u32, String)> {
@@ -517,6 +519,26 @@ pub fn spawn(dir: PathBuf, hidden: bool, tx: Sender<Msg>) {
             }
             let mut buf = vec![0u8; 16 * 1024];
             loop {
+                // ждать событий, раз в секунду глядя, не сменили ли нить (F5, выключили стол):
+                // иначе старая висит в read до следующей перемены в папке
+                let mut wait = libc::pollfd {
+                    fd,
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
+                let ready = unsafe { libc::poll(&mut wait, 1, 1000) };
+                if !alive() {
+                    break;
+                }
+                if ready < 0 {
+                    if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    break;
+                }
+                if ready == 0 {
+                    continue;
+                }
                 let n = unsafe { libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) };
                 if n <= 0 {
                     break;
@@ -952,6 +974,7 @@ impl App {
                 self.destroy(id);
             }
             GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            THUMB_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.st.desk = Desk::default();
             return;
         }
@@ -1080,31 +1103,52 @@ impl App {
         save_places(&d.places);
     }
 
-    /// миниатюры картинок и видео (ffmpegthumbnailer), которых ещё нет: одна нить по очереди
-    fn desk_thumbs(&mut self) {
-        if !self.st.set.desk_thumbs {
-            return;
+    /// ключи миниатюр, нужных сейчас: картинки и видео стола в нынешнем размере значка
+    fn desk_thumb_keys(&self) -> Vec<(String, Item)> {
+        if !self.st.set.desk || !self.st.set.desk_thumbs {
+            return vec![];
         }
         let size = icon_size(&self.st);
         let ffmpeg = crate::proc::which("ffmpegthumbnailer");
-        let want: Vec<(String, Item)> = self
-            .st
+        self.st
             .desk
             .items
             .iter()
             .filter(|i| !i.dir && !i.launcher() && (i.image() || (i.video() && ffmpeg)))
             .map(|i| (thumb_key(i, size), i.clone()))
-            .filter(|(k, _)| !self.st.desk.thumbs_asked.contains(k))
+            .collect()
+    }
+
+    /// миниатюры картинок и видео (ffmpegthumbnailer), которых ещё нет: одна нить по очереди.
+    /// Старые (удалённый файл, прошлая версия, прошлый размер) — прочь; прошлая очередь
+    /// отменяется: новая берёт всё недостающее
+    fn desk_thumbs(&mut self) {
+        let all = self.desk_thumb_keys();
+        let keep: std::collections::HashSet<&String> = all.iter().map(|(k, _)| k).collect();
+        self.st.desk.thumbs.retain(|k, _| keep.contains(k));
+        let want: Vec<(String, Item)> = all
+            .iter()
+            .filter(|(k, _)| !self.st.desk.thumbs.contains_key(k))
+            .cloned()
             .collect();
+        // уже идёт ровно этот набор — не перезапускать
+        let asked: std::collections::HashSet<String> = want.iter().map(|(k, _)| k.clone()).collect();
+        if asked == self.st.desk.thumbs_asked {
+            return;
+        }
+        self.st.desk.thumbs_asked = asked;
+        use std::sync::atomic::Ordering;
+        let me = THUMB_GEN.fetch_add(1, Ordering::SeqCst) + 1;
         if want.is_empty() {
             return;
         }
-        for (k, _) in &want {
-            self.st.desk.thumbs_asked.insert(k.clone());
-        }
+        let size = icon_size(&self.st);
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             for (k, it) in want {
+                if THUMB_GEN.load(Ordering::SeqCst) != me {
+                    return;
+                }
                 let src = if it.video() {
                     video_thumb(&it)
                 } else {
@@ -1119,14 +1163,21 @@ impl App {
                             .map(|t| hikari_px::icons::fit_in(t, size, size))
                     }
                 });
-                if tx.send(Msg::DeskThumb(k, img)).is_err() {
+                if THUMB_GEN.load(Ordering::SeqCst) != me
+                    || tx.send(Msg::DeskThumb(k, img)).is_err()
+                {
                     return;
                 }
             }
         });
     }
 
+    /// миниатюра готова; опоздавшая (стол выключен, файл сменился, размер другой) — мимо
     pub fn desk_thumb(&mut self, k: String, img: Option<Img>) {
+        self.st.desk.thumbs_asked.remove(&k);
+        if !self.desk_thumb_keys().iter().any(|(w, _)| *w == k) {
+            return;
+        }
         self.st.desk.thumbs.insert(k, img.map(Rc::new));
         self.dirty(&SKind::Desk);
     }

@@ -167,7 +167,8 @@ impl App {
         let split = matches!(s.kind, SKind::Desk | SKind::Wall);
         if s.pool
             .as_ref()
-            .is_none_or(|p| p.len() < need || (split && p.len() > need))
+            // окно сжали (4K → 800×600): пул в разы больше нужного — заново, по размеру
+            .is_none_or(|p| p.len() < need || (split && p.len() > need) || p.len() > need * 4)
         {
             let capacity = if split { need } else { need * 2 };
             s.pool = SlotPool::new(capacity, &self.shm).ok();
@@ -492,6 +493,7 @@ impl App {
         }
         // тот же кадр, что уже у композитора (часы без секунд, датчики не сдвинулись): не отдавать —
         // композитору нечего пересобирать. Обои рисуются один раз и так
+        let keep_big = s.anim && !matches!(s.kind, SKind::Wall | SKind::Snap);
         let hash = if s.anim
             || done_closing
             || matches!(s.kind, SKind::Wall | SKind::Snap)
@@ -502,7 +504,7 @@ impl App {
         };
         if hash != 0 && hash == s.drawn && s.input == s.input_set && blur == s.blur_set {
             drop(buffer);
-            self.scratch = if scratch.capacity() > 1 << 20 {
+            self.scratch = if scratch.capacity() > 1 << 20 && !keep_big {
                 Vec::new()
             } else {
                 scratch
@@ -520,8 +522,10 @@ impl App {
             };
             text_layer.render(fonts, &mut scratch, (bw, bh), dst, (pw, ph));
         }
-        // большой холст (обои, скриншот) не держим
-        self.scratch = if scratch.capacity() > 1 << 20 {
+        // большой холст не держим — кроме как на время анимации (HiDPI: ~8 МиБ, которые иначе
+        // выделялись бы заново каждый кадр); последний, неподвижный кадр его отпускает. Обои и
+        // скриншот — никогда
+        self.scratch = if scratch.capacity() > 1 << 20 && !keep_big {
             Vec::new()
         } else {
             scratch
