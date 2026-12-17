@@ -1350,20 +1350,24 @@ pub fn label_in(ui: &mut Ui, style: &str, tr: R, s: &str, a: f32) {
     }
 }
 
+/// Двухпиксельный край нужен, пока док скрыт или курсор ещё пересекает зазор
+/// между ловцом и появляющейся панелью. Новый ловец поверх видимого дока не создаём.
+fn needs_edge(pinned: bool, hover: bool, existing: bool, over_dock: bool) -> bool {
+    !pinned && (!hover || (existing && !over_dock))
+}
+
 impl App {
-    /// показывать ли док сейчас (без учёта наведения)
-    fn dock_shown(&self, out: &str) -> bool {
+    /// Видимость без курсора: для умного скрытия зависит от занятого стола.
+    fn dock_pinned(&self, out: &str) -> bool {
         match self.st.set.dock_hide.as_str() {
             "never" => true,
-            "smart" => {
-                self.st
-                    .wm
-                    .active_ws(out)
-                    .map(|ws| self.st.wm.windows_on(ws.id).is_empty())
-                    .unwrap_or(true)
-                    || self.st.dock_hover
-            }
-            _ => self.st.dock_hover,
+            "smart" => self
+                .st
+                .wm
+                .active_ws(out)
+                .map(|ws| self.st.wm.windows_on(ws.id).is_empty())
+                .unwrap_or(true),
+            _ => false,
         }
     }
 
@@ -1411,7 +1415,8 @@ impl App {
         let avail = if vertical(&self.st) { oh } else { ow } - 32;
         self.st.dock_fit = fit_for(&self.st, &list, avail);
         self.st.dock_items = list;
-        let show = self.dock_shown(&out);
+        let pinned = self.dock_pinned(&out);
+        let show = pinned || self.st.dock_hover;
         let (w, h) = size(&self.st);
         // запас под увеличение не должен вылезать за экран
         let (w, h) = if vertical(&self.st) {
@@ -1459,14 +1464,42 @@ impl App {
             }
         }
         let dock = self.find(&SKind::Dock).into_iter().next();
-        if show {
-            for id in self.find(&SKind::DockEdge) {
-                // При отступе док не накрывает край. Оставляем ловца до настоящего
-                // ухода, иначе под неподвижным курсором док будет мигать.
-                if self.ptr.map(|p| p.0) != Some(id) {
-                    self.destroy(id);
+        let edge = self.find_on(&SKind::DockEdge, &out);
+        let over_dock = dock.is_some_and(|id| self.ptr.is_some_and(|p| p.0 == id));
+        if needs_edge(pinned, self.st.dock_hover, edge.is_some(), over_dock) {
+            let (ew, eh) = if vert { (2, h) } else { (w, 2) };
+            // Храним запрошенную геометрию, а не последний асинхронный configure.
+            let key = format!("{side}:{ew}:{eh}:{top_m}:{bot_m}");
+            if let Some(s) = edge.and_then(|id| self.surfs.get_mut(&id)) {
+                if s.anchor_side != key {
+                    s.layer.set_anchor(anchor);
+                    s.layer.set_size(ew as u32, eh as u32);
+                    s.layer.set_margin(top_m, 0, bot_m, 0);
+                    s.layer.commit();
+                    s.margin = (0, top_m);
+                    s.applied = s.margin;
+                    s.anchor_side = key;
+                }
+            } else {
+                let id = self.mk(
+                    SKind::DockEdge,
+                    &out,
+                    Layer::Top,
+                    "hikari-dock-edge",
+                    anchor,
+                    (ew, eh),
+                    (top_m, 0, bot_m, 0),
+                    -1,
+                    KeyboardInteractivity::None,
+                );
+                if let Some(s) = self.surfs.get_mut(&id) {
+                    s.anchor_side = key;
                 }
             }
+        } else if let Some(id) = edge {
+            self.destroy(id);
+        }
+        if show {
             let thick = self::thick(&self.st);
             let excl = if self.st.set.dock_hide == "never" {
                 thick + self.st.set.dock_margin
@@ -1514,24 +1547,8 @@ impl App {
                     }
                 }
             }
-        } else {
-            if let Some(id) = dock {
-                self.close(id);
-            }
-            if self.find(&SKind::DockEdge).is_empty() {
-                let (ew, eh) = if vert { (2, h) } else { (w, 2) };
-                self.mk(
-                    SKind::DockEdge,
-                    &out,
-                    Layer::Top,
-                    "hikari-dock-edge",
-                    anchor,
-                    (ew, eh),
-                    (top_m, 0, bot_m, 0),
-                    -1,
-                    KeyboardInteractivity::None,
-                );
-            }
+        } else if let Some(id) = dock {
+            self.close(id);
         }
     }
 
@@ -1542,6 +1559,11 @@ impl App {
             if !self.st.dock_hover {
                 self.st.dock_hover = true;
                 self.sync_dock();
+            } else if self.ptr.is_some_and(|p| self.surf_kind(p.0) == Some(SKind::Dock)) {
+                // Фокус уже на самом доке: ловец больше не нужен, в том числе при отступе.
+                for id in self.find(&SKind::DockEdge) {
+                    self.destroy(id);
+                }
             }
         } else if self.st.dock_hover && self.st.dock_leave.is_none() {
             self.st.dock_leave = Some(Instant::now());
@@ -1914,6 +1936,15 @@ impl App {
 #[cfg(test)]
 mod mag_tests {
     use super::*;
+
+    #[test]
+    fn hidden_dock_keeps_trigger_until_pointer_reaches_panel() {
+        assert!(needs_edge(false, false, false, false)); // скрыт
+        assert!(needs_edge(false, true, true, false));   // неподвижно у края / в зазоре
+        assert!(!needs_edge(false, true, true, true));   // передали фокус панели
+        assert!(!needs_edge(false, true, false, false)); // не перехватывать клики при уходе
+        assert!(!needs_edge(true, false, true, false));  // пустой стол или «никогда»
+    }
 
     #[test]
     fn cos2_wave_peaks_under_cursor_and_fades_out() {

@@ -22,16 +22,16 @@ pub struct Peek {
     pub at: Option<Instant>,
     /// курсор ушёл с бара тогда
     pub leave: Option<Instant>,
+    /// одноразовый таймер «продержали у края»: на какой полосе он заведён
+    timer: Option<(calloop::RegistrationToken, u32)>,
 }
 
 impl App {
     /// полоса у края: нужна, пока включено, в фокусе окно на весь экран и бар не поднят
     pub fn peek_sync(&mut self) {
         let out = self.focus_out();
-        let base = !self.st.peek.on
-            && !self.st.bar_hidden
-            && self.bar_on(&out)
-            && (crate::island::on(&self.st.set) || !crate::bar::low(&self.st.set));
+        // и нижний бар: полоса — у того края, где он
+        let base = !self.st.peek.on && !self.st.bar_hidden && self.bar_on(&out);
         let full = self.st.set.bar_peek && self.st.game.fullscreen;
         let want = base && (full || self.bar_tucked(&out));
         // слой полосы: над полноэкранным — Overlay; при автоскрытии — Top, над окнами
@@ -69,6 +69,8 @@ impl App {
             // у того края, где бар: полоса в 2 px над его местом
             let edge = if crate::island::on(&self.st.set) {
                 crate::island::edge(&self.st.set)
+            } else if crate::bar::low(&self.st.set) {
+                crate::island::Edge::Bottom
             } else {
                 crate::island::Edge::Top
             };
@@ -102,8 +104,67 @@ impl App {
     }
 
     /// курсор на полосе / ушёл с неё; на баре или его всплывашке / ушёл
+    /// Ждать продержки — своим одноразовым таймером: общий тик в простое заведён на секунду, и
+    /// первое наведение ждало бы его почти секунду вместо 250 мс
     pub fn peek_edge(&mut self, on: bool) {
         self.st.peek.at = on.then(Instant::now);
+        if let Some((t, _)) = self.st.peek.timer.take() {
+            self.handle.remove(t);
+        }
+        if !on {
+            return;
+        }
+        // полоса (под курсором, иначе та, что есть): таймер верен только ей — её пересоздали,
+        // фокус ушёл на другой монитор — мимо
+        let Some(sid) = self
+            .ptr
+            .map(|p| p.0)
+            .filter(|id| self.surf_kind(*id) == Some(SKind::PeekEdge))
+            .or_else(|| self.find(&SKind::PeekEdge).into_iter().next())
+        else {
+            return;
+        };
+        let hold = self.peek_hold();
+        let t = self
+            .handle
+            .insert_source(
+                calloop::timer::Timer::from_duration(hold),
+                move |_, _, app: &mut App| {
+                    let mine = app.st.peek.timer.as_ref().is_some_and(|t| t.1 == sid);
+                    if mine {
+                        app.st.peek.timer = None;
+                        // курсор ушёл — peek_edge(false) уже снял at и таймер
+                        let still = app
+                            .surfs
+                            .get(&sid)
+                            .is_some_and(|s| !s.closing && s.output == app.focus_out());
+                        if still && app.st.peek.at.is_some() {
+                            app.st.peek.at = None;
+                            app.peek_set(true);
+                            let _ = app.conn.flush();
+                        }
+                    }
+                    calloop::timer::TimeoutAction::Drop
+                },
+            )
+            .ok();
+        self.st.peek.timer = t.map(|t| (t, sid));
+    }
+
+    /// бар и док прячутся у одного края (снизу): наведение на него поднимает оба
+    pub fn peek_shares_dock(&self) -> bool {
+        crate::bar::low(&self.st.set)
+            && self.st.set.dock_side == "bottom"
+            && (self.st.peek.on || !self.find(&SKind::PeekEdge).is_empty())
+    }
+
+    /// сколько держать курсор у края сейчас
+    fn peek_hold(&self) -> Duration {
+        if self.st.game.fullscreen {
+            HOLD
+        } else {
+            HOLD_TUCKED
+        }
     }
     pub fn peek_bar(&mut self, on: bool) {
         if self.st.peek.on {
@@ -113,11 +174,7 @@ impl App {
 
     /// тик: продержали — поднять; ушли и ничего не открыто — опустить; окно больше не на весь экран
     pub fn peek_tick(&mut self) {
-        let hold = if self.st.game.fullscreen {
-            HOLD
-        } else {
-            HOLD_TUCKED
-        };
+        let hold = self.peek_hold();
         if self.st.peek.at.is_some_and(|t| t.elapsed() >= hold) {
             self.st.peek.at = None;
             self.peek_set(true);

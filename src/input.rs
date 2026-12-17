@@ -75,7 +75,16 @@ impl App {
         }
         self.ptr = None;
         match kind {
-            SKind::Dock | SKind::DockEdge => self.dock_hover(false),
+            SKind::Dock | SKind::DockEdge => {
+                self.dock_hover(false);
+                // общий нижний край: ушёл с ловца дока — и с края бара; с дока — с поднятого бара
+                if self.peek_shares_dock() {
+                    if *kind == SKind::DockEdge {
+                        self.peek_edge(false);
+                    }
+                    self.peek_bar(false);
+                }
+            }
             SKind::PeekEdge => self.peek_edge(false),
             SKind::Bar | SKind::Popup | SKind::Menu => self.peek_bar(false),
             _ => {}
@@ -86,6 +95,12 @@ impl App {
         let Some(sid) = self.surf_of(&e.surface) else {
             return;
         };
+        // Старый док уже пропускает ввод, но enter/motion от него могли стоять в очереди.
+        if matches!(e.kind, PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. })
+            && self.surfs.get(&sid).is_some_and(|s| s.kind == SKind::Dock && s.closing)
+        {
+            return;
+        }
         // оверлей скриншота — первым: у него своя протяжка, рисование и кнопки (snap.rs)
         if self.surf_kind(sid) == Some(SKind::Snap) {
             self.snap_on_pointer(sid, e);
@@ -102,6 +117,10 @@ impl App {
                 match self.surf_kind(sid) {
                     Some(SKind::PeekEdge) => self.peek_edge(true),
                     Some(SKind::Bar | SKind::Popup | SKind::Menu) => self.peek_bar(true),
+                    // бар и док у одного нижнего края: ловец дока лежит поверх полосы бара и
+                    // поднимает оба; док под курсором держит поднятый бар
+                    Some(SKind::DockEdge) if self.peek_shares_dock() => self.peek_edge(true),
+                    Some(SKind::Dock) if self.peek_shares_dock() => self.peek_bar(true),
                     _ => {}
                 }
                 self.enter_serial = serial;
@@ -124,11 +143,7 @@ impl App {
                 }
             }
             PointerEventKind::Leave { .. } => {
-                if self.surf_kind(sid) == Some(SKind::DockEdge) {
-                    // Док уже поднят. destroy запустит таймер, вход на док его отменит.
-                    self.destroy(sid);
-                    return;
-                }
+                // Ловец дока не уничтожаем на leave: до enter панели может быть зазор.
                 if self.st.tip.is_some() && self.surf_kind(sid) == Some(SKind::Bar) {
                     self.privacy_tip_close();
                 }
