@@ -43,6 +43,7 @@ mod fan;
 mod features;
 mod fileops;
 mod fonttab;
+mod fxprev;
 mod fxset;
 mod games;
 mod hide;

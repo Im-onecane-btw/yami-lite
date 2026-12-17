@@ -397,50 +397,22 @@ pub fn migrate(s: &mut Settings) {
 
 // ── подвкладка погоды ───────────────────────────────────────────────────────
 
-/// названия подвкладок погод
-pub fn title(id: &str) -> &'static str {
-    match id {
-        "rain" => "дождь",
-        "storm" => "гроза",
-        "leaves" => "листья",
-        "sakura" => "сакура",
-        _ => "снег",
-    }
-}
-
 /// подвкладка вида id; возвращает низ
 pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
     use crate::settings::opt_btn;
     let s = &st.set;
     let p = get(s, id);
     let k = keys(id);
-    let t = ui.t;
     let half = (b.w - 20) / 2;
     let (lx, rx) = (b.x, b.x + half + 20);
-    let mut y = crate::settings::title(ui, b.x, b.y, b.w, title(id));
-    // идёт ли сейчас (по режиму «что идёт» на «общем»)
-    let now = crate::snow::kind(st).map(|(kd, storm)| crate::snow::kind_id(kd, storm)) == Some(id);
-    let msg = if now {
-        crate::i18n::tr("идёт сейчас").to_string()
-    } else {
-        crate::tf!(
-            "сейчас не идёт — режим выбирается на «общем»",
-            "not falling now; the mode is picked on «general»"
-        )
-    };
-    ui.text_in(
-        crate::font::PX,
-        R::new(b.x, y, b.w, 18),
-        &msg,
-        if now { t.text } else { t.text_faint },
-    );
-    y += 26;
+    // имя и «идёт ли сейчас» — в шапке панели (wallfx.rs)
+    let mut y = crate::settings::title(ui, b.x, b.y, b.w, "частицы");
     ui.slider(
         R::new(lx, y, half, 40),
         "плотность",
         (p.density - 0.1) / 0.9,
         &format!("{}%", (p.density * 100.0).round()),
-        18,
+        12,
         Act::SSlider(k.density, 0.1, 1.0, 18),
     );
     ui.slider(
@@ -448,7 +420,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
         "скорость",
         (p.speed - 0.3) / 1.7,
         &format!("×{:.1}", p.speed),
-        17,
+        12,
         Act::SSlider(k.speed, 0.3, 2.0, 17),
     );
     y += 50;
@@ -457,7 +429,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
         "ветер",
         p.wind / 2.0,
         &format!("×{:.1}", p.wind),
-        20,
+        12,
         Act::SSlider(k.wind, 0.0, 2.0, 20),
     );
     ui.slider(
@@ -465,7 +437,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
         "размер",
         (p.size - 0.5) / 1.5,
         &format!("×{:.1}", p.size),
-        15,
+        12,
         Act::SSlider(k.size, 0.5, 2.0, 15),
     );
     y += 50;
@@ -484,20 +456,16 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
         );
     }
     y = color_row(ui, st, R::new(b.x, y, b.w, b.h), id);
-    y += 8;
-    let sub = match id {
-        "snow" => "дальний снег — за всем ближе горизонта, средний — за найденным объектом",
-        _ => "дальние — за всем ближе горизонта, средние — за найденным объектом",
-    };
-    let sub = if st.cut.data.is_some() {
-        sub
-    } else {
-        "нужны найденные объекты (на «общем»)"
-    };
+    // редкое — под «ещё»
+    let (yy, open) = crate::wallfx::more(ui, st, b.x, y, b.w);
+    if !open {
+        return yy;
+    }
+    y = crate::settings::title(ui, b.x, yy, b.w, "слои");
     ui.toggle(
         R::new(b.x, y, b.w, 40),
         "за объектами обоев",
-        sub,
+        "",
         p.behind,
         Act::SBool(k.behind),
     );
@@ -505,7 +473,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
     ui.toggle(
         R::new(b.x, y, b.w, 40),
         "над значками стола",
-        "поверх значков и виджетов, но под окнами",
+        "",
         p.over,
         Act::SBool(k.over),
     );
@@ -516,7 +484,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             ui.toggle(
                 R::new(b.x, y, b.w, 40),
                 "сугробы",
-                "снег копится внизу и на баре; выкл — проходит насквозь",
+                "",
                 p.ground,
                 Act::SBool(k.ground),
             );
@@ -524,7 +492,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             ui.toggle(
                 R::new(b.x, y, b.w, 40),
                 "шапки",
-                "на виджетах и на верхнем контуре объекта обоев",
+                "",
                 p.caps,
                 Act::SBool(k.caps),
             );
@@ -534,7 +502,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                 "высота сугробов и шапок",
                 (p.height - 0.5) / 1.5,
                 &format!("×{:.1}", p.height),
-                15,
+                12,
                 Act::SSlider(k.height, 0.5, 2.0, 15),
             );
             y += 40;
@@ -543,7 +511,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             ui.toggle(
                 R::new(lx, y, half, 40),
                 "брызги",
-                "о верхний край объекта, виджетов и бара",
+                "",
                 p.splash,
                 Act::SBool(k.splash),
             );
@@ -558,7 +526,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             ui.toggle(
                 R::new(b.x, y, b.w, 40),
                 "лужи",
-                "вода копится внизу и на баре, рябит и высыхает",
+                "",
                 p.ground,
                 Act::SBool(k.ground),
             );
@@ -568,7 +536,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                 "глубина луж",
                 (p.height - 0.5) / 1.5,
                 &format!("×{:.1}", p.height),
-                15,
+                12,
                 Act::SSlider(k.height, 0.5, 2.0, 15),
             );
             y += 40;
@@ -579,7 +547,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                     "как часто",
                     (p.flash_rate - 0.3) / 2.7,
                     &format!("×{:.1}", p.flash_rate),
-                    27,
+                    12,
                     Act::SSlider(k.flash_rate, 0.3, 3.0, 27),
                 );
                 ui.slider(
@@ -587,7 +555,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                     "яркость",
                     (p.flash_bright - 0.2) / 0.8,
                     &format!("{}%", (p.flash_bright * 100.0).round()),
-                    16,
+                    12,
                     Act::SSlider(k.flash_bright, 0.2, 1.0, 16),
                 );
                 y += 40;
@@ -597,14 +565,14 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
             ui.toggle(
                 R::new(lx, y, half, 40),
                 "ложатся вниз",
-                "оседают на краю экрана и на баре",
+                "",
                 p.ground,
                 Act::SBool(k.ground),
             );
             ui.toggle(
                 R::new(rx, y, half, 40),
                 "цепляются",
-                "за объект обоев и виджеты",
+                "",
                 p.caps,
                 Act::SBool(k.caps),
             );
@@ -614,7 +582,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                 "сколько лежат",
                 (p.lie - 5.0) / 115.0,
                 &crate::tf!("{} с", "{} s", p.lie as i32),
-                23,
+                12,
                 Act::SSlider(k.lie, 5.0, 120.0, 23),
             );
             y += 40;

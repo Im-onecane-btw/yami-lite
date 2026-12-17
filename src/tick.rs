@@ -103,6 +103,10 @@ impl App {
         self.icons_poll();
         self.news_tick();
         self.upd_tick();
+        // превью эффектов обоев: таймер мог не запуститься (вкладку открыли путём мимо
+        // settings_changed) — подхватить; на паузе — кадр под новый размер
+        self.fxprev_sync();
+        self.fxprev_fit();
         let now = Instant::now();
         // старт позади (конфиги, темы значков, шрифты, все модули) или окно закрыто полминуты
         // назад: их код больше не исполняется — из памяти; нужное вернётся из кеша страниц
@@ -117,11 +121,19 @@ impl App {
         let blink = (self.st.started.elapsed().as_millis() / 500) % 2 == 0;
         if blink != self.st.blink {
             self.st.blink = blink;
-            if self.st.field_focus.is_some() || self.st.locked {
+            if self.st.field_focus.is_some() {
                 self.dirty_panels();
                 self.dirty_where(|k| matches!(k, SKind::Widget(_) | SKind::Popup));
+            }
+            // замок: курсор мигает только в поле пароля — на мониторе с фокусом (lock.rs, main);
+            // на остальных одни обои с часами, их заново не рисовать
+            if self.st.locked {
+                let fo = self.focus_out();
+                let one = self.lock_surfs.len() == 1;
                 for l in self.lock_surfs.iter_mut() {
-                    l.dirty = true;
+                    if one || l.output == fo {
+                        l.dirty = true;
+                    }
                 }
             }
             if matches!(
@@ -221,7 +233,8 @@ impl App {
                     || self.st.set.widgets.iter().any(|w| {
                         w.on && (w.kind == "clock" || w.kind == "graph" || w.kind == "net")
                     });
-            if sec_needed || lt.min != self.last_min {
+            if lt.min != self.last_min {
+                // новая минута: всё, где есть часы
                 self.last_min = lt.min;
                 self.dirty_where(|k| {
                     matches!(
@@ -233,7 +246,41 @@ impl App {
                     l.dirty = true;
                 }
             } else {
+                // каждую секунду — только то, что правда меняется: бар (датчики, секунды), виджеты
+                // часов, графиков и сети, часы на обоях с секундами. Прочие виджеты не трогать:
+                // одинаковый кадр отсекается уже после рисования — работа CPU всё равно идёт
                 self.dirty(&SKind::Bar);
+                if sec_needed {
+                    let ids: Vec<u32> = self
+                        .st
+                        .set
+                        .widgets
+                        .iter()
+                        .filter(|w| {
+                            w.on && (matches!(w.kind.as_str(), "clock" | "graph" | "net")
+                                || (w.kind == "wallclock" && w.seconds))
+                        })
+                        .map(|w| w.id)
+                        .collect();
+                    let wall = self
+                        .st
+                        .set
+                        .widgets
+                        .iter()
+                        .any(|w| w.on && w.kind == "wallclock" && w.seconds);
+                    self.dirty_where(|k| match k {
+                        SKind::Widget(id) => ids.contains(id),
+                        SKind::WallClock => wall,
+                        _ => false,
+                    });
+                    if self.st.set.clock_seconds {
+                        // часы с секундами есть и во всплывашках (островок, календарь)
+                        self.dirty(&SKind::Popup);
+                        for l in self.lock_surfs.iter_mut() {
+                            l.dirty = true;
+                        }
+                    }
+                }
             }
             self.check_settings_file();
             // ночной свет упал сам — значок в баре гаснет

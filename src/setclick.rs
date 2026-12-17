@@ -234,6 +234,10 @@ impl App {
                 self.st.fx_tab = &k[6..];
                 self.st.field_focus = None;
                 self.st.fx_hex.wipe();
+                self.fxprev_changed();
+            }
+            Act::SCycle(k @ ("fxprev_compare" | "fxprev_pause" | "fxprev_view" | "fxprev_more")) => {
+                self.fxprev_toggle(&k[7..]);
             }
             Act::SCycle("fx_hex_apply") => {
                 let (id, text) = (self.st.fx_tab, self.st.fx_hex.text.clone());

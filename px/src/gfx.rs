@@ -105,6 +105,12 @@ impl R {
     }
 }
 
+/// сумма двух цветов, умноженных на альфу (доли одного пикселя): по каналам, не больше 255
+pub fn add_premul(a: u32, b: u32) -> u32 {
+    let ch = |s: u32| (((a >> s) & 255) + ((b >> s) & 255)).min(255) << s;
+    ch(24) | ch(16) | ch(8) | ch(0)
+}
+
 /// Готовая картинка: предумноженные ARGB-пиксели
 #[derive(Clone)]
 pub struct Img {
@@ -642,11 +648,19 @@ impl<'a> Canvas<'a> {
                     continue;
                 }
                 let inner = (cov - ring).max(0.0);
-                if inner > 0.0 && fill.a() > 0 {
-                    self.put(x, y, fill.fade(inner * self.opacity).premul());
-                }
-                if ring > 0.0 && outline.a() > 0 {
-                    self.put(x, y, outline.fade(ring * self.opacity).premul());
+                // заливка и обводка делят пиксель: вклады складываются, а не кладутся друг на
+                // друга — иначе полностью покрытый пиксель на стыке получал бы альфу 192 из 255 и
+                // сквозь него просвечивали бы обои
+                let part = |c: C, k: f32| {
+                    if k > 0.0 && c.a() > 0 {
+                        c.fade(k * self.opacity).premul()
+                    } else {
+                        0
+                    }
+                };
+                let px = add_premul(part(fill, inner), part(outline, ring));
+                if px >> 24 > 0 {
+                    self.put(x, y, px);
                 }
             }
         }
@@ -1292,6 +1306,9 @@ pub fn icon7(name: &str) -> Option<&'static [&'static str; 7]> {
         "leaf" => &[
             "....###", "..#####", ".###..#", ".##..##", "#.#.##.", "#..##..", "#......",
         ],
+        "flower" => &[
+            ".##.##.", "###.###", "..###..", "...#...", "..###..", "###.###", ".##.##.",
+        ],
         "gauge" => &[
             ".......", "..###..", ".#...#.", "#..#..#", "#.#...#", "#.....#", "#######",
         ],
@@ -1680,6 +1697,27 @@ impl RoundBox {
 #[cfg(test)]
 mod rounded_tests {
     use super::*;
+
+    #[test]
+    fn smooth_rect_seam_between_fill_and_stroke_is_opaque() {
+        // непрозрачные заливка и обводка: внутри фигуры ни один пиксель не просвечивает, в том
+        // числе на стыке, где пиксель делят обе (там было 192 из 255)
+        let (w, h) = (40, 30);
+        let mut buf = vec![0u32; (w * h) as usize];
+        let mut cv = Canvas::new(&mut buf, w, h);
+        cv.smooth_rect(
+            R::new(2, 2, 36, 26),
+            9.0,
+            C(0xff20_3040),
+            C(0xffa0_b0c0),
+            1.5,
+        );
+        // строка через середину: от края до края только непрозрачные точки
+        for x in 3..37 {
+            let a = cv.buf[(15 * w + x) as usize] >> 24;
+            assert_eq!(a, 255, "x={x}");
+        }
+    }
 
     #[test]
     fn images_respect_clip_offset_and_short_buffers() {

@@ -227,17 +227,10 @@ pub enum Msg {
     Themes(Vec<crate::bundle::Card>, String, bool),
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
     Wall(u64, Option<crate::gfx::Img>, Vec<u32>),
-    /// вырезка объектов (cutout.rs): номер задания, маска и глубина с превью и устройством; ход скачивания моделей
+    /// вырезка объектов (cutout.rs): номер задания, маска и глубина с устройством; ход скачивания моделей
     Cut(
         u64,
-        Result<
-            (
-                crate::cutout::Cut,
-                Option<(crate::gfx::Img, crate::gfx::Img)>,
-                String,
-            ),
-            String,
-        >,
+        Result<(crate::cutout::Cut, String), String>,
     ),
     CutDl(Option<u64>, Result<(), String>),
     /// папка выбора обоев прочитана (walls.rs): номер открытия, папка, картинки, сколько сверх MAX
@@ -579,6 +572,9 @@ pub struct State {
     /// подвкладка «эффектов обоев» и поле своего hex-цвета погоды
     pub fx_tab: &'static str,
     pub fx_hex: Field,
+    /// превью эффекта в настройках (fxprev.rs) и подмена «что идёт» на время его кадра
+    pub fxprev: crate::fxprev::Prev,
+    pub fx_force: std::cell::Cell<Option<&'static str>>,
     pub atmo: crate::atmo::Atmo,
     pub wallobj: crate::wallobj::WallObj,
     /// поверхности, что ждут первого кадра своей замены (смена слоя часов, перестановка слоёв)
@@ -890,6 +886,8 @@ impl State {
             wclock: Default::default(),
             fx_tab: "general",
             fx_hex: Field::default(),
+            fxprev: Default::default(),
+            fx_force: Default::default(),
             atmo: Default::default(),
             wallobj: Default::default(),
             holds: Vec::new(),

@@ -9,6 +9,7 @@ use crate::theme::Theme;
 impl App {
     // ── настройки ───────────────────────────────────────────────────────────
     pub fn settings_changed(&mut self) {
+        self.fxprev_changed();
         let s = &self.st.set;
         crate::i18n::set(&s.lang);
         hikari_px::time::set_12h(s.clock_12h);

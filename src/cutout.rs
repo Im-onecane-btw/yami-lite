@@ -11,7 +11,7 @@
 // два PNG в ~/.cache/hikari/walls (ключ — путь, время и размер файла, уровень); шелл читает их.
 
 use crate::app::{App, Msg, SKind, State};
-use crate::gfx::{Img, R};
+use crate::gfx::R;
 use crate::ui::{Act, Tone, Ui};
 use std::path::{Path, PathBuf};
 
@@ -442,63 +442,11 @@ pub struct CutState {
     pub data: Option<std::rc::Rc<Cut>>,
     /// посчитанная вырезка, даже отвергнутая (data — она же, если её решили использовать)
     pub held: Option<std::rc::Rc<Cut>>,
-    /// превью: обои с подсвеченным объектом и карта глубины
-    pub preview: Option<(Img, Img)>,
-    pub show_depth: bool,
     /// чем считалось (CUDA / CPU) — из вывода процесса
     pub device: String,
-}
-
-/// превью для настроек: картинка в размере маски, объект в полную яркость с каймой акцента,
-/// фон притушен; и глубина серым
-fn previews(src: &Path, c: &Cut, accent: u32) -> Option<(Img, Img)> {
-    let img = image::open(src)
-        .ok()?
-        .resize_exact(
-            c.w as u32,
-            c.h as u32,
-            image::imageops::FilterType::Triangle,
-        )
-        .into_rgb8();
-    let (ar, ag, ab) = ((accent >> 16) & 255, (accent >> 8) & 255, accent & 255);
-    let n = (c.w * c.h) as usize;
-    let mut px = Vec::with_capacity(n);
-    for (i, p) in img.pixels().enumerate() {
-        let m = c.mask[i] as u32;
-        let lit = |v: u8, a: u32| {
-            let dim = v as u32 * 30 / 100 + a * 15 / 100;
-            (dim * (255 - m) + v as u32 * m) / 255
-        };
-        px.push(0xff00_0000 | lit(p[0], ar) << 16 | lit(p[1], ag) << 8 | lit(p[2], ab));
-    }
-    // кайма: граница маски акцентом
-    let w = c.w as usize;
-    for y in 1..c.h as usize - 1 {
-        for x in 1..w - 1 {
-            let i = y * w + x;
-            let on = c.mask[i] > 127;
-            if on
-                && [i - 1, i + 1, i - w, i + w]
-                    .iter()
-                    .any(|&j| c.mask[j] <= 127)
-            {
-                px[i] = 0xff00_0000 | accent;
-            }
-        }
-    }
-    let depth = c
-        .depth
-        .iter()
-        .map(|&d| 0xff00_0000 | (d as u32) << 16 | (d as u32) << 8 | d as u32)
-        .collect();
-    Some((
-        Img { w: c.w, h: c.h, px },
-        Img {
-            w: c.w,
-            h: c.h,
-            px: depth,
-        },
-    ))
+    /// задание, чей расчёт идёт сейчас (процесс один за раз), и ждёт ли следующее
+    pub run_job: Option<u64>,
+    pub pending: bool,
 }
 
 // ── заслон для снега ────────────────────────────────────────────────────────
@@ -523,7 +471,12 @@ pub struct ScreenMap {
 
 impl ScreenMap {
     pub fn new(st: &State, w: i32, h: i32) -> Option<ScreenMap> {
-        let (c, img) = (st.cut.data.as_ref()?, st.wall.as_ref()?);
+        Self::with(st, st.cut.data.as_ref()?, w, h)
+    }
+
+    /// то же для любой вырезки этих обоев (и отвергнутой — для показа в превью)
+    pub fn with(st: &State, c: &Cut, w: i32, h: i32) -> Option<ScreenMap> {
+        let img = st.wall.as_ref()?;
         if c.w <= 0 || c.h <= 0 || img.w <= 0 || img.h <= 0 || w <= 0 || h <= 0 {
             return None;
         }
@@ -609,7 +562,7 @@ impl App {
     /// месте, пока новая не готова, — без плашки «ищу объекты» и прыжков вкладки
     #[cfg_attr(not(feature = "weather"), allow(dead_code))]
     pub fn cut_refine(&mut self) {
-        let (Some(src), false, true) = (
+        let (Some(_), false, true) = (
             crate::wall::source(&self.st),
             self.st.cut.key.is_empty(),
             self.st.cut.held.is_some(),
@@ -625,15 +578,14 @@ impl App {
         let prefix = PathBuf::from(&self.st.cut.key);
         let (edge, soft) = (self.st.set.cut_edge as i32, self.st.set.cut_soft as usize);
         // номер задачи не меняется до готовности: по нему слои эффектов пересобираются
-        let (n, tx, accent) = (self.st.cut.job, self.tx.clone(), self.st.t.red.0 & 0xff_ffff);
+        let (n, tx) = (self.st.cut.job, self.tx.clone());
         std::thread::spawn(move || {
             let r = (|| {
                 let mut c = Cut::load(&prefix)
                     .ok_or_else(|| crate::i18n::tr("кэш не читается").to_string())?;
                 c.bad = quality(&c);
                 refine(&mut c.mask, c.w as usize, c.h as usize, edge, soft);
-                let pv = previews(&src, &c, accent);
-                Ok((c, pv, String::new()))
+                Ok((c, String::new()))
             })();
             let _ = tx.send(Msg::Cut(n, r));
         });
@@ -659,7 +611,6 @@ impl App {
         self.st.cut.job += 1;
         self.st.cut.data = None;
         self.st.cut.held = None;
-        self.st.cut.preview = None;
         self.st.cut.err.clear();
         self.st.cut.busy = false;
         self.st.cut.refining = false;
@@ -676,13 +627,21 @@ impl App {
             return;
         }
         self.st.cut.busy = true;
+        // нейросети — по одной: пока считаются прошлые обои, эти ждут; ждущие сменились —
+        // считаются только последние
+        if self.st.cut.run_job.is_some() {
+            self.st.cut.pending = true;
+            self.dirty(&SKind::Settings);
+            return;
+        }
+        self.cut_start(src, prefix, ready, t.id);
+    }
+
+    /// расчёт вырезки отдельным процессом (или чтение из кэша) для нынешнего задания
+    fn cut_start(&mut self, src: PathBuf, prefix: PathBuf, ready: bool, tid: &'static str) {
+        self.st.cut.run_job = Some(self.st.cut.job);
         let (edge, soft) = (self.st.set.cut_edge as i32, self.st.set.cut_soft as usize);
-        let (n, tx, tid, accent) = (
-            self.st.cut.job,
-            self.tx.clone(),
-            t.id,
-            self.st.t.red.0 & 0xff_ffff,
-        );
+        let (n, tx) = (self.st.cut.job, self.tx.clone());
         std::thread::spawn(move || {
             let r = (|| {
                 let mut dev = String::new();
@@ -719,24 +678,29 @@ impl App {
                     .ok_or_else(|| crate::i18n::tr("кэш не читается").to_string())?;
                 c.bad = quality(&c);
                 refine(&mut c.mask, c.w as usize, c.h as usize, edge, soft);
-                let pv = previews(&src, &c, accent);
-                Ok((c, pv, dev))
+                Ok((c, dev))
             })();
             let _ = tx.send(Msg::Cut(n, r));
         });
         self.dirty(&SKind::Settings);
     }
 
-    pub fn cut_ready(&mut self, n: u64, r: Result<(Cut, Option<(Img, Img)>, String), String>) {
+    pub fn cut_ready(&mut self, n: u64, r: Result<(Cut, String), String>) {
+        // кончился расчёт: ждут другие обои — за них
+        if self.st.cut.run_job == Some(n) {
+            self.st.cut.run_job = None;
+            if std::mem::take(&mut self.st.cut.pending) && n != self.st.cut.job {
+                self.cut_resume();
+            }
+        }
         let refined = std::mem::take(&mut self.st.cut.refining);
         let again = std::mem::take(&mut self.st.cut.refine_again);
         if n != self.st.cut.job {
             return;
         }
         if refined {
-            if let Ok((c, pv, _)) = r {
+            if let Ok((c, _)) = r {
                 self.st.cut.held = Some(std::rc::Rc::new(c));
-                self.st.cut.preview = pv;
                 // новая маска — слои эффектов один раз заново
                 self.st.cut.job += 1;
                 self.apply_cut(true);
@@ -749,9 +713,8 @@ impl App {
         }
         self.st.cut.busy = false;
         match r {
-            Ok((c, pv, dev)) => {
+            Ok((c, dev)) => {
                 self.st.cut.held = Some(std::rc::Rc::new(c));
-                self.st.cut.preview = pv;
                 if !dev.is_empty() {
                     self.st.cut.device = dev;
                 }
@@ -760,6 +723,20 @@ impl App {
         }
         self.apply_cut(true);
         self.dirty(&SKind::Settings);
+    }
+
+    /// запустить отложенный расчёт для нынешних обоев
+    fn cut_resume(&mut self) {
+        let src = crate::wall::source(&self.st);
+        let t = tier(&self.st.set.cut_tier);
+        let (Some(src), false) = (src, self.st.cut.key.is_empty()) else {
+            self.st.cut.busy = false;
+            return;
+        };
+        let prefix = PathBuf::from(&self.st.cut.key);
+        let ready =
+            with_ext(&prefix, ".mask.png").is_file() && with_ext(&prefix, ".depth.png").is_file();
+        self.cut_start(src, prefix, ready, t.id);
     }
 
     /// использовать ли посчитанную вырезку: решение вручную для этих обоев, иначе — годна ли она
@@ -879,7 +856,6 @@ impl App {
                 self.st.cut.key.clear();
                 self.sync_cut();
             }
-            "cut_view" => self.st.cut.show_depth = !self.st.cut.show_depth,
             // вручную наоборот тому, что сейчас; совпало с решением само — запись не нужна
             "cut_toggle" => {
                 let name = cut_name(&self.st);
@@ -1034,28 +1010,16 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
         );
         y += 24;
     }
-    if let Some((lit, depth)) = &c.preview {
-        let img = if c.show_depth { depth } else { lit };
-        let pw = b.w.min(560);
-        let ph = (pw as i64 * img.h as i64 / img.w.max(1) as i64) as i32;
-        let small = scale_to(img, pw, ph);
-        ui.cv.blit(&small, b.x, y);
-        y += ph + 10;
+    if c.held.is_some() {
+        // сам объект и глубина — в превью над панелью (кнопка «объект», wallfx.rs); пересчёт,
+        // ручное решение и край — редкое, под «ещё»
+        let (yy, open) = crate::wallfx::more(ui, st, b.x, y - 6, b.w);
+        if !open {
+            return yy;
+        }
+        y = yy;
         let _ = ui.button(
             R::new(lx, y, half, 26),
-            if c.show_depth {
-                "показать объект"
-            } else {
-                "показать глубину"
-            },
-            "eye",
-            Tone::Plain,
-            false,
-            true,
-            Act::SCycle("cut_view"),
-        );
-        let _ = ui.button(
-            R::new(rx, y, half, 26),
             "пересчитать",
             "redo",
             Tone::Plain,
@@ -1063,7 +1027,6 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
             !c.busy,
             Act::SCycle("cut_redo"),
         );
-        y += 32;
         if c.held.is_some() {
             let (label, icon) = if c.data.is_some() {
                 ("не использовать на этих обоях", "close")
@@ -1071,7 +1034,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
                 ("всё равно использовать", "check")
             };
             let _ = ui.button(
-                R::new(lx, y, half, 26),
+                R::new(rx, y, half, 26),
                 label,
                 icon,
                 Tone::Plain,
@@ -1101,7 +1064,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
             "мягкость края",
             s.cut_soft / 6.0,
             &format!("{} px", s.cut_soft),
-            6,
+            12,
             Act::SSlider("cut_soft", 0.0, 6.0, 6),
         );
         y += 40;
@@ -1109,18 +1072,6 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) -> i32 {
     y
 }
 
-/// уменьшить для превью (среднее по клеткам не нужно: картинка уже 1024 и сглажена)
-fn scale_to(img: &Img, w: i32, h: i32) -> Img {
-    let mut px = Vec::with_capacity((w * h) as usize);
-    for y in 0..h {
-        let sy = (y as i64 * img.h as i64 / h.max(1) as i64).min(img.h as i64 - 1) as i32;
-        for x in 0..w {
-            let sx = (x as i64 * img.w as i64 / w.max(1) as i64).min(img.w as i64 - 1) as i32;
-            px.push(img.px[(sy * img.w + sx) as usize]);
-        }
-    }
-    Img { w, h, px }
-}
 
 // ── процесс расчёта ─────────────────────────────────────────────────────────
 

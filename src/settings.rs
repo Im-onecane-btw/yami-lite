@@ -439,6 +439,7 @@ impl App {
             .mk_window(SKind::Settings, "hikari-settings", "настройки", SIZE)
             .is_some();
         self.dirty(&SKind::Bar);
+        self.fxprev_changed();
     }
 
     pub fn close_settings(&mut self) {

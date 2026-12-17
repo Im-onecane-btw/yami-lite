@@ -97,7 +97,12 @@ fn custom_color(st: &State) -> Option<C> {
 
 /// что идёт сейчас по режиму: вид и гроза ли (молнии); None — ничего
 pub fn kind(st: &State) -> Option<(Kind, bool)> {
-    match st.set.snow_mode.as_str() {
+    // превью в настройках показывает свою подвкладку, что бы ни шло на столе
+    let mode = match st.fx_force.get() {
+        Some(id) => id,
+        None => st.set.snow_mode.as_str(),
+    };
+    match mode {
         "snow" => Some((Kind::Snow, false)),
         "rain" => Some((Kind::Rain, false)),
         "storm" => Some((Kind::Rain, true)),
@@ -458,7 +463,16 @@ pub struct Snow {
     /// гроза: сколько идёт вспышка (None — нет) и через сколько следующая, с
     flash: Option<f32>,
     next_flash: f32,
+    /// площадь для числа снежинок не меньше этой (превью)
+    min_area: f32,
+    /// с каких пор стол под поверхностью закрыт окнами (по поверхностям)
+    hid: HashMap<u32, Instant>,
+    /// прозрачная точка вместо буферов (snow_free)
+    dots: HashMap<u32, Buffer>,
 }
+
+/// стол закрыт дольше — два полноэкранных буфера отдаются, на их месте прозрачная точка
+const HIDE_FREE: Duration = Duration::from_secs(3);
 
 /// яркость молнии по времени от начала: вспышка, провал, вторая и угасание
 fn flash_k(t: f32) -> f32 {
@@ -475,6 +489,7 @@ impl Snow {
     /// буферы поверхностей — прочь (их пересоздают), снег мониторов остаётся
     pub fn drop_bufs(&mut self) {
         self.bufs.clear();
+        self.dots.clear();
     }
 
     fn rnd(&mut self) -> f32 {
@@ -562,6 +577,8 @@ impl App {
             }
             self.st.snow.fields.clear();
             self.st.snow.bufs.clear();
+            self.st.snow.dots.clear();
+            self.st.snow.hid.clear();
             if let Some(t) = self.st.snow.timer.take() {
                 self.handle.remove(t);
             }
@@ -591,6 +608,8 @@ impl App {
                 self.destroy(id);
             }
             self.st.snow.bufs.retain(|k, _| Some(*k) != have);
+            self.st.snow.dots.retain(|k, _| Some(*k) != have);
+            self.st.snow.hid.retain(|k, _| Some(*k) != have);
             let layer = if over {
                 Layer::Bottom
             } else {
@@ -830,8 +849,13 @@ impl App {
                 resync = true;
             }
             if self.snow_covered(&out, w, h) {
+                let since = *sn.hid.entry(id).or_insert(now);
+                if now.duration_since(since) >= HIDE_FREE && sn.bufs.contains_key(&id) {
+                    self.snow_free(&mut sn, id);
+                }
                 continue;
             }
+            sn.hid.remove(&id);
             active = true;
             // без сугробов садиться не на что
             let obst = self.snow_obstacles(&out);
@@ -877,6 +901,33 @@ impl App {
         } else {
             Duration::from_millis(400)
         }
+    }
+
+    /// стол давно закрыт: буферы снега — прочь. Остаётся прозрачная точка 1×1, растянутая на весь
+    /// экран (viewport); откроют стол — snow_draw заведёт буферы заново. Без viewport точку не
+    /// растянуть — тогда буферы остаются
+    fn snow_free(&mut self, sn: &mut Snow, id: u32) {
+        let Some(s) = self.surfs.get_mut(&id) else {
+            return;
+        };
+        let Some(vp) = &s.viewport else { return };
+        let Ok(mut pool) = SlotPool::new(4, &self.shm) else {
+            return;
+        };
+        let Ok((b, bytes)) = pool.create_buffer(1, 1, 4, wl_shm::Format::Argb8888) else {
+            return;
+        };
+        bytes.fill(0);
+        let surf = s.layer.wl_surface().clone();
+        vp.set_destination(s.w.max(1), s.h.max(1));
+        let _ = b.attach_to(&surf);
+        surf.damage_buffer(0, 0, 1, 1);
+        s.layer.commit();
+        // старый пул уходит вместе с буферами; новый держит точку, пока она на экране
+        s.pool = Some(pool);
+        sn.bufs.remove(&id);
+        // буфер точки жив, пока жив пул: держать и его
+        sn.dots.insert(id, b);
     }
 
     /// отдать кадр поверхности: в свободный буфер, стерев в нём прошлое, с повреждением только
@@ -942,7 +993,47 @@ impl App {
         }
         let _ = sb.b.attach_to(&surf);
         s.layer.commit();
+        // точка, стоявшая вместо буферов, больше не на экране
+        sn.dots.remove(&id);
     }
+}
+
+/// превью в настройках (fxprev.rs): свой снегопад размером с кадр, тем же шагом и той же
+/// отрисовкой, что на столе. px — w×h, ARGB с умноженной альфой, стирается здесь же
+pub fn preview(sn: &mut Snow, st: &State, w: i32, h: i32, dt: f32, px: &mut [u32]) {
+    px.fill(0);
+    if kind(st).is_none() || w <= 0 || h <= 0 {
+        sn.fields.clear();
+        sn.flash = None;
+        return;
+    }
+    sn.min_area = 1920.0 * 1080.0 * 0.3;
+    step(sn, st, "preview", w, h, None, dt, &[], None);
+    if let Some(f) = sn.fields.get_mut("preview") {
+        f.sync_occ(st);
+    }
+    if kind(st).is_some_and(|k| k.1) {
+        match sn.flash {
+            Some(t) if t + dt > 0.7 => sn.flash = None,
+            Some(t) => sn.flash = Some(t + dt),
+            None => {
+                sn.next_flash -= dt;
+                if sn.next_flash <= 0.0 {
+                    sn.flash = Some(0.0);
+                    sn.next_flash = (6.0 + sn.rnd() * 14.0) / prefs(st).flash_rate.max(0.1);
+                }
+            }
+        }
+    } else {
+        sn.flash = None;
+    }
+    sn.t += dt;
+    let Some(f) = sn.fields.get("preview") else {
+        return;
+    };
+    let flash = sn.flash.map(flash_k).unwrap_or(0.0) * prefs(st).flash_bright;
+    let mut painted = vec![];
+    render(f, st, px, w, h, 1.0, flash, &mut painted);
 }
 
 /// шаг снега монитора: ветер, курсор, падение, сугроб и шапки
@@ -1021,7 +1112,9 @@ fn step(
         f.ledge = ledge;
     }
     // сколько снежинок: плотность на площадь экрана (500 на 1080p при полной)
-    let want = (p.density.clamp(0.0, 1.0) * 500.0 * kind.share() * (wf * hf) / (1920.0 * 1080.0))
+    // (превью в настройках считает площадь не меньше своей: в маленьком кадре иначе пусто)
+    let area = (wf * hf).max(sn.min_area);
+    let want = (p.density.clamp(0.0, 1.0) * 500.0 * kind.share() * area / (1920.0 * 1080.0))
         .round() as usize;
     let mut have = [0usize; 3];
     for fl in f.flakes.iter().filter(|f| !f.extra) {

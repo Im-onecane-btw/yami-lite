@@ -251,6 +251,12 @@ fn snowy(c: i32) -> bool {
 
 /// густота тумана сейчас 0–1
 pub fn fog_k(st: &State) -> f32 {
+    // превью в настройках: туман — на своей подвкладке (выключен — во всю силу), на прочих — нет
+    match st.fx_force.get() {
+        Some("fog") if st.set.fx_fog.mode == "off" => return 1.0,
+        Some("fog") | None => {}
+        Some(_) => return 0.0,
+    }
     match st.set.fx_fog.mode.as_str() {
         "always" => 1.0,
         "weather" => match code(st) {
@@ -264,7 +270,17 @@ pub fn fog_k(st: &State) -> f32 {
 }
 
 fn light_on(st: &State) -> bool {
-    st.set.fx_light.mode != "off" && st.set.fx_light.strength > 0.0
+    match st.fx_force.get() {
+        Some("light") => st.set.fx_light.strength > 0.0,
+        Some(_) => false,
+        None => st.set.fx_light.mode != "off" && st.set.fx_light.strength > 0.0,
+    }
+}
+
+/// свет «всегда — свои оттенки»; превью выключенного света показывает свои оттенки
+fn light_always(st: &State) -> bool {
+    let m = st.set.fx_light.mode.as_str();
+    m == "always" || (m == "off" && st.fx_force.get() == Some("light"))
 }
 
 /// есть ли что рисовать на поверхности атмосферы
@@ -276,7 +292,7 @@ pub fn on(st: &State) -> bool {
 }
 
 /// плывёт ли что-то (нужны кадры)
-fn animated(st: &State) -> bool {
+pub fn animated(st: &State) -> bool {
     fog_k(st) > 0.0 && st.set.fx_fog.wisps
 }
 
@@ -465,7 +481,7 @@ fn light_tints(st: &State, elev: f32) -> (Tint, Tint) {
     }
     let bg_own = own_tint(l.bg_dark, l.bg_blue, l.bg_warm);
     let obj_own = own_tint(l.obj_dark, l.obj_blue, l.obj_warm);
-    let (mut bg, mut ob) = if l.mode == "always" {
+    let (mut bg, mut ob) = if light_always(st) {
         (bg_own, obj_own)
     } else {
         // день и сумерки — по солнцу, ночь — свои оттенки
@@ -635,7 +651,7 @@ fn render(st: &State, o: &Out, h: i32, t: f32, px: &mut [u32]) {
     // туман ночью темнеет вместе со светом (в «всегда» — по затемнению фона)
     let dark = if !light_on(st) {
         night_w(elev) * 0.5
-    } else if l.mode == "always" {
+    } else if light_always(st) {
         l.bg_dark * l.strength
     } else {
         night_w(elev) * 0.75
@@ -697,6 +713,21 @@ fn render(st: &State, o: &Out, h: i32, t: f32, px: &mut [u32]) {
         }
     }
 }
+
+/// превью в настройках (fxprev.rs): туман и свет кадра w×h. Возвращает буфер в клетках Q×Q
+/// (ширина, высота, ARGB с умноженной альфой); None — рисовать нечего
+pub fn preview(st: &State, w: i32, h: i32, t: f32) -> Option<(i32, i32, Vec<u32>)> {
+    if !(fog_k(st) > 0.0 || light_on(st)) || w <= 0 || h <= 0 {
+        return None;
+    }
+    let o = sample(st, w, h);
+    let mut px = vec![0u32; (o.bw * o.bh) as usize];
+    render(st, &o, h, t, &mut px);
+    Some((o.bw, o.bh, px))
+}
+
+/// сторона клетки буфера атмосферы, px
+pub const CELL: i32 = Q;
 
 impl App {
     /// поверхности атмосферы: по одной на монитор, на слое обоев сразу над обоями — под часами
@@ -896,26 +927,10 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
     let name = |l: &[(&'static str, &'static str)], v: &str| {
         crate::i18n::tr(l.iter().find(|x| x.0 == v).map(|x| x.1).unwrap_or(l[0].1))
     };
-    let line = |ui: &mut Ui, y: i32, msg: &str, lit: bool| {
-        ui.text_in(
-            crate::font::PX,
-            R::new(b.x, y, b.w, 18),
-            msg,
-            if lit { t.text } else { t.text_faint },
-        )
-    };
     match id {
         "fog" => {
             let f = &s.fx_fog;
-            let mut y = crate::settings::title(ui, b.x, b.y, b.w, "туман");
-            let k = fog_k(st);
-            let msg = if k > 0.0 {
-                format!("{}: {}", crate::i18n::tr("сейчас"), pct(k))
-            } else {
-                crate::i18n::tr("сейчас тумана нет").to_string()
-            };
-            line(ui, y, &msg, k > 0.0);
-            y += 26;
+            let mut y = b.y;
             opt_btn(
                 ui,
                 R::new(lx, y, half, 26),
@@ -929,22 +944,29 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                 "густота",
                 (f.density - 0.1) / 0.9,
                 &pct(f.density),
-                18,
+                12,
                 Act::SSlider("fog.density", 0.1, 1.0, 18),
             );
+            y += 50;
+            y = crate::fxset::color_row(ui, st, R::new(b.x, y, b.w, b.h), id);
+            let (yy, open) = crate::wallfx::more(ui, st, b.x, y, b.w);
+            if !open {
+                return yy;
+            }
+            y = yy;
             ui.slider(
-                R::new(rx, y, half, 40),
+                R::new(lx, y, half, 40),
                 "скорость клочьев",
                 (f.speed - 0.2) / 2.8,
                 &format!("×{:.1}", f.speed),
-                28,
+                12,
                 Act::SSlider("fog.speed", 0.2, 3.0, 28),
             );
             y += 50;
             ui.toggle(
-                R::new(lx, y, half, 40),
+                R::new(rx, y, half, 40),
                 "клочья у земли",
-                "медленно плывут понизу",
+                "",
                 f.wisps,
                 Act::SBool("fog.wisps"),
             );
@@ -953,49 +975,22 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                 "высота клочьев",
                 (f.wisp_h - 0.1) / 0.5,
                 &pct(f.wisp_h),
-                10,
+                12,
                 Act::SSlider("fog.wispH", 0.1, 0.6, 10),
             );
             y += 50;
-            let sub = if st.cut.data.is_some() {
-                "туман за объектом, сам объект не тонет"
-            } else {
-                "нужны найденные объекты (на «общем»); без них — гуще к верху"
-            };
             ui.toggle(
-                R::new(b.x, y, b.w, 40),
+                R::new(rx, y, half, 40),
                 "объект остаётся чётким",
-                sub,
+                "",
                 f.keep_obj,
                 Act::SBool("fog.keepObj"),
             );
-            y += 50;
-            crate::fxset::color_row(ui, st, R::new(b.x, y, b.w, b.h), id)
+            y + 50
         }
         _ => {
             let l = &s.fx_light;
-            let mut y = crate::settings::title(ui, b.x, b.y, b.w, "свет");
-            let (elev, known) = sun_now(st);
-            let msg = if !known {
-                crate::i18n::tr(
-                    "места нет (город погоды или координаты ночного света) — время суток по часам",
-                )
-                .to_string()
-            } else if elev >= 0.0 {
-                crate::tf!(
-                    "солнце: {}° над горизонтом",
-                    "sun: {}° above the horizon",
-                    elev.round() as i32
-                )
-            } else {
-                crate::tf!(
-                    "солнце: {}° под горизонтом",
-                    "sun: {}° below the horizon",
-                    (-elev).round() as i32
-                )
-            };
-            line(ui, y, &msg, known);
-            y += 26;
+            let mut y = b.y;
             opt_btn(
                 ui,
                 R::new(lx, y, half, 26),
@@ -1010,7 +1005,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                 "сила оттенков",
                 l.strength,
                 &pct(l.strength),
-                20,
+                12,
                 Act::SSlider("light.strength", 0.0, 1.0, 20),
             );
             if !always {
@@ -1019,15 +1014,19 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                     "днём объект меняется меньше",
                     l.obj,
                     &pct(l.obj),
-                    20,
+                    12,
                     Act::SSlider("light.obj", 0.0, 1.0, 20),
                 );
             }
             y += 50;
+            let (yy, open) = crate::wallfx::more(ui, st, b.x, y, b.w);
+            if !open {
+                return yy;
+            }
             y = crate::settings::title(
                 ui,
                 b.x,
-                y + 6,
+                yy,
                 b.w,
                 if always {
                     "свои оттенки"
@@ -1077,7 +1076,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                     label,
                     bv,
                     &pct(bv),
-                    20,
+                    12,
                     Act::SSlider(bk, 0.0, 1.0, 20),
                 );
                 ui.slider(
@@ -1085,24 +1084,12 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, id: &'static str) -> i32 {
                     label,
                     ov,
                     &pct(ov),
-                    20,
+                    12,
                     Act::SSlider(okk, 0.0, 1.0, 20),
                 );
                 y += 50;
             }
-            let msg = if always {
-                "оттенки лежат всегда; без найденных объектов — по глубине картинки (низ ближе)"
-            } else {
-                "днём — солнце тёплый, дождь холодный и темнее, снег бледно-голубой; закат и сумерки — по солнцу; ночью — свои оттенки"
-            };
-            ui.wrap(
-                crate::font::PX,
-                R::new(b.x, y, b.w, 40),
-                crate::i18n::tr(msg),
-                t.text_faint,
-                2,
-            );
-            y + 36
+            y
         }
     }
 }
