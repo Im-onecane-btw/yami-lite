@@ -9,6 +9,13 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.5.6 — 2026-12-18
+
+### Бар · Bar
+- ru: При входе в обзор квадрат активного стола плавно сплющивается в полоску, при выходе — обратно | en: Entering the overview, the active workspace square smoothly flattens into a dash, and back on leaving
+- ru: Эквалайзер музыки в баре рисуется выбранным видом: столбики, линия, клетки, волна или точки | en: The music equalizer in the bar uses the chosen style: bars, line, blocks, wave or dots
+- ru: Окно настроек модуля — по размеру своих строк, без пустоты | en: A module's settings box fits its rows, with no empty space
+
 ## 1.5.5 — 2026-12-18
 
 ### Hyprland
