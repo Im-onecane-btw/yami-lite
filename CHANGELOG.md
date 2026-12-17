@@ -9,6 +9,14 @@
 ведёт». Адреса — таблица TARGETS в src/news.rs.
 -->
 
+## 1.5.4 — 2026-12-18
+
+### Батарея · Battery
+- ru: В меню батареи появился предел заряда — 60, 80, 90 или 100%: ноутбук, который почти всегда от сети, перестаёт заряжаться на пороге и меньше изнашивает батарею. Видно только на ноутбуках, которые это умеют | en: The battery menu has a charge limit — 60, 80, 90 or 100%: a laptop that is mostly on AC stops charging at the limit and wears the battery less. Shown only on laptops that support it
+
+### Рабочий стол · Desktop
+- ru: Файлы без своего значка в теме (html и подобные) показываются листом, а не пустой плашкой | en: Files with no icon in your theme (html and the like) show a page instead of an empty tile
+
 ## 1.5.3 — 2026-12-17
 
 ### Эффекты обоев · Wallpaper effects
