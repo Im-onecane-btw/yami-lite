@@ -94,6 +94,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
     (
         "система",
         &[
+            tab("modules", "модули", "grid", crate::update::modules_tab, "модули сборки, пересобрать, лаунчер, буфер обмена, скриншоты, эффекты обоев"),
             tab("system", "блокировка", "lock", tab_system, "заблокировать через, погасить экран, простой, блокировка, процессы"),
             tab("place", "место и погода", "snow", tab_place, "ночной свет, wlsunset, температура, координаты, закат, восход, погода, город, единицы"),
             tab("bt", "bluetooth", "bt", crate::bttab::tab, "bluetooth, блютуз, наушники, колонки, мышь, клавиатура, сопряжение, подключить, забыть, заряд"),
@@ -109,7 +110,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
 /// «новое» — не в группах: своя кнопка внизу списка (news.rs)
 pub const NEWS: Tab = tab("news", "новое", "spark", crate::news::tab, "новое, что нового, изменения, релиз, версия");
 
-pub const UPDATE: Tab = tab("update", "обновление", "down", crate::update::tab, "обновление, обновить, версия, github, пересобрать, модули сборки, компоновщик, откат");
+pub const UPDATE: Tab = tab("update", "обновление", "down", crate::update::tab, "обновление, обновить, версия, github, пересобрать, компоновщик, откат");
 
 /// все вкладки подряд
 pub fn tabs() -> impl Iterator<Item = &'static Tab> {

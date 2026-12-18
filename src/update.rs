@@ -142,6 +142,12 @@ impl Default for Upd {
 }
 
 impl Upd {
+    /// Выбор фич применяется только после сборки нового бинарника.
+    fn modules_changed(&self) -> bool {
+        let built = built_mods();
+        self.mods.len() != built.len() || built.iter().any(|m| !self.mods.contains(m))
+    }
+
     pub fn building(&self) -> bool {
         self.rx.is_some()
     }
@@ -810,8 +816,57 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         );
     }
     y += 36;
+    // Выбор модулей общий для обновления и пересборки.
+    ui.button(
+        R::new(b.x, y, half, 26),
+        "модули",
+        "grid",
+        Tone::Plain,
+        false,
+        true,
+        Act::STab("modules"),
+    );
+    module_status(ui, u, R::new(b.x + half + 12, y + 3, half, 20));
+    y += 36;
+    // потоки сборки: 1 · половина · все — значение числом потоков
+    ui.slider(
+        R::new(b.x, y, (b.w - 12) / 2, 40),
+        "потоки сборки",
+        (s.upd_threads.clamp(1, 3) - 1) as f32 / 2.0,
+        &threads(s.upd_threads).to_string(),
+        2,
+        // ввод квантуется вверх (ceil): 0..3 на 3 шага — каждой трети ползунка своё значение
+        Act::SSlider("upd_threads", 0.0, 3.0, 3),
+    );
+    y += 48;
+    let third = (b.w - 12) / 3;
+    build_button(ui, u, R::new(b.x, y, third, 30));
+    if can_rollback() {
+        ui.button(
+            R::new(b.x + third + 6, y, third, 30),
+            "вернуть прошлую версию",
+            "left",
+            Tone::Plain,
+            false,
+            !u.building(),
+            Act::Upd("rollback"),
+        );
+    }
+    y += 42;
+    // лог сборки
+    if u.started.is_some() {
+        y = log_pane(ui, st, b, y);
+    }
+    ui.zone(R::new(b.x, y, b.w, 1), Act::Block, Cur::Default);
+}
+
+// Выбор модулей и журнал принадлежат одному Upd, независимо от открытой вкладки.
+pub fn modules_tab(ui: &mut Ui, st: &State, b: R) {
+    let t = ui.t;
+    let u = &st.upd;
+    let mut y = crate::settings::title(ui, b.x, b.y, b.w, "модули");
     let all = in_all().all(|m| u.mods.contains(&m));
-    ui.text_in(PX, R::new(b.x, y, b.w / 2, 20), "модули", t.text_dim);
+    ui.text_in(PX, R::new(b.x, y, b.w / 2, 20), "модули для следующей сборки", t.text_dim);
     let small = 110;
     ui.button(
         R::new(b.right() - small, y - 3, small, 24),
@@ -847,21 +902,38 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         );
     }
     y += ((MODS.len() as i32 + cols - 1) / cols) * 32 + 6;
-    // потоки сборки: 1 · половина · все — значение числом потоков
-    ui.slider(
-        R::new(b.x, y, (b.w - 12) / 2, 40),
-        "потоки сборки",
-        (s.upd_threads.clamp(1, 3) - 1) as f32 / 2.0,
-        &threads(s.upd_threads).to_string(),
-        2,
-        // ввод квантуется вверх (ceil): 0..3 на 3 шага — каждой трети ползунка своё значение
-        Act::SSlider("upd_threads", 0.0, 3.0, 3),
-    );
-    y += 48;
+    module_status(ui, u, R::new(b.x, y, b.w, 20));
+    y += 22;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20),
+        "изменения применяются после сборки и перезапуска", t.text_dim);
+    y += 22;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20),
+        "«как сейчас» также сбрасывает компоновщик", t.text_faint);
+    y += 36;
     let third = (b.w - 12) / 3;
+    build_button(ui, u, R::new(b.x, y, third, 30));
+    y += 42;
+    if u.started.is_some() {
+        y = log_pane(ui, st, b, y);
+    }
+    ui.zone(R::new(b.x, y, b.w, 1), Act::Block, Cur::Default);
+}
+
+fn module_status(ui: &mut Ui, u: &Upd, r: R) {
+    let changed = u.modules_changed();
+    let t = ui.t;
+    ui.text_in(
+        PX,
+        r,
+        if changed { "требуется пересборка" } else { "как собрано" },
+        if changed { t.red } else { t.text_dim },
+    );
+}
+
+fn build_button(ui: &mut Ui, u: &Upd, r: R) {
     if u.building() {
         ui.button(
-            R::new(b.x, y, third, 30),
+            r,
             "остановить",
             "stop",
             Tone::Danger,
@@ -871,7 +943,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         );
     } else {
         ui.button(
-            R::new(b.x, y, third, 30),
+            r,
             "пересобрать текущую",
             "reboot",
             Tone::Plain,
@@ -880,23 +952,6 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
             Act::Upd("rebuild"),
         );
     }
-    if can_rollback() {
-        ui.button(
-            R::new(b.x + third + 6, y, third, 30),
-            "вернуть прошлую версию",
-            "left",
-            Tone::Plain,
-            false,
-            !u.building(),
-            Act::Upd("rollback"),
-        );
-    }
-    y += 42;
-    // лог сборки
-    if u.started.is_some() {
-        y = log_pane(ui, st, b, y);
-    }
-    ui.zone(R::new(b.x, y, b.w, 1), Act::Block, Cur::Default);
 }
 
 fn log_pane(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
@@ -969,4 +1024,33 @@ fn log_pane(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     }
     ui.cv.pop_clip();
     box_r.bottom() + 8
+}
+
+#[cfg(test)]
+mod module_tests {
+    use super::*;
+
+    #[test]
+    fn pending_modules_compare_to_compiled_features() {
+        let mut u = Upd::default();
+        assert!(!u.modules_changed());
+        u.mods.reverse();
+        assert!(!u.modules_changed());
+        let id = MODS[0].0;
+        if let Some(i) = u.mods.iter().position(|m| *m == id) {
+            u.mods.remove(i);
+        } else {
+            u.mods.push(id);
+        }
+        assert!(u.modules_changed());
+        u.mods = built_mods();
+        assert!(!u.modules_changed());
+    }
+
+    #[test]
+    fn modules_and_update_tabs_are_registered() {
+        assert!(crate::settings::find("modules").is_some());
+        assert!(crate::settings::find("update").is_some());
+        assert!(crate::settings::tabs().any(|tab| tab.id == "modules"));
+    }
 }
