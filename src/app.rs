@@ -1472,6 +1472,11 @@ impl App {
 
     pub fn ensure_output_surfaces(&mut self) {
         let names = self.output_names();
+        if self.st.walls_on_island()
+            && self.st.popup.as_ref().is_some_and(|p| !names.contains(&p.out))
+        {
+            self.close_popup_now();
+        }
         self.st
             .ws_anim
             .get_mut()

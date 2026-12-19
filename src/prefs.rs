@@ -9,6 +9,9 @@ use crate::theme::Theme;
 impl App {
     // ── настройки ───────────────────────────────────────────────────────────
     pub fn settings_changed(&mut self) {
+        if self.st.walls_on_island() && self.st.set.walls_layout != "mosaic" {
+            self.close_popup_now();
+        }
         self.fxprev_changed();
         let s = &self.st.set;
         crate::i18n::set(&s.lang);

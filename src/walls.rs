@@ -754,7 +754,10 @@ impl App {
 
     fn open_mosaic_in_island(&mut self, out: &str) -> bool {
         if self.st.set.walls_layout != "mosaic" || !crate::island::on(&self.st.set)
-            || self.st.locked || self.st.bar_hidden {
+            || self.st.locked || self.st.bar_hidden
+            || (self.st.game.fullscreen && !self.st.peek.on && self.focus_out() == out)
+            || !self.surfs.values().any(|s| s.kind == SKind::Bar && s.output == out && !s.closing)
+        {
             return false;
         }
         self.close_popup_now();
@@ -787,6 +790,7 @@ impl App {
             back,
             dir_mode,
             dir: shown,
+            search_focus: Layout::from(&self.st.set.walls_layout) == Layout::Search,
             ..Default::default()
         };
         // последняя открытая папка, если она ещё есть; иначе папка обоев
@@ -844,8 +848,10 @@ impl App {
             })
             .unwrap_or(0);
         let layout = Layout::from(&self.st.set.walls_layout);
-        let order = matching(&tiles, nd, layout, "");
-        let cur = if cur == 0 && layout != Layout::Grid {
+        let query = std::mem::take(&mut self.st.walls.query);
+        let search_focus = self.st.walls.search_focus;
+        let order = matching(&tiles, nd, layout, &query.text);
+        let cur = if !order.contains(&cur) || (cur == 0 && layout != Layout::Grid) {
             order.first().copied().unwrap_or(0)
         } else {
             cur
@@ -891,8 +897,8 @@ impl App {
             tiles,
             dirs: nd,
             order,
-            query: Field::default(),
-            search_focus: layout == Layout::Search,
+            query,
+            search_focus,
             dir_mode,
             cur,
             top,

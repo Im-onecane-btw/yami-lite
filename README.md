@@ -265,3 +265,17 @@ Settings → Wallpapers. Grid is the default; Mosaic shows two tight rows
 of unlabeled thumbnails, while Search cards show four named previews at a time
 and filter filenames in the current folder. Tab or Up/Down selects results; Enter opens a folder or applies the selected wallpaper, and Esc clears a nonempty query before closing. The query is temporary. File
 activation and the wallpaper store are unchanged.
+
+Mosaic opens as a view of the Dynamic Island when its bar is visible; otherwise
+it uses the regular picker. Search cards keep the backdrop separate from the
+picker. If Hyprland applies a global layer-slide animation, use a scoped Lua
+layer rule to keep Hikari's own transitions without changing other layers:
+
+```lua
+hl.layer_rule({
+  match = { namespace = "^hikari-(dim|walls|island)$" },
+  no_anim = true,
+})
+```
+
+Hikari doesn't change compositor rules itself.

@@ -360,6 +360,10 @@ impl App {
     }
 
     pub fn close_popup(&mut self) {
+        if self.st.walls_on_island() && !self.st.island_mosaic_committed {
+            self.close_popup_now();
+            return;
+        }
         // раскрытый островок сворачивается сам: края рассыпаются до свёрнутой полосы
         // (island::draw_panel), поверхность уходит потом (island_tick)
         if self.st.popup_is("island") && self.st.set.anim() {
