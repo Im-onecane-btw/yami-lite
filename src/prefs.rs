@@ -202,7 +202,10 @@ impl App {
     /// ползунок настроек: значение в настройки, всё зависящее — следом
     pub fn slider_set(&mut self, key: &str, v: f32) {
         crate::prefs::settings_set_f32(&mut self.st.set, key, v);
-        if key == "font_size" {
+        if matches!(key, "island_lyrics_width" | "island_lyrics_offset_ms") {
+            self.dirty(&SKind::Bar);
+            self.dirty_panels();
+        } else if key == "font_size" {
             // Меняются только метрики текста. Не перезапускать обработку обоев при перетаскивании.
             let size = self.st.set.font_size;
             self.res.fonts.set_ui_size(size);
@@ -233,6 +236,10 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         "font_size" => s.font_size = (v.round() as u16).clamp(12, 20),
         "cut_edge" => s.cut_edge = v.round().clamp(-6.0, 6.0),
         "cut_soft" => s.cut_soft = v.round().clamp(0.0, 6.0),
+        "island_lyrics_width" => s.island_lyrics_width = ((v/10.0).round() as i32 * 10).clamp(160,560),
+        "island_lyrics_offset_ms" => {
+            s.island_lyrics_offset_ms = (v.clamp(-2000.0, 2000.0) / 50.0).round() as i32 * 50;
+        }
         "tint" => s.tint = (v * 10.0).round() / 10.0,
         "glass" => s.glass = (v * 100.0).round() / 100.0,
         "lift" => s.lift = (v * 100.0).round() / 100.0,
@@ -277,6 +284,8 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "font_size" => s.font_size as f32,
         "cut_edge" => s.cut_edge,
         "cut_soft" => s.cut_soft,
+        "island_lyrics_width" => s.lyric_width() as f32,
+        "island_lyrics_offset_ms" => s.lyric_offset_ms() as f32,
         "tint" => s.tint,
         "glass" => s.glass,
         "lift" => s.lift,

@@ -19,6 +19,8 @@ pub struct MediaState {
     pub status: String,
     pub artist: String,
     pub title: String,
+    pub track_id: String,
+    pub position_known: bool,
     pub album: String,
     pub art: String,
     pub length: f64,
@@ -40,6 +42,8 @@ impl Default for MediaState {
             status: String::new(),
             artist: String::new(),
             title: String::new(),
+            track_id: String::new(),
+            position_known: false,
             album: String::new(),
             art: String::new(),
             length: 0.0,
@@ -166,7 +170,7 @@ pub fn spawn(tx: Sender<Msg>) {
             let bus = zbus::blocking::Connection::session().ok();
             let mut caps: HashMap<String, (bool, bool)> = HashMap::new();
             loop {
-                let fmt = "{{playerInstance}}\t{{playerName}}\t{{status}}\t{{artist}}\t{{title}}\t{{mpris:artUrl}}\t{{mpris:length}}\t{{position}}\t{{album}}\t{{loop}}\t{{shuffle}}";
+                let fmt = "{{playerInstance}}\t{{playerName}}\t{{status}}\t{{artist}}\t{{title}}\t{{mpris:artUrl}}\t{{mpris:length}}\t{{position}}\t{{album}}\t{{loop}}\t{{shuffle}}\t{{mpris:trackid}}";
                 // -a: строки всех плееров, не только «главного» по мнению playerctl; пустая — плееров не осталось
                 let Ok(mut c) = crate::proc::owned(Command::new("playerctl").args(["-a", "-F", "metadata", "--format", fmt]).stdout(Stdio::piped()).stderr(Stdio::null())).spawn() else {
                     std::thread::sleep(std::time::Duration::from_secs(30));
@@ -221,6 +225,10 @@ fn player_caps(bus: Option<&zbus::blocking::Connection>, inst: &str) -> (bool, b
 fn parse_line(l: &str, cap: (bool, bool)) -> MediaState {
     let f: Vec<&str> = l.split('\t').collect();
     let g = |i: usize| f.get(i).copied().unwrap_or("").to_string();
+    let position = f
+        .get(7)
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|n| n.is_finite() && *n >= 0.0);
     MediaState {
         inst: g(0),
         player: g(1),
@@ -230,7 +238,9 @@ fn parse_line(l: &str, cap: (bool, bool)) -> MediaState {
         album: g(8),
         art: g(5),
         length: g(6).parse::<f64>().unwrap_or(0.0) / 1e6,
-        pos: g(7).parse::<f64>().unwrap_or(0.0) / 1e6,
+        pos: position.unwrap_or(0.0) / 1e6,
+        position_known: position.is_some(),
+        track_id: g(11),
         at: Instant::now(),
         played: None,
         repeat: if cap.0 { g(9) } else { String::new() },
@@ -344,6 +354,20 @@ fn pick<'a>(ps: &'a [MediaState], picked: &str) -> Option<&'a MediaState> {
         .or_else(|| ps.iter().max_by_key(|p| p.at))
 }
 
+fn keep_missing_position(old: &MediaState, new: &mut MediaState) {
+    // A partial metadata update is not a seek. Retain the same clock only
+    // while continuity is unambiguous; never borrow it from another track
+    // or across a playback state transition.
+    if !new.position_known && old.position_known && new.playing() && old.playing()
+        && new.inst == old.inst && !new.track_id.is_empty() && new.track_id == old.track_id
+        && new.title == old.title && new.artist == old.artist
+    {
+        new.position_known = true;
+        new.pos = old.pos;
+        new.at = old.at;
+    }
+}
+
 impl App {
     /// строка плеера из playerctl: пустой inst — плееров не осталось
     pub fn media_got(&mut self, mut m: MediaState) {
@@ -352,6 +376,9 @@ impl App {
             ps.clear();
         } else {
             let old = ps.iter().position(|p| p.inst == m.inst);
+            if let Some(i) = old {
+                keep_missing_position(&ps[i], &mut m);
+            }
             // заиграл другой плеер — ручной выбор отпускаем: показан тот, кого только что включили
             if mark_played(old.map(|i| &ps[i]), &mut m, Instant::now())
                 && m.inst != self.st.media_pick
@@ -477,6 +504,33 @@ mod tests {
     }
     fn shown(ps: &[MediaState], picked: &str) -> String {
         pick(ps, picked).map(|p| p.inst.clone()).unwrap_or_default()
+    }
+
+    #[test]
+    fn absent_position_only_keeps_clock_for_the_same_playing_track() {
+        let mut old=pl("spotify","Playing");
+        old.track_id="/old".into();
+        old.title="first".into();
+        old.position_known=true;
+        old.pos=42.;
+        let mut partial=old.clone();
+        partial.pos=0.;
+        partial.position_known=false;
+        keep_missing_position(&old,&mut partial);
+        assert!(partial.position_known);
+        assert_eq!(partial.pos,42.);
+        assert_eq!(partial.at,old.at);
+        partial.pos=2.;
+        keep_missing_position(&old,&mut partial);
+        assert_eq!(partial.pos,2.,"explicit seek is authoritative");
+        partial.track_id="/new".into();
+        partial.position_known=false;
+        keep_missing_position(&old,&mut partial);
+        assert!(!partial.position_known);
+        partial.track_id=old.track_id.clone();
+        partial.status="Paused".into();
+        keep_missing_position(&old,&mut partial);
+        assert!(!partial.position_known);
     }
 
     #[test]
