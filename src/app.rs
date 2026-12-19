@@ -566,6 +566,7 @@ pub struct State {
     /// островок (island.rs): живое событие, ширина, раскрытие; его редактор во вкладке «бар»
     pub island: crate::island::Isl,
     pub isl_ed: crate::island::IslEd,
+    pub(crate) island_page: crate::island_pages::Page,
     /// бар поверх полноэкранного окна (peek.rs)
     pub peek: crate::peek::Peek,
     /// снегопад на столе (snow.rs)
@@ -654,6 +655,7 @@ pub struct App {
     /// курсор: (поверхность, x, y); для экрана блокировки sid = u32::MAX - n
     pub ptr: Option<(u32, f64, f64)>,
     pub press: Option<Press>,
+    pub(crate) island_page_axis: crate::island_pages::AxisGate,
     pub kb_surf: Option<u32>,
     pub mods: Modifiers,
     /// драг виджета: путь курсора за последние ~120 мс (время, dx, dy) и виден ли призрак
@@ -887,6 +889,7 @@ impl State {
             walls: Default::default(),
             island: Default::default(),
             isl_ed: Default::default(),
+            island_page: Default::default(),
             peek: Default::default(),
             snow: Default::default(),
             cut: Default::default(),
@@ -1022,6 +1025,7 @@ pub fn run() {
         next_id: 1,
         ptr: None,
         press: None,
+        island_page_axis: Default::default(),
         kb_surf: None,
         mods: Modifiers::default(),
         wdrag_vel: None,

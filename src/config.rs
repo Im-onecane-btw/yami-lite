@@ -398,6 +398,8 @@ pub struct Settings {
     /// бар островком посередине верхнего края (island.rs): узкий, раздвигается на события,
     /// по щелчку раскрывается вниз плитками
     pub bar_island: bool,
+    /// Intentional horizontal axis input on the collapsed island.
+    pub island_page_swipe: bool,
     /// островок висит от края с ушками; иначе — плавает плашкой с тенью
     pub island_hang: bool,
     /// у какого края островок: top, bottom, left, right
@@ -412,6 +414,17 @@ pub struct Settings {
     pub island_tiles: Vec<ITile>,
     /// на что островок раздвигается (island::EVENTS)
     pub island_events: Vec<String>,
+    /// Absolute directory with user-provided LRC files; empty skips local lookup.
+    pub island_lyrics_dir: String,
+    /// Opt in to title/artist requests to LRCLIB when no local LRC exists.
+    pub island_lyrics_online: bool,
+    /// Layout for the collapsed island: line, marquee or word.
+    pub island_lyrics_mode: String,
+    /// None keeps compatibility with old previews using the karaoke layout.
+    pub island_lyrics_highlight: Option<bool>,
+    pub island_lyrics_width: i32,
+    /// Positive values show lyrics earlier than the player's reported position.
+    pub island_lyrics_offset_ms: i32,
     /// бар поверх полноэкранного: подержать курсор 2 с у верхнего края (peek.rs)
     pub bar_peek: bool,
     /// автоскрытие бара (peek.rs): never — всегда виден и занимает место; smart — виден на пустом
@@ -842,6 +855,7 @@ impl Default for Settings {
             bar_center_align: "center".into(),
             bar_pos: "top".into(),
             bar_island: false,
+            island_page_swipe: false,
             island_hang: true,
             island_mods: v(&[
                 "workspaces",
@@ -859,6 +873,12 @@ impl Default for Settings {
                 .iter()
                 .map(|e| e.0.to_string())
                 .collect(),
+            island_lyrics_dir: String::new(),
+            island_lyrics_online: false,
+            island_lyrics_mode: "line".into(),
+            island_lyrics_highlight: None,
+            island_lyrics_width: 420,
+            island_lyrics_offset_ms: 0,
             bar_peek: false,
             bar_hide: "never".into(),
             cursor_theme: String::new(),
@@ -1484,6 +1504,18 @@ impl Settings {
 
     pub fn widget_mut(&mut self, id: u32) -> Option<&mut Widget> {
         self.widgets.iter_mut().find(|w| w.id == id)
+    }
+
+    pub fn lyric_highlight(&self) -> bool {
+        self.island_lyrics_highlight.unwrap_or(self.island_lyrics_mode == "karaoke")
+    }
+
+    pub fn lyric_offset_ms(&self) -> i32 {
+        self.island_lyrics_offset_ms.clamp(-2000, 2000)
+    }
+
+    pub fn lyric_width(&self) -> i32 {
+        self.island_lyrics_width.clamp(160, 560)
     }
 
     pub fn anim(&self) -> bool {
