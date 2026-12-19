@@ -736,7 +736,7 @@ const PLAYER_PAGE_MAX_W: i32 = 360;
 use crate::lyrics::{Frame as LyricFrame, Mode as LyricMode};
 
 fn lyric_frame(st: &State) -> Option<LyricFrame<'_>> {
-    if st.locked || st.popup_is("island") || st.island.live.is_some() {
+    if st.locked || (st.popup_is("island") && !st.walls_on_island()) || st.island.live.is_some() {
         return None;
     }
     st.island.lyrics.frame(
@@ -851,12 +851,19 @@ fn collapsed_w_for(ui: &mut Ui, st: &State, out: &str, lyric: Option<&LyricFrame
 
 /// бар-островок шириной поверхности w; возвращает, где ловить мышь
 pub fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> R {
+    let mosaic_here = st.walls_on_island() && st.popup.as_ref().is_some_and(|p| p.out == out);
+    if mosaic_here && st.island_mosaic_committed {
+        // The expanded view owns the entire island, including the collapsed
+        // content during the animation. Do not paint a second copy behind it.
+        return R::new(-1, -1, 1, 1);
+    }
     let e = edge(&st.set);
     let lyric = shown_lyric_frame(st);
     let mut target = collapsed_w_for(ui, st, out, lyric.as_ref()).min(w - 2 * EAR - crate::bar::SHADE);
     // раскрыт — свёрнутый не шире раскрытого: иначе его края торчат по бокам «следом»
     // (сворачивается — уже раздвигается обратно, вместе с ним, а не после)
-    if st.popup_is("island") && st.island.closing.is_none() {
+    let open = st.popup_is("island") && !st.walls_on_island() && st.island.closing.is_none();
+    if open {
         target = target.min(panel_wh(st).0);
     }
     let (pw, build) = width_build(st, target, ui);
@@ -881,7 +888,6 @@ pub fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) -> R {
         },
     };
     // сворачивается — полоса уже своя: раскрытый шире свёрнутого не бывает, края — только здесь
-    let open = st.popup_is("island") && st.island.closing.is_none();
     let (area, holes) = plate(ui, st, o, pw, H, build);
     let shown = build.map_or(pw, |b| {
         if b.grow {
@@ -1307,6 +1313,9 @@ fn eq(ui: &mut Ui, st: &State, r: R, n: i32) {
 
 /// ширина и высота плашки раскрытого (без ушек и тени)
 pub fn panel_wh(st: &State) -> (i32, i32) {
+    if let Some(w) = st.island_mosaic_width.filter(|_| st.walls_on_island()) {
+        return (w, 206);
+    }
     // (вдоль края, вглубь от него): полоса модулей у края, за ней сетка плиток
     let n = rows(&st.set.island_tiles);
     let (gw, gh) = (COLS * CELL + (COLS - 1) * GAP, n * CELL + (n - 1) * GAP);
@@ -1319,7 +1328,60 @@ pub fn panel_size(st: &State) -> (i32, i32) {
     (a + 2 * EAR + crate::bar::SHADE, d + crate::bar::SHADE)
 }
 
+fn draw_wallpaper_view(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
+    let e = edge(&st.set);
+    let (pw, ph) = panel_wh(st);
+    let cx = (w - crate::bar::SHADE) / 2;
+    let target_x = cx - pw / 2;
+    let ear = if st.set.island_hang { EAR } else { 0 };
+    let shade = if st.set.island_hang { 0 } else { crate::bar::SHADE };
+    let target_y = match e { Edge::Top => 0, Edge::Bottom => h - ph - shade };
+    let dur = if st.set.anim() { 340.0 * st.set.anim_speed.max(0.1) } else { 0.0 };
+    let progress = |time: Option<Instant>, d: f32| {
+        if d == 0.0 { 1.0 } else { time.map_or(1.0, |t| (t.elapsed().as_secs_f32() * 1000.0 / d).min(1.0)) }
+    };
+    let closing = st.island.closing.is_some();
+    let k = if closing { progress(st.island.closing, dur * 0.8) } else { progress(st.island.open_at, dur) };
+    let t = if closing { 1.0 - k } else { k };
+    let opened = t * t * (3.0 - 2.0 * t);
+    let lyric = shown_lyric_frame(st);
+    let cw = collapsed_w_for(ui, st, out, lyric.as_ref()).min(pw);
+    let aw = (cw + ((pw - cw) as f32 * opened).round() as i32) & !1;
+    let ah = (H + ((ph - H) as f32 * opened).round() as i32) & !1;
+    let x = cx - aw / 2;
+    let y = match e { Edge::Top => 0, Edge::Bottom => h - ah - shade };
+    let strip_y = if e == Edge::Top { y } else { y + ah - H };
+    ui.anim |= k < 1.0;
+    let (_, holes) = plate(ui, st, Orient { edge: e, x: x - ear, y }, aw, ah, None);
+    let opacity = ui.cv.opacity;
+    let start = ui.zones.len();
+    if opened < 0.6 {
+        ui.cv.opacity = opacity * (1.0 - opened / 0.6);
+        ui.cv.oy += strip_y;
+        content(ui, st, out, R::new(cx - cw / 2, 0, cw, H), lyric);
+        ui.cv.oy -= strip_y;
+        ui.zones.truncate(start);
+    }
+    if opened > 0.48 {
+        ui.cv.opacity = opacity * ((opened - 0.48) / 0.52).min(1.0);
+        ui.cv.push_clip(R::new(x + 2, y + 2, aw - 4, ah - 4));
+        ui.cv.ox += target_x;
+        ui.cv.oy += target_y;
+        crate::walls::island_mosaic(ui, st, pw, ph);
+        ui.cv.oy -= target_y;
+        ui.cv.ox -= target_x;
+        ui.cv.pop_clip();
+        if closing || k < 1.0 { ui.zones.truncate(start); }
+    }
+    ui.cv.opacity = opacity;
+    holes.punch(ui);
+}
+
 pub fn draw_panel(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
+    if st.walls_on_island() {
+        draw_wallpaper_view(ui, st, out, w, h);
+        return;
+    }
     let e = edge(&st.set);
     let (pw, ph) = panel_wh(st);
     let cx = (w - crate::bar::SHADE) / 2;

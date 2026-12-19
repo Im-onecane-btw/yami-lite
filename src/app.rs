@@ -375,6 +375,8 @@ pub struct State {
     pub settings_shown: bool,
     /// выбор обоев открыт из модуля бара: под баром у курсора, без затемнения (закрывается ловцом)
     pub walls_anchored: bool,
+    pub island_mosaic_width: Option<i32>,
+    pub island_mosaic_committed: bool,
     pub notifs: notif::Notifs,
     pub pending_leds: std::collections::VecDeque<&'static str>,
     pub osd: Option<(&'static str, Instant)>,
@@ -766,6 +768,8 @@ impl State {
             edit_reopen: false,
             settings_shown: false,
             walls_anchored: false,
+            island_mosaic_width: None,
+            island_mosaic_committed: false,
             notifs: notif::Notifs::default(),
             pending_leds: Default::default(),
             osd: None,
@@ -1382,7 +1386,8 @@ impl App {
     }
     /// содержимое панелей сменилось: модальное окно и окно настроек
     pub fn dirty_panels(&mut self) {
-        self.dirty_where(|k| matches!(k, SKind::Modal | SKind::Settings));
+        let island = self.st.walls_on_island();
+        self.dirty_where(|k| matches!(k, SKind::Modal | SKind::Settings) || (island && *k == SKind::Popup));
     }
     pub fn dirty_where(&mut self, f: impl Fn(&SKind) -> bool) {
         for s in self.surfs.values_mut() {

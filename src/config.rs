@@ -273,6 +273,8 @@ pub struct Settings {
     pub wall_last_dir: String,
     /// порядок картинок в выборе обоев: new — сначала новые, name — по имени
     pub walls_sort: String,
+    /// Wallpaper chooser presentation (grid / mosaic / search).
+    pub walls_layout: String,
     /// Wallhaven: ключ API (NSFW и больше запросов) и куда качать ("" — папка обоев)
     pub wallhaven_key: String,
     pub wallhaven_dir: String,
@@ -770,6 +772,7 @@ impl Default for Settings {
             wall_dir: String::new(),
             wall_last_dir: String::new(),
             walls_sort: "new".into(),
+            walls_layout: "grid".into(),
             wallhaven_key: String::new(),
             wallhaven_dir: String::new(),
             wall_fade: "dither".into(),

@@ -144,6 +144,8 @@ pub enum Act {
     WallsUp,
     WallsHere,
     WallsSort,
+    WallsLayout(&'static str),
+    WallsSearch,
     /// модуль бара во вкладке «бар»: тащить (сторона, индекс), новый, убрать
     SModDrag(usize, usize),
     SModNew(String),

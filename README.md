@@ -256,3 +256,12 @@ consistently late or early (+ shows them earlier). Scroll only moves overflowing
 respects disabled animations. The width slider limits the rendered text, and
 online lookup is a separate, opt-in toggle. Ordinary line-synced lyrics
 estimate word timing; Enhanced LRC inline `<mm:ss.xx>` tags use exact times.
+
+### Wallpaper picker layouts
+
+The same `hikari msg walls` command (including an existing shortcut) opens the
+saved layout. Choose **Grid**, **Mosaic**, or **Search cards** under
+Settings → Wallpapers. Grid is the default; Mosaic shows two tight rows
+of unlabeled thumbnails, while Search cards show four named previews at a time
+and filter filenames in the current folder. Tab or Up/Down selects results; Enter opens a folder or applies the selected wallpaper, and Esc clears a nonempty query before closing. The query is temporary. File
+activation and the wallpaper store are unchanged.
