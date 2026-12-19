@@ -222,12 +222,13 @@ With the island enabled, set `"islandLyricsDir": "/absolute/path/to/lyrics"` in
 For optional online lookup, set `"islandLyricsOnline": true` (off by default).
 If there is no local LRC for a playing track, Hikari sends its title and artist
 to [LRCLIB](https://lrclib.net/docs), without login or playback history. It uses
-the existing MPRIS metadata from desktop players (e.g. Spotify) and compatible
-browser tabs (e.g. SoundCloud). It requires a compatible version and a
-synchronized LRC in the catalog; there is no guarantee for remixes or rare
-uploads. Results are cached only in RAM (up to 12 records and 192 KiB of lyrics);
-nothing is downloaded to a disk cache. Offline mode and unmatched tracks fall
-back to the standard island.
+local MPRIS metadata to identify supported music players and services, including
+Spotify, SoundCloud and YouTube Music. Regular YouTube videos and unsupported
+browser sources do not trigger lookup. Browser playback can be classified only
+when it publishes an identifiable source. URLs and player IDs are not sent to
+LRCLIB. A synchronized result must exist in the catalog; remixes and rarities
+may not match. Up to 12 results and 192 KiB of lyrics are cached in RAM only.
+Offline mode and unmatched tracks fall back to the standard island.
 
 Hikari uses its existing MPRIS player and playback clock;
 players without usable track IDs or position are unsupported. Pausing, locking,

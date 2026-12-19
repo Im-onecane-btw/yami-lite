@@ -200,6 +200,7 @@ pub enum Msg {
     Audio(audio::AudioState),
     Viz(Vec<f32>),
     Media(media::MediaState),
+    LyricsReady,
     /// живые плееры MPRIS (имена без «org.mpris.MediaPlayer2.»)
     Players(Vec<String>),
     /// умная пауза (smartpause.rs): работает, занята другим, нет шины

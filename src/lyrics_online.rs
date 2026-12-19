@@ -202,8 +202,11 @@ impl Session {
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
-fn request(q: Query) -> Option<String> {
+fn request(q: Query, cancelled: &dyn Fn() -> bool) -> Option<String> {
     let mut guard = SESSION.lock().ok()?;
+    if cancelled() {
+        return None;
+    }
     let state = guard.get_or_insert_with(Session::default);
     let now = Instant::now();
     state.cache.retain(|(_, at, lrc)| {
@@ -220,6 +223,9 @@ fn request(q: Query) -> Option<String> {
             }
             std::thread::sleep(wait);
         }
+    }
+    if cancelled() {
+        return None;
     }
     state.next = Some(Instant::now() + GAP);
     let mut cmd = crate::proc::curl_get(
@@ -272,10 +278,17 @@ fn request(q: Query) -> Option<String> {
     result
 }
 
-pub(super) fn find(artist: &str, title: &str, length: f64, album: &str) -> Option<String> {
+pub(super) fn find(
+    artist: &str,
+    title: &str,
+    length: f64,
+    album: &str,
+    cancelled: impl Fn() -> bool,
+) -> Option<String> {
     candidates(artist, title, length, album)
         .into_iter()
-        .find_map(request)
+        .take_while(|_| !cancelled())
+        .find_map(|query| request(query, &cancelled))
 }
 
 #[cfg(test)]
@@ -296,7 +309,9 @@ mod tests {
     #[test]
     #[ignore = "Requires access to the official LRCLIB endpoint"]
     fn real_lrclib_returns_timed_lines_for_public_fixture() {
-        let result = find("Rick Astley", "Never Gonna Give You Up", 213.0, "");
+        let result = find("Rick Astley", "Never Gonna Give You Up", 213.0, "", || {
+            false
+        });
         assert!(result
             .as_deref()
             .is_some_and(|lrc| lrc.lines().any(|line| line.starts_with('['))));
