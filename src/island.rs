@@ -762,11 +762,12 @@ fn shown_lyric_frame(st: &State) -> Option<LyricFrame<'_>> {
 }
 
 pub(crate) fn lyric_step_ms(st: &State) -> Option<u64> {
-    shown_lyric_frame(st)?;
+    let frame = shown_lyric_frame(st)?;
     match lyric_mode(st) {
         LyricMode::Marquee if st.set.anim() && st.island.lyric_scroll.get() => Some(33),
         LyricMode::Word => Some(65),
         _ if st.set.lyric_highlight() => Some(65),
+        _ if frame.elapsed < frame.span => Some((frame.span - frame.elapsed).clamp(25, 250) as u64),
         _ => None,
     }
 }
@@ -2732,26 +2733,18 @@ impl App {
         true
     }
 
-    /// тик: событие отжило своё; курсор давно ушёл с раскрытого; зарядка
-    pub fn island_tick(&mut self) {
-        // режим выключили (в том числе правкой файла) — раскрытый не оставлять
-        if !on(&self.st.set) && (self.st.popup_is("island") || self.st.island.live.is_some()) {
-            self.close_island();
-        }
-        if let Some((l, at)) = &self.st.island.live {
-            if at.elapsed() > l.dur(&self.st.set) {
-                self.st.island.live = None;
-                self.viz_sync();
-                self.dirty(&crate::app::SKind::Bar);
-            }
-        }
+    pub(crate) fn island_lyrics_tick(&mut self) {
         let directory = if on(&self.st.set) && !self.st.locked {
             &self.st.set.island_lyrics_dir
         } else {
             ""
         };
         let online = on(&self.st.set) && !self.st.locked && self.st.set.island_lyrics_online;
-        if self.st.island.lyrics.refresh(directory, online, self.st.set.lyric_offset_ms(), &self.st.media) {
+        let tx = self.tx.clone();
+        if self.st.island.lyrics.refresh_with_wake(
+            directory, online, self.st.set.lyric_offset_ms(), &self.st.media,
+            move || { let _ = tx.send(crate::app::Msg::LyricsReady); },
+        ) {
             self.dirty(&crate::app::SKind::Bar);
         }
         let word = if lyric_mode(&self.st) == LyricMode::Word || self.st.set.lyric_highlight() {
@@ -2766,6 +2759,22 @@ impl App {
         if lyric_step_ms(&self.st) == Some(33) {
             self.dirty(&crate::app::SKind::Bar);
         }
+    }
+
+    /// тик: событие отжило своё; курсор давно ушёл с раскрытого; зарядка
+    pub fn island_tick(&mut self) {
+        // режим выключили (в том числе правкой файла) — раскрытый не оставлять
+        if !on(&self.st.set) && (self.st.popup_is("island") || self.st.island.live.is_some()) {
+            self.close_island();
+        }
+        if let Some((l, at)) = &self.st.island.live {
+            if at.elapsed() > l.dur(&self.st.set) {
+                self.st.island.live = None;
+                self.viz_sync();
+                self.dirty(&crate::app::SKind::Bar);
+            }
+        }
+        self.island_lyrics_tick();
         if closed(&self.st) {
             self.close_popup_now();
         }

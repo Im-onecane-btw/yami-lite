@@ -1,10 +1,13 @@
 //! User-supplied UTF-8 LRC first, opt-in synchronized LRCLIB results second.
-use crate::media::MediaState;
+use crate::media::{MediaState, MusicSource};
 use std::fs::OpenOptions;
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::thread::{Builder, JoinHandle};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
+use std::thread::Builder;
 
 const MAX_FILE: usize = 128 * 1024;
 const MAX_CUES: usize = 2048;
@@ -170,10 +173,11 @@ fn timestamp(tag: &str) -> Option<i64> {
     Some((min.parse::<i64>().ok()? * 60 + sec) * 1000 + ms)
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct Track {
     directory: String,
     online: bool,
+    source: MusicSource,
     player: String,
     id: String,
     artist: String,
@@ -184,6 +188,7 @@ impl Track {
     fn matches(&self, directory: &str, online: bool, m: &MediaState) -> bool {
         self.directory == directory
             && self.online == online
+            && self.source == m.music_source()
             && self.player == m.inst
             && self.id == m.track_id
             && self.artist == m.artist
@@ -219,9 +224,15 @@ impl Track {
 #[derive(Default)]
 pub struct Lyrics {
     track: Option<Track>,
-    pending: Option<JoinHandle<(Track, Option<Timeline>)>>,
+    pending: Option<Pending>,
     timeline: Timeline,
     cue: Option<usize>,
+}
+
+struct Pending {
+    key: Track,
+    result: Receiver<Option<Timeline>>,
+    cancelled: Arc<AtomicBool>,
 }
 
 // Both cue selection and word highlighting use the same adjusted media clock.
@@ -230,6 +241,7 @@ fn lyrics_ms(position_secs: f64, offset_ms: i32) -> i64 {
 }
 
 impl Lyrics {
+    #[cfg(test)]
     pub fn refresh(
         &mut self,
         directory: &str,
@@ -237,7 +249,20 @@ impl Lyrics {
         offset_ms: i32,
         m: &MediaState,
     ) -> bool {
-        let local = Path::new(directory).is_absolute();
+        self.refresh_with_wake(directory, online, offset_ms, m, || {})
+    }
+
+    pub(crate) fn refresh_with_wake(
+        &mut self,
+        directory: &str,
+        online: bool,
+        offset_ms: i32,
+        m: &MediaState,
+        wake: impl FnOnce() + Send + 'static,
+    ) -> bool {
+        let source = m.music_source();
+        let local = Path::new(directory).is_absolute() && source != MusicSource::YouTubeVideo;
+        let online = online && source.may_lookup();
         let eligible = (local || online)
             && !m.inst.is_empty()
             && !m.title.is_empty()
@@ -249,22 +274,27 @@ impl Lyrics {
             self.track = None;
             self.timeline.0.clear();
         }
-        if self.pending.as_ref().is_some_and(|job| job.is_finished()) {
-            if let Ok((key, timeline)) = self.pending.take().unwrap().join() {
-                if matching(&key) {
-                    self.track = Some(key);
-                    self.timeline = timeline.unwrap_or_default();
+        if let Some(job) = &self.pending {
+            if !matching(&job.key) {
+                job.cancelled.store(true, Ordering::Relaxed);
+            }
+            match job.result.try_recv() {
+                Ok(timeline) => {
+                    let job = self.pending.take().unwrap();
+                    if !job.cancelled.load(Ordering::Relaxed) && matching(&job.key) {
+                        self.track = Some(job.key);
+                        self.timeline = timeline.unwrap_or_default();
+                    }
                 }
+                Err(TryRecvError::Disconnected) => self.pending = None,
+                Err(TryRecvError::Empty) => {}
             }
         }
-        if eligible
-            && (!online || (m.playing() && m.position_known))
-            && self.track.is_none()
-            && self.pending.is_none()
-        {
+        if eligible && (!online || m.playing()) && self.track.is_none() && self.pending.is_none() {
             let key = Track {
                 directory: directory.into(),
                 online,
+                source,
                 player: m.inst.clone(),
                 id: m.track_id.clone(),
                 artist: m.artist.clone(),
@@ -272,25 +302,37 @@ impl Lyrics {
             };
             let duration = m.length;
             let album = m.album.clone();
+            let (tx, rx) = mpsc::channel();
+            let cancelled = Arc::new(AtomicBool::new(false));
+            let task = key.clone();
+            let task_cancelled = Arc::clone(&cancelled);
             self.pending = Builder::new()
                 .name("lyrics".into())
                 .spawn(move || {
-                    let timeline = local.then(|| key.load()).flatten().or_else(|| {
-                        key.online
+                    let timeline = local.then(|| task.load()).flatten().or_else(|| {
+                        task.online
                             .then(|| {
                                 crate::lyrics_online::find(
-                                    &key.artist,
-                                    &key.title,
+                                    &task.artist,
+                                    &task.title,
                                     duration,
                                     &album,
+                                    || task_cancelled.load(Ordering::Relaxed),
                                 )
                             })
                             .flatten()
                             .map(|text| Timeline::parse(&text))
                     });
-                    (key, timeline)
+                    if tx.send(timeline).is_ok() {
+                        wake();
+                    }
                 })
-                .ok();
+                .ok()
+                .map(|_| Pending {
+                    key,
+                    result: rx,
+                    cancelled,
+                });
         }
         let next = if eligible && m.playing() && m.position_known {
             self.timeline.at(lyrics_ms(m.now_pos(), offset_ms))
@@ -309,7 +351,10 @@ impl Lyrics {
         offset_ms: i32,
         m: &MediaState,
     ) -> Option<Frame<'_>> {
-        (m.playing()
+        let source = m.music_source();
+        let online = online && source.may_lookup();
+        (source != MusicSource::YouTubeVideo
+            && m.playing()
             && m.position_known
             && self
                 .track
@@ -341,6 +386,40 @@ impl Lyrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_result_wakes_without_a_position_and_video_never_uses_it() {
+        let mut m = MediaState {
+            inst: "fixture".into(),
+            artist: "Hikari Lab".into(),
+            title: "Paper Constellations".into(),
+            track_id: "/fixture".into(),
+            status: "Playing".into(),
+            pos: 1.5,
+            ..Default::default()
+        };
+        let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/island-lyrics");
+        let mut l = Lyrics::default();
+        let (signal, ready) = mpsc::channel();
+        l.refresh_with_wake(directory, true, 0, &m, move || signal.send(()).unwrap());
+        ready
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .unwrap();
+        assert!(!l.refresh(directory, true, 0, &m));
+        assert!(
+            l.frame(directory, true, 0, &m).is_none(),
+            "render waits for playback clock"
+        );
+        m.position_known = true;
+        assert!(l.frame(directory, true, 0, &m).is_some());
+        m.music_source = MusicSource::YouTubeVideo;
+        assert!(l.frame(directory, true, 0, &m).is_none());
+        l.refresh(directory, true, 0, &m);
+        assert!(
+            l.pending.is_none(),
+            "ordinary YouTube must not start any lookup"
+        );
+    }
 
     #[test]
     fn timing_offset_advances_delays_and_clamps() {
@@ -412,6 +491,7 @@ mod tests {
             track: Some(Track {
                 directory: "/fixture".into(),
                 online: false,
+                source: MusicSource::Unknown,
                 player: m.inst.clone(),
                 id: m.track_id.clone(),
                 artist: m.artist.clone(),
