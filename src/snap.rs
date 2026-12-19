@@ -28,6 +28,28 @@ pub enum Mode {
     Screen,
 }
 
+impl Mode {
+    fn requires_window_hit(self) -> bool {
+        crate::features::UMBRIEL && self == Self::Window
+    }
+
+    fn click_rect(self, window: Option<R>, full: R) -> Option<R> {
+        if self.requires_window_hit() {
+            return window.filter(|r| !r.empty());
+        }
+        match (self, window) {
+            (Self::Window, Some(rect)) => Some(rect),
+            // Геометрия Umbriel нужна режиму «окно», а обычную область не меняет.
+            (Self::Area, Some(rect)) if !crate::features::UMBRIEL => Some(rect),
+            _ => Some(full),
+        }
+    }
+}
+
+fn window_hint() -> &'static str {
+    crate::i18n::select("наведи курсор на видимое окно", "point at a visible window")
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tool {
     Select,
@@ -866,6 +888,7 @@ impl App {
             0 => {
                 let Some(d) = sn.drag else { return false };
                 match d {
+                    Drag::New(_, _) if sn.mode.requires_window_hit() => {}
                     Drag::New(x0, y0) => sn.sel = Some((out, norm(x0, y0, xi, yi))),
                     Drag::Move(dx, dy, r0) => {
                         let nx = (xi - dx).clamp(0, w - r0.w);
@@ -1000,17 +1023,18 @@ impl App {
                 };
                 let picked = matches!(d, Drag::New(..));
                 if let Drag::New(x0, y0) = d {
-                    // щелчок без протяжки: окно под курсором (в любом режиме), иначе — экран
-                    if (x0 - xi).abs() < 4 && (y0 - yi).abs() < 4 {
+                    // В режиме окна Umbriel нет подмены целым экраном или произвольной областью.
+                    if sn.mode.requires_window_hit() || (x0 - xi).abs() < 4 && (y0 - yi).abs() < 4 {
                         let win = sn
                             .wins
                             .iter()
                             .find(|(o, r, _)| *o == out && r.contains(x, y))
                             .map(|(_, r, _)| r.inter(&R::new(0, 0, w, h)));
-                        sn.sel = match (sn.mode, win) {
-                            (Mode::Window, Some(r)) | (Mode::Area, Some(r)) => Some((out, r)),
-                            _ => Some((out, R::new(0, 0, w, h))),
-                        };
+                        sn.sel = sn.mode.click_rect(win, R::new(0, 0, w, h))
+                            .map(|r| (out, r));
+                        if sn.mode.requires_window_hit() && sn.sel.is_none() {
+                            sn.hint = Some((window_hint().to_owned(), Instant::now()));
+                        }
                     }
                 }
                 if let Drag::Draw = d {
@@ -1113,13 +1137,13 @@ impl App {
 
     pub fn snap_key(&mut self, e: &KeyEvent) {
         let (ctrl, shift) = (self.mods.ctrl, self.mods.shift);
-        let ptr_w = self
+        let (ptr_w, ptr_h) = self
             .st
             .snap
             .as_ref()
             .and_then(|s| s.ptr.as_ref())
-            .map(|p| self.snap_out_size(&p.0).0)
-            .unwrap_or(1);
+            .map(|p| self.snap_out_size(&p.0))
+            .unwrap_or((1, 1));
         let Some(sn) = &mut self.st.snap else { return };
         // снимок уже сделан (вспышка) или ждёт диалога: второй пробел, enter или автоповтор
         // клавиши не делают второй снимок (#13)
@@ -1155,6 +1179,18 @@ impl App {
                         .get(&out)
                         .map(|i| R::new(0, 0, i.w, i.h))
                         .unwrap_or_default();
+                    if sn.mode.requires_window_hit() {
+                        let Some(r) = win.map(|r| r.inter(&R::new(0, 0, ptr_w, ptr_h)))
+                            .filter(|r| !r.empty())
+                        else {
+                            self.snap_hint(window_hint());
+                            self.dirty(&SKind::Snap);
+                            return;
+                        };
+                        sn.sel = Some((out, r));
+                        self.snap_done();
+                        return;
+                    }
                     sn.sel = Some((
                         out,
                         if sn.mode == Mode::Window {
@@ -1192,6 +1228,10 @@ impl App {
                     Mode::Screen => Mode::Area,
                 };
                 let m = sn.mode;
+                if m.requires_window_hit() {
+                    sn.sel = None;
+                    sn.drag = None;
+                }
                 self.snap_hint(match m {
                     Mode::Area => "область",
                     Mode::Window => "окно",
@@ -1252,6 +1292,10 @@ impl App {
                     // f — весь монитор под курсором
                     sn.mode = Mode::Screen;
                 } else if raw == 17 {
+                    if sn.mode != Mode::Window && Mode::Window.requires_window_hit() {
+                        sn.sel = None;
+                        sn.drag = None;
+                    }
                     sn.mode = Mode::Window;
                 }
             }
@@ -1267,13 +1311,20 @@ impl App {
         let img = sn.imgs.get(&out)?.clone();
         // снимок — в физических пикселях, выделение — в точках экрана; масштаб бывает дробным
         // (1.25, 1.5): целая часть отношения вырезала бы не тот кусок
-        let (ow, _) = self.snap_out_size(&out);
+        let (ow, oh) = self.snap_out_size(&out);
         let k = img.w as f32 / ow.max(1) as f32;
+        // На дробном масштабе логические ширина и высота округлены независимо.
+        let ky = if sn.mode.requires_window_hit() {
+            img.h as f32 / oh.max(1) as f32
+        } else {
+            k
+        };
         let px = |v: i32| (v as f32 * k).round() as i32;
-        let (x0, y0) = (px(r.x).clamp(0, img.w), px(r.y).clamp(0, img.h));
+        let py = |v: i32| (v as f32 * ky).round() as i32;
+        let (x0, y0) = (px(r.x).clamp(0, img.w), py(r.y).clamp(0, img.h));
         let (x1, y1) = (
             px(r.right()).clamp(0, img.w),
-            px(r.bottom()).clamp(0, img.h),
+            py(r.bottom()).clamp(0, img.h),
         );
         let (w, h) = (x1 - x0, y1 - y0);
         if w <= 0 || h <= 0 {
@@ -1656,5 +1707,23 @@ pub fn tab(ui: &mut crate::ui::Ui, st: &crate::app::State, b: R) {
             &miss.join(" · "),
             t.text_faint,
         );
+    }
+}
+
+
+#[cfg(all(test, feature = "umbriel"))]
+mod umbriel_window_tests {
+    use super::*;
+
+    #[test]
+    fn click_outside_window_never_selects_monitor_in_window_mode() {
+        let full = R::new(0, 0, 853, 480);
+        let win = R::new(35, 40, 390, 350);
+        assert_eq!(Mode::Window.click_rect(None, full), None);
+        assert_eq!(Mode::Window.click_rect(Some(win), full), Some(win));
+        assert_eq!(Mode::Window.click_rect(Some(R::default()), full), None);
+        assert_eq!(Mode::Area.click_rect(None, full), Some(full));
+        assert_eq!(Mode::Area.click_rect(Some(win), full), Some(full));
+        assert_eq!(Mode::Screen.click_rect(Some(win), full), Some(full));
     }
 }

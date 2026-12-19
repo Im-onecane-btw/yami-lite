@@ -20,6 +20,10 @@ impl App {
                 self.dirty_panels();
             }
             Msg::Wm(v) => {
+                #[cfg(feature = "umbriel")]
+                if !self.st.wm.accepts_focus_sample(&v) {
+                    return;
+                }
                 let layout_only = wm::layout_only(&v);
                 let overview = self.st.wm.overview;
                 let ws_before = self.st.wm.ws.iter().find(|w| w.focused).map(|w| w.id);

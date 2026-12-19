@@ -1071,7 +1071,7 @@ pub fn run() {
     // нити: niri, IPC, D-Bus (уведомления, трей), звук, музыка
     {
         let tx = tx.clone();
-        wm::spawn_stream(move |v| {
+        app.st.wm.watch(move |v| {
             let _ = tx.send(Msg::Wm(v));
         });
     }
@@ -1463,6 +1463,8 @@ impl App {
 
     pub fn ensure_output_surfaces(&mut self) {
         let names = self.output_names();
+        #[cfg(feature = "umbriel")]
+        self.st.wm.follow_output_focus(&names);
         self.st
             .ws_anim
             .get_mut()

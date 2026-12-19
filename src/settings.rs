@@ -25,6 +25,15 @@ const HEAD_H: i32 = 22;
 /// шаг колеса, пикселей
 const WHEEL: i32 = 48;
 
+/// Umbriel не уменьшает окно ниже заявленного минимума. Оставить место под рамку и
+/// зазоры, а на невысоком экране пользоваться штатной прокруткой вкладок и списка.
+fn umbriel_window_size((w, h): (i32, i32), (side, bars): (i32, i32)) -> (i32, i32) {
+    (
+        w.saturating_sub(side).saturating_sub(32).clamp(600, SIZE.0),
+        h.saturating_sub(bars).saturating_sub(48).clamp(240, SIZE.1),
+    )
+}
+
 pub struct Tab {
     pub id: &'static str,
     pub name: &'static str,
@@ -435,8 +444,26 @@ impl App {
         if self.st.sel_widget == 0 {
             self.st.sel_widget = self.st.set.widgets.first().map(|w| w.id).unwrap_or(0);
         }
+        let size = if crate::features::UMBRIEL {
+            let out = self.focus_out();
+            let mut reserved = (0, self.bar_bottom(&out) + self.bar_reserve_bottom(&out));
+            if self.st.set.dock_hide == "never" {
+                if let Some(dock) = self.find_on(&SKind::Dock, &out).and_then(|id| self.surfs.get(&id)) {
+                    let panel = crate::dock::panel(&self.st, dock.w, dock.h);
+                    let margin = self.st.set.dock_margin;
+                    if matches!(self.st.set.dock_side.as_str(), "left" | "right") {
+                        reserved.0 += panel.w + margin;
+                    } else {
+                        reserved.1 += panel.h + margin;
+                    }
+                }
+            }
+            umbriel_window_size(self.output_size(&out), reserved)
+        } else {
+            SIZE
+        };
         self.st.settings_shown = self
-            .mk_window(SKind::Settings, "hikari-settings", "настройки", SIZE)
+            .mk_window(SKind::Settings, "hikari-settings", "настройки", size)
             .is_some();
         self.dirty(&SKind::Bar);
         self.fxprev_changed();
@@ -721,5 +748,27 @@ impl App {
         if self.st.settings_shown {
             self.dirty_panels();
         }
+    }
+}
+
+#[cfg(test)]
+mod umbriel_window_tests {
+    use super::*;
+
+    #[test]
+    fn settings_fit_small_umbriel_outputs_and_keep_both_scroll_areas() {
+        // 1280×720 в масштабе 150% — 853×480 логических точек.
+        for (output, reserved, expected) in [
+            ((853, 480), (0, 32), (800, 400)),
+            ((800, 500), (0, 32), (768, 420)),
+            ((800, 500), (70, 32), (698, 420)),
+            ((853, 480), (0, 96), (800, 336)),
+        ] {
+            let (w, h) = umbriel_window_size(output, reserved);
+            assert_eq!((w, h), expected);
+            assert!(w < output.0 - reserved.0 && h < output.1 - reserved.1);
+            assert!(body_rect(w, h).h > WHEEL && list_rect(h).h > WHEEL);
+        }
+        assert_eq!(umbriel_window_size((1920, 1080), (0, 32)), SIZE);
     }
 }
