@@ -148,6 +148,8 @@ pub struct Surf {
     pub(crate) inhibitor: Option<crate::caffeine::Inhibitor>,
     /// док: у какого края стоит
     pub anchor_side: String,
+    /// Last bar height requested for the owning R5 Island layer.
+    pub island_request_h: Option<i32>,
     /// физических пикселей на логический (wp_fractional_scale): буфер рисуется в нём,
     /// логический холст увеличивается ближайшим соседом — на HiDPI пиксели чёткие
     pub scale: f64,
@@ -225,7 +227,7 @@ pub enum Msg {
     WhApplied(Result<std::path::PathBuf, String>),
     /// обложка: пикселизованная и гладкая (для плашки в обзоре)
     /// обложка: пиксельная, гладкая маленькая (обзор), гладкая крупная (виджет)
-    Art(String, Option<(crate::gfx::Img, crate::gfx::Img, crate::gfx::Img)>),
+    Art(crate::media::ArtRequest, Option<crate::media::Artwork>),
     /// свои темы (themetab.rs): список, что сделано, применена ли тема (перечитать настройки)
     Themes(Vec<crate::bundle::Card>, String, bool),
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
@@ -412,6 +414,11 @@ pub struct State {
     pub art_hd: HashMap<String, std::rc::Rc<crate::gfx::Img>>,
     /// гладкие крупные (ART_BIG) — для карточки музыки с выключенной пикселизацией
     pub art_big: HashMap<String, std::rc::Rc<crate::gfx::Img>>,
+    pub art_photo: HashMap<String, std::rc::Rc<crate::gfx::Img>>,
+    pub art_photo_lods: HashMap<String, Vec<std::rc::Rc<crate::gfx::Img>>>,
+    pub art_jobs: HashMap<String, crate::media::ArtSource>,
+    pub art_origins: HashMap<String, crate::media::ArtSource>,
+    pub art_retry: Option<(crate::media::ArtRequest, Instant)>,
     /// вкладка «цвет»: страница «темы», свои темы и последнее действие с ними (themetab.rs)
     /// раздел вкладки «цвет»: 0 — палитра, 1 — свои темы, 2 — программы (#17)
     pub color_page: u8,
@@ -520,6 +527,7 @@ pub struct State {
     pub weather_busy: bool,
     pub weather_try: Option<Instant>,
     pub weather_field: Field,
+    pub island_lyrics_dir_field: Field,
     /// своя команда лаунчера (настройки → бар)
     pub launcher_field: Field,
     /// плагины (plugins.rs) и поле их текстового параметра
@@ -791,6 +799,8 @@ impl State {
             art: HashMap::new(),
             art_hd: HashMap::new(),
             art_big: HashMap::new(),
+            art_photo: HashMap::new(), art_photo_lods: HashMap::new(), art_jobs: Default::default(),
+            art_origins: HashMap::new(), art_retry: None,
             color_page: 0,
             themes: vec![],
             theme_note: String::new(),
@@ -863,6 +873,7 @@ impl State {
             weather_busy: false,
             weather_try: None,
             weather_field: Field::default(),
+            island_lyrics_dir_field: Field::default(),
             launcher_field: Field::default(),
             plug: Default::default(),
             plug_field: Field::default(),
@@ -1350,6 +1361,7 @@ impl App {
                 fx: None,
                 blur_set: vec![],
                 anchor_side: String::new(),
+                island_request_h: None,
                 scale: 1.0,
                 frac,
                 drawn: 0,
@@ -1375,8 +1387,10 @@ impl App {
     pub fn dirty(&mut self, k: &SKind) {
         // сетка перерисовывается, когда сдвинулся или сменился выбранный виджет — ручки за ним
         let handles = *k == SKind::EditGrid;
+        let island = self.st.island.attached_out.as_deref();
         for s in self.surfs.values_mut() {
-            if &s.kind == k || (handles && s.kind == SKind::EditHandles) {
+            if &s.kind == k || (handles && s.kind == SKind::EditHandles)
+                || (*k == SKind::Popup && s.kind == SKind::Bar && island == Some(&s.output)) {
                 s.dirty = true;
             }
         }
@@ -1386,8 +1400,9 @@ impl App {
         self.dirty_where(|k| matches!(k, SKind::Modal | SKind::Settings));
     }
     pub fn dirty_where(&mut self, f: impl Fn(&SKind) -> bool) {
+        let island = self.st.island.attached_out.as_deref();
         for s in self.surfs.values_mut() {
-            if f(&s.kind) {
+            if f(&s.kind) || (s.kind == SKind::Bar && island == Some(&s.output) && f(&SKind::Popup)) {
                 s.dirty = true;
             }
         }

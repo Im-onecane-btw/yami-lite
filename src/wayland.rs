@@ -142,12 +142,18 @@ impl LayerShellHandler for App {
         _: u32,
     ) {
         let mut refresh_grid = false;
-        if let Some(s) = self.surfs.values_mut().find(|s| s.layer.is_layer(layer)) {
+        let mut attached_bottom = None;
+        if let Some((&id, s)) = self.surfs.iter_mut().find(|(_, s)| s.layer.is_layer(layer)) {
             let (w, h) = c.new_size;
             if w > 0 {
                 s.w = w as i32;
             }
             if h > 0 {
+                if s.kind == SKind::Bar && crate::island::on(&self.st.set)
+                    && (s.island_request_h.is_some() || s.h != h as i32)
+                    && crate::bar::low(&self.st.set) {
+                    attached_bottom = Some((id, s.output.clone(), h as i32));
+                }
                 s.h = h as i32;
             }
             s.configured = true;
@@ -162,6 +168,14 @@ impl LayerShellHandler for App {
                             .is_some_and(|w| w.id == self.st.sel_widget)))
             {
                 refresh_grid = true;
+            }
+        }
+        if let Some((id, out, h)) = attached_bottom {
+            let (ow, oh) = self.output_size(&out);
+            let (m, _, _) = crate::bar::geo(&self.st.set, ow);
+            if let Some(s) = self.surfs.get_mut(&id) {
+                s.margin.1 = oh - m - h;
+                s.applied.1 = s.margin.1;
             }
         }
         if refresh_grid {

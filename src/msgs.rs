@@ -86,12 +86,12 @@ impl App {
             Msg::Viz(v) => {
                 // ~30 раз в секунду: перерисовать только то, где эквалайзер (всплывашка с плеером,
                 // виджет музыки, бар с модулем media), а не все бары и виджеты на всех мониторах
+                let changed = crate::island::meaningful_island_spectrum(&self.st.viz,&v);
                 self.st.viz = v;
                 let isl = crate::island::shows_viz(&self.st);
-                let (s, pop) = (
-                    &self.st.set,
-                    crate::popups::shows_viz(&self.st) || (isl && self.st.popup_is("island")),
-                );
+                let pop = crate::popups::shows_viz(&self.st)
+                    || (isl && self.st.popup_is("island") && (!self.st.set.island_r5 || changed));
+                let s = &self.st.set;
                 // эквалайзерам плеера хватит ~30 fps: каждый второй кадр
                 let playing = self.st.media.playing() && self.st.viz_at.elapsed().as_millis() >= 30;
                 if playing {
@@ -125,18 +125,7 @@ impl App {
                 self.dirty(&SKind::Settings);
             }
             Msg::Themes(l, note, applied) => self.themes_listed(l, note, applied),
-            Msg::Art(url, img) => {
-                let (px, hd, big) =
-                    img.map_or((None, None, None), |(a, b, c)| (Some(a), Some(b), Some(c)));
-                if let Some(hd) = hd {
-                    self.st.art_hd.insert(url.clone(), std::rc::Rc::new(hd));
-                }
-                if let Some(big) = big {
-                    self.st.art_big.insert(url.clone(), std::rc::Rc::new(big));
-                }
-                self.st.art.insert(url, px.map(std::rc::Rc::new));
-                self.dirty_where(|k| matches!(k, SKind::Popup | SKind::Widget(_) | SKind::OvMedia));
-            }
+            Msg::Art(job, img) => self.media_art_ready(job,img),
             Msg::Notif(n) => self.on_notif(n),
             Msg::NotifClose(id) => {
                 self.st.notifs.remove(id, false);

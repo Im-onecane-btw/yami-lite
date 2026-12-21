@@ -1707,8 +1707,9 @@ impl App {
         }
         if moved {
             self.sync_bar_outputs();
-            // всё, что встаёт под баром, — на новое место
-            self.close_popup();
+            // Geometry changes cancel R5's attached morph before the next layout.
+            if self.st.island.attached_out.is_some() { self.close_popup_now(); }
+            else { self.close_popup(); }
             self.close_menu();
             self.sync_dock();
             self.sync_widgets();

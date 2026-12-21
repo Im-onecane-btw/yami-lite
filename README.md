@@ -209,7 +209,7 @@ MIT, шрифты — OFL (`fonts/`).
 
 ### Local lyrics in the dynamic island (opt-in)
 
-With the island enabled, set `"islandLyricsDir": "/absolute/path/to/lyrics"` in
+Under Bar → Island and lyrics, keep the two-lane island enabled. Set `"islandLyricsDir": "/absolute/path/to/lyrics"` in
 `~/.config/hikari/settings.json`. Add a UTF-8 LRC named exactly
 `Artist - Title.lrc` (or `Title.lrc` when the player has no artist). For example:
 
@@ -231,9 +231,9 @@ may not match. Up to 12 results and 192 KiB of lyrics are cached in RAM only.
 Offline mode and unmatched tracks fall back to the standard island.
 
 Hikari uses its existing MPRIS player and playback clock;
-players without usable track IDs or position are unsupported. Pausing, locking,
-opening the island, and normal temporary island events take precedence. No LRC
-or no active cue falls back to the usual island. Clear the setting to disable it.
+players without usable track IDs or position are unsupported. Pausing freezes
+the active lyric; locking hides it. If no cue is active, the island shows its
+normal content. Clear the lyric directory and turn off online lookup to disable lyrics.
 If you edit the LRC during playback, switch tracks to reload it.
 
 ### Collapsed island pages (optional)
@@ -244,16 +244,19 @@ the ordinary clickable area of the **collapsed** island. The default page is
 your existing modules/clock strip, followed by lyrics when a timed line is
 resolved, and a compact player when a track is playing or paused. Click still
 opens the island; module clicks, workspace and vertical scrolling, expanded
-tile interactions, and temporary events keep their usual behavior. The
-selection is in-memory only. Disable `islandPageSwipe` to restore the previous
+tile interactions, and temporary events retain their own lane. The page selection is in-memory only. Disable `islandPageSwipe` to restore the previous
 behavior (including automatic lyrics when configured).
 
 
-### Lyrics display
+### Island and lyrics settings
 
-Under Bar → Lyrics, choose a layout (Line, Scroll, Word by word), then toggle
-letter highlighting independently. Adjust the timing slider if the words are
+Under Bar → Island and lyrics, choose Line, Scroll, Word by word or Karaoke.
+Letter highlighting is optional in the first three layouts and always active in Karaoke. Adjust the timing slider if the words are
 consistently late or early (+ shows them earlier). Scroll only moves overflowing text and
 respects disabled animations. The width slider limits the rendered text, and
 online lookup is a separate, opt-in toggle. Ordinary line-synced lyrics
 estimate word timing; Enhanced LRC inline `<mm:ss.xx>` tags use exact times.
+
+The expanded island offers Classic, Pixel, Cover, Expressive, Minimal and
+Lyrics layouts. Turning off Two lanes and new tiles restores the original
+island without removing your saved tile layout.

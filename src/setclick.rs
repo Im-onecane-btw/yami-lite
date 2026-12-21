@@ -160,8 +160,10 @@ impl App {
                     "icon_tint" => s.icon_tint = !s.icon_tint,
                     "bar_float" => s.bar_float = !s.bar_float,
                     "bar_peek" => s.bar_peek = !s.bar_peek,
-                    "island_lyrics_highlight" => s.island_lyrics_highlight = Some(!s.lyric_highlight()),
+                    "island_lyrics_highlight" => s.island_lyrics_highlight = Some(!s.island_lyrics_highlight.unwrap_or(false)),
                     "island_lyrics_online" => s.island_lyrics_online = !s.island_lyrics_online,
+                    "island_r5" => s.island_r5 = !s.island_r5,
+                    "island_page_swipe" => s.island_page_swipe = !s.island_page_swipe,
                     "widget_contrast" => s.widget_contrast = !s.widget_contrast,
                     "widgets_shown" => s.widgets_shown = !s.widgets_shown,
                     "opaque" => s.opaque = !s.opaque,
@@ -313,6 +315,19 @@ impl App {
                     };
                     self.st.field_focus = None;
                     self.settings_changed();
+                }
+                "island_lyrics_dir_apply" => {
+                    let dir = self.st.island_lyrics_dir_field.text.trim().to_owned();
+                    if dir.len() > 4096 || dir.chars().any(char::is_control)
+                        || (!dir.is_empty() && !std::path::Path::new(&dir).is_absolute()) {
+                        self.toast_note(&crate::tf!("Папка текстов", "Lyrics directory"),
+                            &crate::tf!("Укажи абсолютный путь или оставь поле пустым", "Use an absolute path, or leave empty"));
+                    } else {
+                        self.st.set.island_lyrics_dir = dir;
+                        self.st.field_focus = None;
+                        self.settings_changed();
+                        self.island_lyrics_tick();
+                    }
                 }
                 "wh_dir_apply" => {
                     self.st.set.wallhaven_dir = self.st.wh_dir_field.text.trim().to_string();
@@ -503,6 +518,10 @@ impl App {
                 if *k == "launcher_cmd" && self.st.launcher_field.text.is_empty() {
                     let p = self.st.set.launcher_cmd.clone();
                     self.st.launcher_field.set(&p);
+                }
+                if *k == "island_lyrics_dir" {
+                    let loaded = self.st.set.island_lyrics_dir.clone();
+                    self.st.island_lyrics_dir_field.set(&loaded);
                 }
                 if *k == "weather_city" && self.st.weather_field.text.is_empty() {
                     let p = self.st.set.weather_city.clone();

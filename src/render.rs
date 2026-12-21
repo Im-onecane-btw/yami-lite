@@ -70,6 +70,9 @@ impl App {
         {
             self.resize_popup();
         }
+        if let Some(out) = self.st.island.attached_out.clone() {
+            self.island_bar_size(&out, true);
+        }
         self.expire_holds();
         let grid_waiting = self.surfs.iter().any(|(id, s)| {
             s.kind == SKind::EditGrid
@@ -217,6 +220,7 @@ impl App {
             .map(|p| p.sid == id && p.button == 0x110)
             .unwrap_or(false);
         let mut done_closing = false;
+        let mut attached_hit = None;
         let blur: Vec<R>;
         let text_layer;
         let widget = matches!(s.kind, SKind::Widget(_) | SKind::WallClock);
@@ -325,7 +329,14 @@ impl App {
                 SKind::WallClock => crate::wallclock::draw(&mut ui, st, w, h),
                 SKind::WallObj => crate::wallobj::draw(&mut ui, st, w, h),
                 SKind::Bar => {
-                    s.input = crate::bar::draw(&mut ui, st, &s.output, w, h).map(|r| vec![r])
+                    if !s.closing && st.set.island_r5 && crate::island::on(&st.set)
+                        && st.island.attached_out.as_deref() == Some(&s.output) {
+                        let r = crate::island::draw_attached(&mut ui, st, &s.output, w, h);
+                        s.input = Some(vec![r]);
+                        attached_hit = Some(r);
+                    } else {
+                        s.input = crate::bar::draw(&mut ui, st, &s.output, w, h).map(|r| vec![r]);
+                    }
                 }
                 SKind::Dim => {
                     // затемнение цветом фона темы, а не чёрным: стол остаётся виден
@@ -583,6 +594,9 @@ impl App {
         }
         let _ = buffer.attach_to(&surf);
         s.layer.commit();
+        if let Some(hit) = attached_hit {
+            self.island_catcher_input(&s.output, R::new(s.margin.0 + hit.x, s.margin.1 + hit.y, hit.w, hit.h));
+        }
         let grid_ready = s.kind == SKind::EditGrid && !self.st.stale_grids.contains(&id);
         if split {
             // Пока композитор держит один буфер, его memfd остаётся целиком.

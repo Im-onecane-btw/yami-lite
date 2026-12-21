@@ -68,6 +68,7 @@ impl App {
         self.sync_bar();
         self.cursor_sync();
         self.peek_sync();
+        self.refresh_media_art();
         self.dirty_all();
     }
 

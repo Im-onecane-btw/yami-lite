@@ -8,6 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::thread::Builder;
+use std::time::{Duration, Instant};
+
+use crate::lyrics_online::Lookup;
 
 const MAX_FILE: usize = 128 * 1024;
 const MAX_CUES: usize = 2048;
@@ -20,6 +23,7 @@ pub enum Mode {
     Line,
     Marquee,
     Word,
+    Karaoke,
 }
 
 impl Mode {
@@ -27,6 +31,7 @@ impl Mode {
         match id {
             "marquee" => Self::Marquee,
             "word" => Self::Word,
+            "karaoke" => Self::Karaoke,
             _ => Self::Line,
         }
     }
@@ -40,6 +45,26 @@ pub struct Frame<'a> {
 }
 
 impl<'a> Frame<'a> {
+    pub(crate) fn exact_words(&self) -> bool {
+        !self.marks.is_empty()
+    }
+
+    /// Next position at which the displayed active word can change.
+    pub(crate) fn next_word_ms(&self) -> i64 {
+        if self.exact_words() {
+            return self
+                .marks
+                .iter()
+                .find(|(t, _)| *t > self.elapsed)
+                .map_or(self.span.saturating_sub(self.elapsed), |(t, _)| {
+                    t.saturating_sub(self.elapsed)
+                });
+        }
+        let count = self.text.split_whitespace().count().max(1) as i64;
+        let part = self.elapsed.clamp(0, self.span) * count / self.span.max(1);
+        (((part + 1) * self.span + count - 1) / count).saturating_sub(self.elapsed)
+    }
+
     pub fn word(&self) -> Option<(&'a str, usize)> {
         if !self.marks.is_empty() {
             let i = self
@@ -182,6 +207,16 @@ struct Track {
     id: String,
     artist: String,
     title: String,
+    album: String,
+    length_decis: u32,
+}
+
+fn duration_key(length: f64) -> u32 {
+    if length.is_finite() && (1.0..=7200.0).contains(&length) {
+        (length * 10.0).round() as u32
+    } else {
+        0
+    }
 }
 
 impl Track {
@@ -193,6 +228,7 @@ impl Track {
             && self.id == m.track_id
             && self.artist == m.artist
             && self.title == m.title
+            && (!online || (self.album == m.album && self.length_decis == duration_key(m.length)))
     }
 
     fn load(&self) -> Option<Timeline> {
@@ -225,14 +261,21 @@ impl Track {
 pub struct Lyrics {
     track: Option<Track>,
     pending: Option<Pending>,
+    retry: Option<(Track, Instant)>,
     timeline: Timeline,
     cue: Option<usize>,
 }
 
+enum Load {
+    Ready(Option<Timeline>),
+    RetryAfter(Duration),
+}
+
 struct Pending {
     key: Track,
-    result: Receiver<Option<Timeline>>,
+    result: Receiver<Load>,
     cancelled: Arc<AtomicBool>,
+    retried: bool,
 }
 
 // Both cue selection and word highlighting use the same adjusted media clock.
@@ -274,23 +317,50 @@ impl Lyrics {
             self.track = None;
             self.timeline.0.clear();
         }
+        if self.retry.as_ref().is_some_and(|(key, _)| !matching(key)) {
+            self.retry = None;
+        }
         if let Some(job) = &self.pending {
             if !matching(&job.key) {
                 job.cancelled.store(true, Ordering::Relaxed);
             }
             match job.result.try_recv() {
-                Ok(timeline) => {
+                Ok(load) => {
                     let job = self.pending.take().unwrap();
                     if !job.cancelled.load(Ordering::Relaxed) && matching(&job.key) {
-                        self.track = Some(job.key);
-                        self.timeline = timeline.unwrap_or_default();
+                        match load {
+                            Load::RetryAfter(delay) if !job.retried => {
+                                if let Some(at) =
+                                    Instant::now().checked_add(delay.max(Duration::from_secs(1)))
+                                {
+                                    self.retry = Some((job.key, at));
+                                } else {
+                                    self.track = Some(job.key);
+                                }
+                            }
+                            Load::RetryAfter(_) => self.track = Some(job.key),
+                            Load::Ready(timeline) => {
+                                self.track = Some(job.key);
+                                self.timeline = timeline.unwrap_or_default();
+                            }
+                        }
                     }
                 }
                 Err(TryRecvError::Disconnected) => self.pending = None,
                 Err(TryRecvError::Empty) => {}
             }
         }
-        if eligible && (!online || m.playing()) && self.track.is_none() && self.pending.is_none() {
+        let retry_due = self
+            .retry
+            .as_ref()
+            .is_none_or(|(_, at)| Instant::now() >= *at);
+        if eligible
+            && (!online || m.playing())
+            && retry_due
+            && self.track.is_none()
+            && self.pending.is_none()
+        {
+            let retried = self.retry.take().is_some();
             let key = Track {
                 directory: directory.into(),
                 online,
@@ -299,6 +369,8 @@ impl Lyrics {
                 id: m.track_id.clone(),
                 artist: m.artist.clone(),
                 title: m.title.clone(),
+                album: m.album.clone(),
+                length_decis: duration_key(m.length),
             };
             let duration = m.length;
             let album = m.album.clone();
@@ -309,21 +381,22 @@ impl Lyrics {
             self.pending = Builder::new()
                 .name("lyrics".into())
                 .spawn(move || {
-                    let timeline = local.then(|| task.load()).flatten().or_else(|| {
-                        task.online
-                            .then(|| {
-                                crate::lyrics_online::find(
-                                    &task.artist,
-                                    &task.title,
-                                    duration,
-                                    &album,
-                                    || task_cancelled.load(Ordering::Relaxed),
-                                )
-                            })
-                            .flatten()
-                            .map(|text| Timeline::parse(&text))
-                    });
-                    if tx.send(timeline).is_ok() {
+                    let load = match local.then(|| task.load()).flatten() {
+                        Some(timeline) => Load::Ready(Some(timeline)),
+                        None if task.online => match crate::lyrics_online::find(
+                            &task.artist,
+                            &task.title,
+                            duration,
+                            &album,
+                            || task_cancelled.load(Ordering::Relaxed),
+                        ) {
+                            Lookup::Found(text) => Load::Ready(Some(Timeline::parse(&text))),
+                            Lookup::Missing => Load::Ready(None),
+                            Lookup::RetryAfter(delay) => Load::RetryAfter(delay),
+                        },
+                        None => Load::Ready(None),
+                    };
+                    if tx.send(load).is_ok() {
                         wake();
                     }
                 })
@@ -332,16 +405,36 @@ impl Lyrics {
                     key,
                     result: rx,
                     cancelled,
+                    retried,
                 });
         }
-        let next = if eligible && m.playing() && m.position_known {
-            self.timeline.at(lyrics_ms(m.now_pos(), offset_ms))
-        } else {
-            None
-        };
+        let next =
+            if eligible && matches!(m.status.as_str(), "Playing" | "Paused") && m.position_known {
+                self.timeline.at(lyrics_ms(m.now_pos(), offset_ms))
+            } else {
+                None
+            };
         dirty |= next != self.cue;
         self.cue = next;
         dirty
+    }
+
+    /// A selected Lyrics page must survive gaps and discovery, even if
+    /// this exact playback position has no line to draw yet.
+    pub(crate) fn page_available(&self, directory: &str, online: bool, m: &MediaState) -> bool {
+        let source = m.music_source();
+        let online = online && source.may_lookup();
+        if source == MusicSource::YouTubeVideo || !matches!(m.status.as_str(), "Playing" | "Paused")
+        {
+            return false;
+        }
+        let matching = |track: &Track| track.matches(directory, online, m);
+        (self.track.as_ref().is_some_and(matching) && !self.timeline.0.is_empty())
+            || self
+                .pending
+                .as_ref()
+                .is_some_and(|job| !job.cancelled.load(Ordering::Relaxed) && matching(&job.key))
+            || self.retry.as_ref().is_some_and(|(key, _)| matching(key))
     }
 
     pub fn frame(
@@ -354,7 +447,7 @@ impl Lyrics {
         let source = m.music_source();
         let online = online && source.may_lookup();
         (source != MusicSource::YouTubeVideo
-            && m.playing()
+            && matches!(m.status.as_str(), "Playing" | "Paused")
             && m.position_known
             && self
                 .track
@@ -476,6 +569,82 @@ mod tests {
         assert_eq!(f(9000).word().unwrap().0, "three");
     }
 
+    fn pending_network_case(retried: bool) -> (MediaState, Lyrics) {
+        let m = MediaState {
+            inst: "spotify".into(),
+            track_id: "/fixture".into(),
+            artist: "Artist".into(),
+            title: "Track".into(),
+            album: "Album".into(),
+            length: 169.0,
+            status: "Playing".into(),
+            position_known: true,
+            ..Default::default()
+        };
+        let m = MediaState {
+            music_source: MusicSource::Spotify,
+            ..m
+        };
+        let key = Track {
+            directory: "".into(),
+            online: true,
+            source: MusicSource::Spotify,
+            player: m.inst.clone(),
+            id: m.track_id.clone(),
+            artist: m.artist.clone(),
+            title: m.title.clone(),
+            album: m.album.clone(),
+            length_decis: duration_key(m.length),
+        };
+        let (tx, rx) = mpsc::channel();
+        assert!(tx.send(Load::RetryAfter(Duration::from_secs(60))).is_ok());
+        let l = Lyrics {
+            pending: Some(Pending {
+                key,
+                result: rx,
+                cancelled: Arc::new(AtomicBool::new(false)),
+                retried,
+            }),
+            ..Default::default()
+        };
+        (m, l)
+    }
+
+    #[test]
+    fn transient_lyrics_retry_waits_and_only_happens_once_per_key() {
+        let (m, mut l) = pending_network_case(false);
+        assert!(!l.refresh("", true, 0, &m));
+        assert!(l.track.is_none());
+        assert!(l.pending.is_none());
+        let (key, deadline) = l.retry.as_ref().unwrap();
+        assert!(key.matches("", true, &m));
+        assert!(deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(55));
+
+        let (m, mut l) = pending_network_case(true);
+        assert!(!l.refresh("", true, 0, &m));
+        assert!(l.retry.is_none());
+        assert!(l.pending.is_none());
+        assert!(l
+            .track
+            .as_ref()
+            .is_some_and(|key| key.matches("", true, &m)));
+    }
+
+    #[test]
+    fn online_match_rechecks_late_identity_metadata_without_touching_local_matching() {
+        let (mut m, l) = pending_network_case(false);
+        let mut key = l.pending.unwrap().key;
+        m.length = 169.011;
+        assert!(key.matches("", true, &m));
+        m.length = 200.0;
+        assert!(!key.matches("", true, &m));
+        m.length = 169.0;
+        m.album = "Another edition".into();
+        assert!(!key.matches("", true, &m));
+        key.online = false;
+        assert!(key.matches("", false, &m));
+    }
+
     #[test]
     fn seek_and_cue_boundary_do_not_wait_for_the_poll_tick() {
         let mut m = MediaState {
@@ -496,6 +665,8 @@ mod tests {
                 id: m.track_id.clone(),
                 artist: m.artist.clone(),
                 title: m.title.clone(),
+                album: m.album.clone(),
+                length_decis: duration_key(m.length),
             }),
             timeline: Timeline::parse("[00:01]first phrase\n[00:02]next words\n[00:03]"),
             cue: Some(0),

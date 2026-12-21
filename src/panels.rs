@@ -176,6 +176,14 @@ impl App {
         self.st.ctl_out = false;
         // островок ещё сворачивается — довернуть сразу: щелчок по нему раскроет заново
         if self.st.island.closing.is_some() {
+            if kind == "island" && self.st.island.attached_out.as_deref() == Some(out) {
+                self.st.island.closing = None;
+                self.st.island.morph_to(true, &self.st.set);
+                self.mk_catcher_on(out, self.bar_layer());
+                self.dirty(&SKind::Bar);
+                self.viz_sync();
+                return;
+            }
             self.close_popup_now();
         }
         if !crate::features::popup_on(kind) {
@@ -214,10 +222,24 @@ impl App {
         let (w, h) = popups::size(kind, &self.st);
         let (ow, _) = self.output_size(out);
         if kind == "island" {
-            // раскрытый островок — поверх свёрнутого, вниз от верхнего края
+            if self.st.set.island_r5 {
+                if self.find_on(&SKind::Bar, out).is_none() {
+                    self.st.popup = None;
+                    return;
+                }
+                self.st.island.attached_out = Some(out.into());
+                self.st.island.morph.set(None);
+                self.st.island.big = None;
+                self.st.island.leave = None;
+                self.island_bar_size(out, true);
+                self.mk_catcher_on(out, self.bar_layer());
+                self.dirty(&SKind::Bar);
+                return;
+            }
+            // Legacy mode retains the original popup implementation.
             self.mk_catcher_on(out, self.bar_layer());
             self.st.island.open_at = Some(std::time::Instant::now());
-            self.st.island.live = None;
+            if !self.st.set.island_r5 { self.st.island.live = None; }
             self.st.island.leave = None;
             self.st.island.big = None;
             // у своего края, посередине вдоль него
@@ -347,6 +369,10 @@ impl App {
     }
 
     pub fn resize_popup(&mut self) {
+        if let Some(out) = self.st.island.attached_out.clone() {
+            self.island_bar_size(&out, true);
+            return;
+        }
         let Some(p) = &self.st.popup else { return };
         let (w, h) = popups::size(p.kind, &self.st);
         // у всплывашек сверху запас на всплытие (12 px); раскрытый островок не всплывает
@@ -365,6 +391,9 @@ impl App {
         if self.st.popup_is("island") && self.st.set.anim() {
             if self.st.island.closing.is_none() {
                 self.st.island.closing = Some(std::time::Instant::now());
+                if self.st.island.attached_out.is_some() {
+                    self.st.island.morph_to(false, &self.st.set);
+                }
                 // меню трея из островка уходит вместе с ним
                 self.close_menu();
                 self.st.drop = None;
@@ -382,6 +411,12 @@ impl App {
     /// закрыть всплывашку сразу, без своего сворачивания островка
     pub fn close_popup_now(&mut self) {
         self.st.island.closing = None;
+        if let Some(out) = self.st.island.attached_out.take() {
+            self.st.island.morph.set(None);
+            self.st.island.leave = None;
+            self.st.seek = None;
+            self.island_bar_size(&out, false);
+        }
         if self.st.popup.take().is_some() {
             self.st.drop = None;
             self.dirty(&SKind::Bar);
@@ -391,6 +426,43 @@ impl App {
                 self.close_kind(&SKind::Catcher);
             }
             self.viz_sync();
+        }
+    }
+
+    /// Resize the same surface; keep its anchor, layer and exclusive zone untouched.
+    pub(crate) fn island_bar_size(&mut self, out: &str, open: bool) {
+        let (ow, oh) = self.output_size(out);
+        let (margin, side, base) = crate::bar::geo(&self.st.set, ow);
+        let h = if open {
+            crate::island::attached_height(&self.st, ow - 2 * side, oh - margin).max(base)
+        } else { base };
+        let Some(id) = self.find_on(&SKind::Bar, out) else { return };
+        let Some(s) = self.surfs.get_mut(&id) else { return };
+        if s.island_request_h == Some(h) || (!open && s.island_request_h.is_none()) {
+            return;
+        }
+        s.island_request_h = open.then_some(h);
+        s.layer.set_size(0, h as u32);
+        s.layer.set_keyboard_interactivity(if open {
+            KeyboardInteractivity::OnDemand
+        } else { KeyboardInteractivity::None });
+        s.layer.commit();
+        s.dirty = true;
+    }
+
+    /// Open input is only the visible Island; the transparent catcher uses its complement.
+    pub(crate) fn island_catcher_input(&mut self, out: &str, hit: R) {
+        let (w, h) = self.output_size(out);
+        let hit = hit.inter(&R::new(0, 0, w, h));
+        let rs = outside_rect(w, h, hit);
+        if let Some(id) = self.find_on(&SKind::Catcher, out) {
+            if let Some(s) = self.surfs.get_mut(&id) {
+                if s.input.as_ref() != Some(&rs) {
+                    s.input = Some(rs);
+                    s.apply_input(&self.compositor);
+                    s.layer.commit();
+                }
+            }
         }
     }
 
@@ -420,7 +492,14 @@ impl App {
             if let Some(b) = self
                 .find_on(&SKind::Bar, out)
                 .and_then(|id| self.surfs.get(&id))
-                .map(|s| R::new(s.margin.0, s.margin.1, s.w, s.h))
+                .map(|s| {
+                    if self.st.island.attached_out.as_deref() == Some(out) {
+                        if let Some(r) = s.input.as_ref().and_then(|rs| rs.first()) {
+                            return R::new(s.margin.0 + r.x, s.margin.1 + r.y, r.w, r.h);
+                        }
+                    }
+                    R::new(s.margin.0, s.margin.1, s.w, s.h)
+                })
             {
                 rs = vec![
                     R::new(0, 0, w, b.y),
@@ -476,6 +555,33 @@ impl App {
             if self.st.popup.is_none() {
                 self.close_kind(&SKind::Catcher);
             }
+        }
+    }
+}
+
+
+fn outside_rect(w: i32, h: i32, hole: R) -> Vec<R> {
+    if hole.empty() { return vec![R::new(0, 0, w, h)]; }
+    [
+        R::new(0, 0, w, hole.y),
+        R::new(0, hole.y, hole.x, hole.h),
+        R::new(hole.right(), hole.y, w - hole.right(), hole.h),
+        R::new(0, hole.bottom(), w, h - hole.bottom()),
+    ].into_iter().filter(|r| !r.empty()).collect()
+}
+
+#[cfg(test)]
+mod island_input_tests {
+    use super::*;
+    #[test]
+    fn catcher_does_not_steal_any_center_hit_or_leave_dead_space() {
+        for hole in [R::new(15, 2, 10, 6), R::new(0, 0, 8, 7), R::new(2, 8, 10, 12)] {
+            let rs = outside_rect(40, 20, hole);
+            for y in 0..20 { for x in 0..40 {
+                let x = f64::from(x);
+                let y = f64::from(y);
+                assert_eq!(rs.iter().filter(|r| r.contains(x,y)).count(), usize::from(!hole.contains(x,y)));
+            }}
         }
     }
 }

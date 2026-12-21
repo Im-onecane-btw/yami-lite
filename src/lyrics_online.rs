@@ -1,6 +1,8 @@
 //! Opt-in, bounded queries to LRCLIB. Never sends player identifiers or URLs.
 use serde::Deserialize;
 use std::collections::VecDeque;
+use std::io::{self, Read};
+use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -84,8 +86,34 @@ fn primary_credit(artist: &str) -> &str {
     artist.split([',', ';']).next().unwrap_or(artist).trim()
 }
 
+// Some uploads append a bare channel link to the title. Strip only a proven
+// promotion suffix, not rendition words such as Slowed, Reverb or Live.
+fn without_promo_url(name: &str) -> &str {
+    let name = name.trim();
+    let Some((head, token)) = name.rsplit_once(char::is_whitespace) else {
+        return name;
+    };
+    let low = token.to_ascii_lowercase();
+    if ["https://t.me/", "http://t.me/", "https://telegram.me/"]
+        .iter()
+        .any(|prefix| {
+            low.strip_prefix(prefix).is_some_and(|path| {
+                !path.is_empty() && !path.bytes().any(|c| matches!(c, 34 | 60 | 62 | 92))
+            })
+        })
+    {
+        head.trim_end()
+    } else {
+        name
+    }
+}
+
 fn candidates(artist: &str, name: &str, duration: f64, album: &str) -> Vec<Query> {
-    let Some(name) = clean(name).map(title).and_then(clean) else {
+    let Some(name) = clean(name)
+        .map(without_promo_url)
+        .map(title)
+        .and_then(clean)
+    else {
         return vec![];
     };
     let length = (duration.is_finite() && (1.0..=7200.0).contains(&duration)).then_some(duration);
@@ -202,10 +230,82 @@ impl Session {
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
-fn request(q: Query, cancelled: &dyn Fn() -> bool) -> Option<String> {
-    let mut guard = SESSION.lock().ok()?;
+#[derive(Debug)]
+pub(super) enum Lookup {
+    Found(String),
+    Missing,
+    RetryAfter(Duration),
+}
+
+const TRANSPORT_RETRY: Duration = Duration::from_secs(5);
+
+const CANCEL_GRANULARITY: Duration = Duration::from_millis(40);
+
+fn cancellable_delay(wait: Duration, cancelled: &dyn Fn() -> bool) -> bool {
+    let start = Instant::now();
+    while !cancelled() {
+        let left = wait.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            return true;
+        }
+        std::thread::sleep(left.min(CANCEL_GRANULARITY));
+    }
+    false
+}
+
+/// A superseded song must not hold the HTTP slot until curl's whole timeout.
+/// Wait only in this request worker, never on the UI or while the shell is idle.
+fn curl_response(cmd: &mut Command, cancelled: &dyn Fn() -> bool) -> io::Result<Option<Output>> {
     if cancelled() {
-        return None;
+        return Ok(None);
+    }
+    let mut child = crate::proc::owned(cmd.stdout(Stdio::piped()).stderr(Stdio::null())).spawn()?;
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(io::Error::other("missing lyrics response pipe"));
+    };
+    std::thread::scope(|scope| {
+        let reader = scope.spawn(move || {
+            let mut bytes = Vec::new();
+            stdout
+                .take((MAX_BODY + 8193) as u64)
+                .read_to_end(&mut bytes)?;
+            Ok::<_, io::Error>(bytes)
+        });
+        let status = loop {
+            if cancelled() {
+                let _ = child.kill();
+                let _ = child.wait();
+                break Ok(None);
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break Ok(Some(status)),
+                Ok(None) => std::thread::sleep(CANCEL_GRANULARITY),
+                Err(err) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break Err(err);
+                }
+            }
+        };
+        let stdout = reader
+            .join()
+            .map_err(|_| io::Error::other("lyrics response reader stopped"))??;
+        Ok(status?.map(|status| Output {
+            status,
+            stdout,
+            stderr: Vec::new(),
+        }))
+    })
+}
+
+fn request(q: Query, cancelled: &dyn Fn() -> bool) -> Lookup {
+    let Ok(mut guard) = SESSION.lock() else {
+        return Lookup::Missing;
+    };
+    if cancelled() {
+        return Lookup::Missing;
     }
     let state = guard.get_or_insert_with(Session::default);
     let now = Instant::now();
@@ -213,19 +313,21 @@ fn request(q: Query, cancelled: &dyn Fn() -> bool) -> Option<String> {
         now.duration_since(*at) < Duration::from_secs(if lrc.is_some() { 3600 } else { 120 })
     });
     if let Some(row) = state.cache.iter().find(|row| row.0 == q) {
-        return row.2.clone();
+        return row.2.clone().map_or(Lookup::Missing, Lookup::Found);
     }
     if let Some(next) = state.next {
         if let Some(wait) = next.checked_duration_since(now) {
             // Do not stall the worker for a provider-imposed cooldown.
             if wait > GAP {
-                return None;
+                return Lookup::RetryAfter(wait);
             }
-            std::thread::sleep(wait);
+            if !cancellable_delay(wait, cancelled) {
+                return Lookup::Missing;
+            }
         }
     }
     if cancelled() {
-        return None;
+        return Lookup::Missing;
     }
     state.next = Some(Instant::now() + GAP);
     let mut cmd = crate::proc::curl_get(
@@ -243,20 +345,29 @@ fn request(q: Query, cancelled: &dyn Fn() -> bool) -> Option<String> {
         env!("CARGO_PKG_VERSION"),
         " (https://github.com/wioletowa/Hikari)"
     );
-    let o = crate::proc::owned(cmd.args([
-        "-A",
-        ua,
-        "--write-out",
-        concat!("\nHIKARI_LRCLIB:", "%{http_code} %{header_json}"),
-    ]))
-    .output()
-    .ok()?;
+    let o = match curl_response(
+        cmd.args([
+            "-A",
+            ua,
+            "--write-out",
+            concat!("\nHIKARI_LRCLIB:", "%{http_code} %{header_json}"),
+        ]),
+        cancelled,
+    ) {
+        Ok(Some(o)) if !cancelled() => o,
+        Ok(_) => return Lookup::Missing,
+        Err(_) => return Lookup::RetryAfter(TRANSPORT_RETRY),
+    };
     if !o.status.success() || o.stdout.len() > MAX_BODY + 8192 {
-        return None;
+        return Lookup::RetryAfter(TRANSPORT_RETRY);
     }
-    let data = std::str::from_utf8(&o.stdout).ok()?;
-    let (body, trailer) = data.rsplit_once(TRAILER)?;
-    let (status, headers) = trailer.split_once(' ')?;
+    let Some((body, status, headers)) = std::str::from_utf8(&o.stdout).ok().and_then(|data| {
+        let (body, trailer) = data.rsplit_once(TRAILER)?;
+        let (status, headers) = trailer.split_once(' ')?;
+        Some((body, status, headers))
+    }) else {
+        return Lookup::RetryAfter(TRANSPORT_RETRY);
+    };
     match status {
         "429" | "503" => {
             let seconds = serde_json::from_str::<serde_json::Value>(headers)
@@ -264,18 +375,33 @@ fn request(q: Query, cancelled: &dyn Fn() -> bool) -> Option<String> {
                 .and_then(|h| h["retry-after"][0].as_str()?.trim().parse::<u64>().ok())
                 .unwrap_or(60);
             // Avoid overflowing Instant on a malformed or unrealistic response.
-            state.next = Instant::now()
-                .checked_add(Duration::from_secs(seconds.max(2)))
-                .or_else(|| Instant::now().checked_add(Duration::from_secs(86400)));
-            return None;
+            let now = Instant::now();
+            let backoff = Duration::from_secs(seconds.max(2));
+            state.next = now
+                .checked_add(backoff)
+                .or_else(|| now.checked_add(Duration::from_secs(86400)));
+            return Lookup::RetryAfter(
+                state
+                    .next
+                    .map_or(backoff, |next| next.saturating_duration_since(now)),
+            );
         }
         "200" => {}
-        _ => return None,
+        "404" => {
+            state.remember(q, None, Instant::now());
+            return Lookup::Missing;
+        }
+        code if code.starts_with('5') || code == "000" || code == "408" => {
+            return Lookup::RetryAfter(TRANSPORT_RETRY);
+        }
+        _ => return Lookup::Missing,
     }
-    let rows = serde_json::from_str::<Vec<Record>>(body).ok()?;
+    let Ok(rows) = serde_json::from_str::<Vec<Record>>(body) else {
+        return Lookup::RetryAfter(TRANSPORT_RETRY);
+    };
     let result = select(&q, rows);
     state.remember(q, result.clone(), Instant::now());
-    result
+    result.map_or(Lookup::Missing, Lookup::Found)
 }
 
 pub(super) fn find(
@@ -284,11 +410,17 @@ pub(super) fn find(
     length: f64,
     album: &str,
     cancelled: impl Fn() -> bool,
-) -> Option<String> {
-    candidates(artist, title, length, album)
-        .into_iter()
-        .take_while(|_| !cancelled())
-        .find_map(|query| request(query, &cancelled))
+) -> Lookup {
+    for query in candidates(artist, title, length, album) {
+        if cancelled() {
+            return Lookup::Missing;
+        }
+        match request(query, &cancelled) {
+            Lookup::Missing => {}
+            result => return result,
+        }
+    }
+    Lookup::Missing
 }
 
 #[cfg(test)]
@@ -312,9 +444,21 @@ mod tests {
         let result = find("Rick Astley", "Never Gonna Give You Up", 213.0, "", || {
             false
         });
-        assert!(result
-            .as_deref()
-            .is_some_and(|lrc| lrc.lines().any(|line| line.starts_with('['))));
+        assert!(
+            matches!(result, Lookup::Found(lrc) if lrc.lines().any(|line| line.starts_with('[')))
+        );
+    }
+
+    #[test]
+    fn cancelled_owned_request_is_reaped_without_waiting_for_its_timeout() {
+        let start = Instant::now();
+        let mut command = Command::new("/usr/bin/sleep");
+        command.arg("4");
+        let outcome = curl_response(&mut command, &|| {
+            start.elapsed() >= Duration::from_millis(100)
+        });
+        assert!(matches!(outcome, Ok(None)));
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
 
     #[test]
@@ -341,6 +485,26 @@ mod tests {
             "Track (Live)"
         );
         assert!(candidates("", "Artist - Track", 0.0, "").is_empty());
+    }
+
+    #[test]
+    fn browser_promotion_link_is_dropped_but_remix_identity_is_preserved() {
+        let q = candidates(
+            "Uploader",
+            "Артист - Песня (slowed+reverb) https://t.me/channel",
+            209.0,
+            "",
+        );
+        assert!(q
+            .iter()
+            .any(|q| q.artist == "Артист" && q.title == "Песня (slowed+reverb)"));
+        assert!(q
+            .iter()
+            .all(|q| !q.title.contains("t.me") && q.title.contains("slowed+reverb")));
+        assert_eq!(
+            without_promo_url("Track https://t.me.invalid/fake"),
+            "Track https://t.me.invalid/fake"
+        );
     }
 
     #[test]

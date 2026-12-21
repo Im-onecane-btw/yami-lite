@@ -595,6 +595,10 @@ impl App {
             ns.resume();
         }
         self.sync_notifs();
+        // No text is duplicated into the compact island or shown in quiet mode.
+        if self.st.set.island_r5 && !quiet && !self.st.locked {
+            self.island_live(crate::island::Live::Notice);
+        }
         self.dirty(&SKind::Bar);
         self.dirty(&SKind::Popup);
     }

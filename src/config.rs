@@ -400,6 +400,8 @@ pub struct Settings {
     pub bar_island: bool,
     /// Intentional horizontal axis input on the collapsed island.
     pub island_page_swipe: bool,
+    /// Restore the original compact/panel renderer without losing layouts.
+    pub island_r5: bool,
     /// островок висит от края с ушками; иначе — плавает плашкой с тенью
     pub island_hang: bool,
     /// у какого края островок: top, bottom, left, right
@@ -856,6 +858,7 @@ impl Default for Settings {
             bar_pos: "top".into(),
             bar_island: false,
             island_page_swipe: false,
+            island_r5: true,
             island_hang: true,
             island_mods: v(&[
                 "workspaces",

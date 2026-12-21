@@ -651,6 +651,8 @@ impl App {
                         self.settings_click(&Act::SCycle("game_apply"));
                     } else if f == "night_geo" {
                         self.settings_click(&Act::SCycle("geo_apply"));
+                    } else if f == "island_lyrics_dir" {
+                        self.settings_click(&Act::SCycle("island_lyrics_dir_apply"));
                     } else if f == "weather_city" {
                         self.settings_click(&Act::SCycle("weather_apply"));
                     } else if f == "wh_key" {
@@ -680,6 +682,7 @@ impl App {
                         "game_search" => &mut self.st.game.search,
                         "night_geo" => &mut self.st.geo_field,
                         "weather_city" => &mut self.st.weather_field,
+                        "island_lyrics_dir" => &mut self.st.island_lyrics_dir_field,
                         "launcher_cmd" => &mut self.st.launcher_field,
                         "plugin_param" => &mut self.st.plug_field,
                         f if f.starts_with("launcher.") => &mut self.st.lset.edit,

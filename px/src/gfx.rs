@@ -2,6 +2,7 @@
 // Буфер — ARGB8888 с предумноженной альфой (как ждёт wl_shm), цвет C — обычный 0xAARRGGBB.
 
 mod hidpi;
+mod photo;
 pub use hidpi::TextLayer;
 
 use crate::font::{Face, Fonts};
@@ -928,6 +929,42 @@ impl<'a> Canvas<'a> {
                 let p = if k >= 1.0 { p } else { scale_premul(p, k) };
                 self.blend_at(dst + dx, p);
             }
+        }
+    }
+
+    /// Opt-in high-quality photograph sampling. Pixel icons and UI never use this path.
+    pub fn image_photo(&mut self, image: &std::rc::Rc<Img>, source: R, r: R) {
+        let source = source.inter(&R::new(0, 0, image.w, image.h));
+        if !image.valid() || source.empty() || r.empty() || self.opacity <= 0.0 { return; }
+        let dst = R::new(r.x + self.ox, r.y + self.oy, r.w, r.h);
+        let bounds = dst.inter(&self.clip);
+        if bounds.empty() { return; }
+        let retained = self.text_layer.photos.iter().map(|p| p.before.len()).sum::<usize>();
+        let remember = self.text_layer.enabled && self.opacity == 1.0
+            && retained + bounds.w as usize * bounds.h as usize <= 192_000
+            && self.text_layer.photos.len() < 2;
+        let stride = self.w;
+        let read = |buf: &[u32]| -> Vec<u32> {
+            (bounds.y..bounds.bottom()).flat_map(|y| {
+                let i = (y * stride + bounds.x) as usize;
+                buf[i..i+bounds.w as usize].iter().copied()
+            }).collect()
+        };
+        let before = if remember { read(self.buf) } else { vec![] };
+        let sampler = photo::Sampler::new(image, source, dst);
+        let xs: Vec<_> = (bounds.x..bounds.right()).map(|x| sampler.x(f64::from(x)+0.5)).collect();
+        for y in bounds.y..bounds.bottom() {
+            let sy = sampler.y(f64::from(y)+0.5);
+            let at = (y * self.w + bounds.x) as usize;
+            for (i, x) in xs.iter().enumerate() {
+                let px = sampler.pixel(*x, sy);
+                self.blend_at(at + i, if self.opacity == 1.0 { px } else { scale_premul(px, self.opacity) });
+            }
+        }
+        if remember {
+            self.text_layer.photos.push(photo::Replay {
+                source, dst, bounds, image: image.clone(), before, after: read(self.buf),
+            });
         }
     }
 

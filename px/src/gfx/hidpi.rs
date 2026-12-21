@@ -15,6 +15,7 @@ struct Letter {
 pub struct TextLayer {
     pub enabled: bool,
     letters: Vec<Letter>,
+    pub(super) photos: Vec<super::photo::Replay>,
     // До и после буквы. Сохраняем только её область, без копии экрана.
     pixels: Vec<(u32, u32)>,
 }
@@ -93,6 +94,9 @@ impl TextLayer {
             }
         }
         upscale(src, w, h, dst, pw, ph);
+        for photo in &self.photos {
+            photo.render(src, (w,h), dst, (pw,ph));
+        }
         let sx = pw as f32 / w as f32;
         let sy = ph as f32 / h as f32;
         let scale = (sx * 120.0).round() as u16;

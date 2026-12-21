@@ -9,7 +9,7 @@ use calloop::channel::Sender;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug)]
 pub struct MediaState {
@@ -137,6 +137,12 @@ fn music_source(inst: &str, url: &str) -> MusicSource {
             | "www.youtube-nocookie.com" => YouTubeVideo,
             "open.spotify.com" if path.starts_with("/track/") && path.len() > 7 => Spotify,
             "soundcloud.com" | "www.soundcloud.com" | "m.soundcloud.com" => {
+                // Firefox/Zen's MPRIS reports the document URL for playback
+                // on SoundCloud's own music feed, not the track permalink.
+                // This identifies the source only; strict metadata match remains.
+                if matches!(path.trim_end_matches('/'), "/discover" | "/stream") {
+                    return SoundCloud;
+                }
                 let mut parts = path.trim_matches('/').split('/');
                 match (parts.next(), parts.next(), parts.next()) {
                     (Some(author), Some(track), None)
@@ -348,78 +354,198 @@ fn parse_line(l: &str, cap: (bool, bool)) -> MediaState {
 
 /// сторона гладкой обложки для карточки музыки без пикселизации
 pub const ART_BIG: u32 = 256;
+const ISLAND_ART_MAX: u32 = 512;
+const ART_CACHE_CAP: usize = 8;
+const ART_JOB_CAP: usize = 2;
 
-/// обложка: файл или ссылка → 64×64 клетками по 2 px
-/// net: обложки по сети разрешены (агенты → «обложки из сети»)
-pub fn fetch_art(url: String, net: bool, tx: Sender<Msg>) {
-    std::thread::spawn(move || {
-        let data = if let Some(p) = url.strip_prefix("file://") {
-            // путь даёт плеер: только обычный файл и не больше потолка (не /dev/zero)
-            crate::icons::uri_path(&url)
-                .or_else(|| Some(p.into()))
-                .and_then(|p| hikari_px::paths::read_capped(&p, crate::icons::MAX_FILE))
+pub struct Artwork {
+    pub pixel: crate::gfx::Img,
+    pub header: crate::gfx::Img,
+    pub large: crate::gfx::Img,
+    pub photo: crate::gfx::Img,
+    pub photo_lods: Vec<crate::gfx::Img>,
+}
+
+fn artwork(i: image::DynamicImage) -> Artwork {
+    let rgba = i.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    // Keep the full source aspect for the native island; request a crop only
+    // once the destination is known. Never upscale a low-quality source here.
+    let mut photo_pixels = if w.max(h) <= ISLAND_ART_MAX {
+        rgba.clone()
+    } else {
+        image::imageops::resize(&rgba,
+            ((w as u64 * u64::from(ISLAND_ART_MAX) / u64::from(w.max(h))) as u32).max(1),
+            ((h as u64 * u64::from(ISLAND_ART_MAX) / u64::from(w.max(h))) as u32).max(1),
+            image::imageops::FilterType::Lanczos3)
+    };
+    let photo = crate::icons::from_rgba(&photo_pixels);
+    // Prefilter instead of sampling four widely separated source pixels per
+    // tiny thumbnail at redraw time. Extra area is bounded by one third of the
+    // 512px source; each level is reused until the artwork fingerprint changes.
+    let mut photo_lods = Vec::with_capacity(3);
+    while photo_pixels.width().min(photo_pixels.height()) >= 128 && photo_lods.len() < 3 {
+        photo_pixels = image::imageops::resize(&photo_pixels,
+            (photo_pixels.width()/2).max(1), (photo_pixels.height()/2).max(1),
+            image::imageops::FilterType::Lanczos3);
+        photo_lods.push(crate::icons::from_rgba(&photo_pixels));
+    }
+    let s = w.min(h);
+    let square = if w == h { rgba } else {
+        image::imageops::crop_imm(&rgba, (w - s) / 2, (h - s) / 2, s, s).to_image()
+    };
+    let px = image::imageops::resize(&square, 32, 32, image::imageops::FilterType::Triangle);
+    let pixel = image::imageops::resize(&px, 64, 64, image::imageops::FilterType::Nearest);
+    let overview = crate::ovmedia::ART;
+    let header = image::imageops::resize(&square, overview, overview, image::imageops::FilterType::Lanczos3);
+    let large = image::imageops::resize(&square, ART_BIG, ART_BIG, image::imageops::FilterType::Lanczos3);
+    Artwork {
+        pixel: crate::icons::from_rgba(&pixel), header: crate::icons::from_rgba(&header),
+        large: crate::icons::from_rgba(&large), photo, photo_lods,
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ArtStamp {
+    inode: u64,
+    device: u64,
+    size: u64,
+    modified: (i64,i64),
+    changed: (i64,i64),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ArtSource {
+    Local(std::path::PathBuf, Option<ArtStamp>),
+    Http,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ArtRequest {
+    url: String,
+    origin: ArtSource,
+    retry: bool,
+}
+
+impl ArtSource {
+    fn for_url(url: &str, net: bool) -> Option<Self> {
+        if let Some(rest) = url.strip_prefix("file://") {
+            // Native MPRIS art is a local path; do not reinterpret a remote
+            // authority as a readable local filename.
+            if !rest.starts_with('/') && !rest.starts_with("localhost/") { return None; }
+            let local = crate::icons::uri_path(url)?;
+            use std::os::unix::fs::MetadataExt;
+            let stamp = std::fs::metadata(&local).ok().filter(|m| m.is_file())
+                .map(|m| ArtStamp {
+                    inode:m.ino(), device:m.dev(), size:m.len(),
+                    modified:(m.mtime(),m.mtime_nsec()), changed:(m.ctime(),m.ctime_nsec()),
+                });
+            Some(Self::Local(local,stamp))
         } else if net && (url.starts_with("https://") || url.starts_with("http://")) {
-            // только http(s) и при переадресации, размер с потолком, без чужих конфигов curl (-q)
-            let max = crate::icons::MAX_FILE.to_string();
-            Command::new("curl")
-                .args([
-                    "-q",
-                    "-sfL",
-                    "--max-time",
-                    "8",
-                    "--max-redirs",
-                    "3",
-                    "--proto",
-                    "=http,https",
-                    "--proto-redir",
-                    "=https",
-                    "--max-filesize",
-                    &max,
-                    "--",
-                    &url,
-                ])
-                .output()
-                .ok()
-                .map(|o| o.stdout)
-                .filter(|d| !d.is_empty() && d.len() as u64 <= crate::icons::MAX_FILE)
-        } else {
-            None
+            Some(Self::Http)
+        } else { None }
+    }
+}
+
+fn clear_art(st: &mut crate::app::State, url: &str) {
+    st.art.remove(url);
+    st.art_hd.remove(url);
+    st.art_big.remove(url);
+    st.art_photo.remove(url);
+    st.art_photo_lods.remove(url);
+    st.art_origins.remove(url);
+}
+
+impl App {
+    /// All work is driven by a metadata/settings transition or a single
+    /// scheduled retry, never by a watcher polling the user's art directory.
+    pub(crate) fn refresh_media_art(&mut self) {
+        let url = self.st.media.art.clone();
+        if url.is_empty() {
+            self.st.art_retry = None;
+            return;
+        }
+        let Some(origin) = ArtSource::for_url(&url,self.st.set.media_art_net) else {
+            if self.st.art_origins.contains_key(&url) { clear_art(&mut self.st,&url); }
+            self.st.art_retry = None;
+            return;
         };
-        let img = data
-            .and_then(|d| crate::icons::decode(&d, crate::icons::MAX_DECODE))
-            .map(|i| {
-                // не квадрат (16:9 у видео) — середина по меньшей стороне, без растяжения
-                let mut rgba = i.to_rgba8();
-                let (w, h) = rgba.dimensions();
-                if w != h {
-                    let s = w.min(h);
-                    rgba = image::imageops::crop_imm(&rgba, (w - s) / 2, (h - s) / 2, s, s)
-                        .to_image();
+        let mut retry = false;
+        if let Some((job,at)) = self.st.art_retry.as_ref() {
+            if job.url == url && job.origin == origin {
+                if Instant::now() < *at { return; }
+                retry = true;
+            }
+        }
+        if self.st.art_origins.get(&url) == Some(&origin) { return; }
+        // Cancel the display of an image from a former inode or policy while
+        // the next request is still waiting for an available decoder slot.
+        clear_art(&mut self.st,&url);
+        if self.st.art_jobs.contains_key(&url) || self.st.art_jobs.len() >= ART_JOB_CAP { return; }
+        self.st.art_retry = None;
+        if self.st.art_origins.len() >= ART_CACHE_CAP {
+            self.st.art.clear();
+            self.st.art_hd.clear();
+            self.st.art_big.clear();
+            self.st.art_photo.clear();
+            self.st.art_photo_lods.clear();
+            self.st.art_origins.clear();
+        }
+        self.st.art_jobs.insert(url.clone(),origin.clone());
+        fetch_art(ArtRequest { url,origin,retry }, self.tx.clone());
+    }
+
+    pub(crate) fn media_art_retry_tick(&mut self) {
+        if self.st.art_retry.as_ref().is_some_and(|(_,at)| *at <= Instant::now()) {
+            self.refresh_media_art();
+        }
+    }
+
+    pub(crate) fn media_art_ready(&mut self, job: ArtRequest, received: Option<Artwork>) {
+        self.st.art_jobs.remove(&job.url);
+        if job.url == self.st.media.art
+            && ArtSource::for_url(&job.url,self.st.set.media_art_net).as_ref() == Some(&job.origin) {
+            match received {
+                Some(a) => {
+                    let url = job.url;
+                    self.st.art_origins.insert(url.clone(),job.origin);
+                    self.st.art_hd.insert(url.clone(),std::rc::Rc::new(a.header));
+                    self.st.art_big.insert(url.clone(),std::rc::Rc::new(a.large));
+                    self.st.art_photo.insert(url.clone(),std::rc::Rc::new(a.photo));
+                    self.st.art_photo_lods.insert(url.clone(),a.photo_lods.into_iter().map(std::rc::Rc::new).collect());
+                    self.st.art.insert(url,Some(std::rc::Rc::new(a.pixel)));
+                    self.dirty_where(|k| matches!(k,crate::app::SKind::Popup|crate::app::SKind::Widget(_)|crate::app::SKind::OvMedia));
                 }
-                let small =
-                    image::imageops::resize(&rgba, 32, 32, image::imageops::FilterType::Triangle);
-                let big =
-                    image::imageops::resize(&small, 64, 64, image::imageops::FilterType::Nearest);
-                // гладкая — для плашки в обзоре (ovmedia.rs): там обложка не пикселизуется
-                let hd = image::imageops::resize(
-                    &rgba,
-                    crate::ovmedia::ART,
-                    crate::ovmedia::ART,
-                    image::imageops::FilterType::Lanczos3,
-                );
-                let large = image::imageops::resize(
-                    &rgba,
-                    ART_BIG,
-                    ART_BIG,
-                    image::imageops::FilterType::Lanczos3,
-                );
-                (
-                    crate::icons::from_rgba(&big),
-                    crate::icons::from_rgba(&hd),
-                    crate::icons::from_rgba(&large),
-                )
-            });
-        let _ = tx.send(Msg::Art(url, img));
+                None if !job.retry => {
+                    self.st.art_retry = Some((job,Instant::now()+Duration::from_secs(2)));
+                }
+                None => {
+                    // A failed input is suppressed only while it stays the same
+                    // selection. Track change/settings/file identity can recover.
+                    self.st.art_origins.insert(job.url,job.origin);
+                }
+            }
+        }
+        self.refresh_media_art();
+    }
+}
+
+/// Fetch a capped source once. A stale answer is rejected by the main loop.
+fn fetch_art(job: ArtRequest, tx: Sender<Msg>) {
+    std::thread::spawn(move || {
+        let data = match &job.origin {
+            ArtSource::Local(p,_) => hikari_px::paths::read_capped(p,crate::icons::MAX_FILE),
+            ArtSource::Http => {
+                let max = crate::icons::MAX_FILE.to_string();
+                Command::new("curl").args([
+                    "-q","-sfL","--max-time","8","--max-redirs","3","--proto","=http,https",
+                    "--proto-redir","=https","--max-filesize",&max,"--",&job.url
+                ]).output().ok().filter(|o| o.status.success())
+                    .map(|o| o.stdout).filter(|d| !d.is_empty() && d.len() as u64 <= crate::icons::MAX_FILE)
+            }
+        };
+        let img = data.and_then(|d| crate::icons::decode(&d,crate::icons::MAX_DECODE)).map(artwork);
+        let _ = tx.send(Msg::Art(job,img));
     });
 }
 
@@ -520,18 +646,13 @@ impl App {
             self.st.media_pick.clear();
         }
         let cur = pick(ps, &self.st.media_pick).cloned().unwrap_or_default();
-        if !cur.art.is_empty() && !self.st.art.contains_key(&cur.art) {
-            // обложки прошлых треков не копим: за долгий вечер с плеером их были бы тысячи
-            if self.st.art.len() >= 8 {
-                let keep = self.st.media.art.clone();
-                self.st.art.retain(|k, _| *k == keep);
-                self.st.art_hd.retain(|k, _| *k == keep);
-                self.st.art_big.retain(|k, _| *k == keep);
-            }
-            self.st.art.insert(cur.art.clone(), None);
-            fetch_art(cur.art.clone(), self.st.set.media_art_net, self.tx.clone());
-        }
         let old = std::mem::replace(&mut self.st.media, cur);
+        let new = &self.st.media;
+        if old.inst != new.inst || old.track_id != new.track_id || old.art != new.art {
+            self.st.art_retry = None;
+            if !self.st.art.contains_key(&new.art) { self.st.art_origins.remove(&new.art); }
+        }
+        self.refresh_media_art();
         self.island_track(&old.title);
         self.island_lyrics_tick();
         self.viz_sync();
@@ -619,6 +740,9 @@ mod tests {
                 "https://soundcloud.com/creator/song",
                 SoundCloud,
             ),
+            ("firefox.instance_1_42", "https://soundcloud.com/discover", SoundCloud),
+            ("firefox.instance_1_42", "https://www.soundcloud.com/stream/?tracking=ignored", SoundCloud),
+            ("firefox.instance_1_42", "https://soundcloud.com.invalid/discover", Unknown),
             (
                 "soundcloud",
                 "https://soundcloud.com/creator/sets/list",
@@ -783,5 +907,42 @@ mod tests {
         assert_eq!((m.repeat.as_str(), m.shuffle), ("None", Some(false)));
         assert_eq!((m.inst.as_str(), m.length), ("firefox.instance_1_61", 1.0));
         assert_eq!(parse_line("", (true, true)).inst, "");
+    }
+}
+
+#[cfg(test)]
+mod island_artwork_tests {
+    use super::*;
+
+    #[test]
+    fn cache_identity_changes_when_the_same_mpris_file_uri_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("album.png");
+        let uri = format!("file://{}",path.display());
+        let missing = ArtSource::for_url(&uri,false);
+        std::fs::write(&path,b"first").unwrap();
+        let first = ArtSource::for_url(&uri,false);
+        std::fs::write(&path,b"different cover").unwrap();
+        let second = ArtSource::for_url(&uri,false);
+        assert_ne!(missing,first);
+        assert_ne!(first,second);
+        assert_eq!(second,ArtSource::for_url(&uri,false));
+        assert!(ArtSource::for_url("file://other-host/tmp/image.png",false).is_none());
+        assert!(ArtSource::for_url("https://media.example/cover.png",false).is_none());
+        assert_eq!(ArtSource::for_url("https://media.example/cover.png",true),Some(ArtSource::Http));
+    }
+
+    #[test]
+    fn artwork_keeps_rectangular_island_photo_and_caps_source_size() {
+        let fixture = image::RgbaImage::from_fn(812,406,|x,y|
+            image::Rgba([if x < 200 { 255 } else { 0 },y as u8,x as u8,255]));
+        let a = artwork(image::DynamicImage::ImageRgba8(fixture));
+        assert_eq!((a.photo.w,a.photo.h),(512,256));
+        assert_eq!((a.pixel.w,a.pixel.h),(64,64));
+        assert_eq!((a.large.w,a.large.h),(256,256));
+        assert_eq!(a.photo_lods.iter().map(|l| (l.w,l.h)).collect::<Vec<_>>(),[(256,128),(128,64)]);
+        assert_ne!(a.photo.px[0],a.photo.px[400]);
+        let small = artwork(image::DynamicImage::ImageRgba8(image::RgbaImage::new(32,16)));
+        assert_eq!((small.photo.w,small.photo.h),(32,16));
     }
 }

@@ -13,6 +13,39 @@ use std::time::Instant;
 use wayland_client::protocol::{wl_pointer::AxisSource, wl_surface};
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::Shape;
 
+fn island_axis_source(source: Option<AxisSource>, discrete: bool) -> crate::island_pages::AxisDevice {
+    use crate::island_pages::AxisDevice;
+    match source {
+        Some(AxisSource::Finger) => AxisDevice::Finger,
+        // Wayland may report smooth tilt or virtual/finger gestures as Continuous.
+        // Keep the same strict horizontal dominance, threshold and latch.
+        Some(AxisSource::Continuous) => AxisDevice::Smooth,
+        Some(AxisSource::Wheel | AxisSource::WheelTilt) => AxisDevice::Wheel,
+        _ if discrete => AxisDevice::Wheel,
+        _ => AxisDevice::Smooth,
+    }
+}
+
+#[cfg(test)]
+mod island_axis_input_tests {
+    use super::*;
+    use crate::island_pages::{AxisDevice, AxisGate, Step};
+
+    #[test]
+    fn continuous_wayland_axis_uses_horizontal_gate_without_hijacking_vertical() {
+        let src = island_axis_source(Some(AxisSource::Continuous), false);
+        assert_eq!(src, AxisDevice::Smooth);
+        let t = Instant::now();
+        let mut gate = AxisGate::default();
+        assert_eq!(gate.handle(t, src, 1.0, 75.0, false), None);
+        assert_eq!(gate.handle(t, src, 75.0, 1.0, false), None, "diagonal gesture cannot become a page switch");
+        assert_eq!(gate.handle(t, src, 0.0, 0.0, true), None);
+        assert_eq!(gate.handle(t, src, 18.0, 0.0, false), None);
+        assert_eq!(gate.handle(t, src, 18.0, 0.0, false), Some(Step::Next));
+        assert_eq!(gate.handle(t, src, 75.0, 0.0, false), None, "same smooth gesture latches once");
+    }
+}
+
 impl App {
     // ── ввод ────────────────────────────────────────────────────────────────
     pub(crate) fn zone_at(&self, sid: u32, x: f64, y: f64) -> Option<Zone> {
@@ -156,7 +189,8 @@ impl App {
                     || self
                         .surfs
                         .get(&sid)
-                        .is_some_and(|s| s.anchor_side == "island" && !s.closing))
+                        .is_some_and(|s| !s.closing && (s.anchor_side == "island"
+                            || (s.kind == SKind::Bar && self.st.island.attached_out.as_deref() == Some(&s.output)))))
                     && self.press.is_none()
                 {
                     self.st.island.leave = Some(std::time::Instant::now());
@@ -341,7 +375,7 @@ impl App {
         source: Option<AxisSource>,
     ) {
         use crate::island_pages::AxisDevice;
-        let presented = self.st.set.island_page_swipe
+        let presented = self.st.set.island_r5 && self.st.set.island_page_swipe
             && crate::island::on(&self.st.set)
             && self.surf_kind(sid) == Some(SKind::Bar)
             && self.press.is_none()
@@ -351,9 +385,8 @@ impl App {
             && self.st.modal.is_none()
             && self.st.menu.is_none()
             && self.st.island.closing.is_none()
-            && self.st.island.live.is_none()
             && self.zone_at(sid, x, y).is_some_and(|z| z.act == Act::Popup("island"));
-        if !presented || source == Some(AxisSource::Continuous) {
+        if !presented {
             self.island_page_axis.clear();
             return;
         }
@@ -375,13 +408,11 @@ impl App {
             || horizontal.discrete != 0
             || vertical.value120 != 0
             || vertical.discrete != 0;
-        let (device, dx, dy) = match source {
-            Some(AxisSource::Finger) => (AxisDevice::Finger, horizontal.absolute, vertical.absolute),
-            Some(AxisSource::Wheel | AxisSource::WheelTilt) => {
-                (AxisDevice::Wheel, detent(horizontal), detent(vertical))
-            }
-            _ if discrete => (AxisDevice::Wheel, detent(horizontal), detent(vertical)),
-            _ => (AxisDevice::Smooth, horizontal.absolute, vertical.absolute),
+        let device = island_axis_source(source, discrete);
+        let (dx, dy) = if device == AxisDevice::Wheel {
+            (detent(horizontal), detent(vertical))
+        } else {
+            (horizontal.absolute, vertical.absolute)
         };
         if let Some(direction) = self.island_page_axis.handle(
             Instant::now(),
@@ -837,6 +868,8 @@ impl App {
             },
             Some(SKind::Settings) => self.settings_key(e),
             Some(SKind::Popup) => self.popup_key(e),
+            Some(SKind::Bar) if self.surfs.get(&sid).is_some_and(|s|
+                self.st.island.attached_out.as_deref() == Some(&s.output)) => self.popup_key(e),
             Some(SKind::Menu) => self.menu_key(e),
             Some(SKind::Widget(id)) => {
                 if !self.notes_key(id, e) {
